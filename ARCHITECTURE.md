@@ -1,0 +1,69 @@
+# Architecture
+
+```
+┌──────────────────────────────── UI (React, canvas) ────────────────────────────────┐
+│ shell: command line · palette · workspace tabs · docking layout · status bar       │
+│ panels (lazy-loaded): HM FP DOM QR OF VAP GP OMON OVDV GEX OFLOW OSB DERIV WEI …   │
+│   └─ read engines on requestAnimationFrame (dirty-checked, fps-capped)             │
+├──────────────────────────── workspace/ (zustand, persisted) ───────────────────────┤
+│ layout tree (split/tabs) · panels · link groups · crosshair sync · commands        │
+├──────────────────────────────── data/ ─────────────────────────────────────────────┤
+│ SessionManager ─ MarketSession (one per instrument, ref-counted, shared)           │
+│   feed (BinanceFeed | ReplayController) → ingestTrade / ingestSnapshot / ingestDiff│
+│   ├─ TradeStore (columnar ring buffer, 1.5M trades)  ← single source of truth      │
+│   ├─ OrderBook + DepthSync (sequence-validated L2)                                 │
+│   ├─ DomEngine · TapeEngine · HeatmapHistory · FlowDetector · VwapCalc             │
+│   ├─ Recorder (IndexedDB)                                                          │
+│   └─ sessionHooks → PaperEngine, AlertEngine (exactly once per event)              │
+│ connectors: binance (spot, USD-M), deribit (options), crossex (Bybit/OKX), news    │
+│ provenance registry · ReconnectingWS · getJSON (retry/429) · RateLimiter          │
+├──────────────────────────── engines/ options/ quant/ paper/ (pure TS) ────────────┤
+│ footprint · profile/TPO/VWAP · indicators (35) · formula (VFL) · orderflow        │
+│ black76/IV · chain analytics/GEX · stats/VaR · backtest · optimise/WF/MC · paper   │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Principles
+1. **Engines are pure and network-free.** Everything under `engines/`, `options/`, `quant/`, `paper/engine.ts` is deterministic TypeScript with no I/O — that is what makes it testable and what makes replay deterministic.
+2. **One ingest path.** Live feeds and replays call the same `MarketSession.ingest*` methods. A recording replays through exactly the code that processed it live.
+3. **Trades are the source of truth; everything else is derived.** Footprints, bars, profiles, tape, VWAP are rebuilt from the `TradeStore` whenever a parameter changes.
+4. **Integer price indices.** All aggregation keys are `pi = round(price / tick)`; float drift can never split a level.
+5. **Provenance everywhere.** Every connector registers its streams (`data/provenance.ts`) with source, type, timestamp precision, update frequency, coverage, limitations and live status. Panels show badges; `DIAG` shows the full table.
+6. **Shared sessions.** Panels acquire sessions by instrument id (ref-counted, 30 s grace period); five panels on BTCUSDT share one WebSocket pair and one book.
+7. **Rendering budget.** Canvas panels redraw only when their engine version changes, capped per panel (heatmap 30 fps, footprint 20, DOM 24, analytics on demand). The heatmap paints an `ImageData` buffer with a 256-entry LUT.
+
+## Data flow details
+- **Binance spot**: one combined socket (`aggTrade` + `depth@100ms`).
+- **Binance USD-M**: depth on `/public`, market data (`aggTrade`, `markPrice@1s`, `forceOrder`, `kline`) on `/market` (route split verified 2026-11-29).
+- **Depth sync** (`DepthSync`): buffer diffs → REST snapshot → drop stale → first diff must straddle the snapshot id → contiguity (`U == prev u + 1` spot, `pu == prev u` futures) → any break = gap → automatic resync.
+- **Backfill**: on the first live trade, REST `aggTrades` are paged backwards (default 20 min) and merged in front of live data; panels rebuild on the `reset` event.
+- **Heatmap history**: the book is sampled every 250 ms into a ring buffer (14,400 columns ≈ 1 h at 250 ms… up to 4 h when the book is quiet) with an auto bucket ≈ 0.002 % of price. Time before the first column is drawn hatched: "no order-book history".
+
+## Modules
+| Module | Files |
+|---|---|
+| Application shell | `ui/shell/App.tsx`, `ui/shell/Layout.tsx`, `main.tsx` |
+| Workspace management | `workspace/store.ts`, `workspace/commands.ts` |
+| Charting engine | `ui/canvas/draw.ts`, `ui/panels/ChartPanel.tsx` |
+| Footprint engine | `engines/footprint.ts` |
+| DOM engine | `engines/dom.ts`, `engines/orderbook.ts` |
+| Heatmap engine | `engines/heatmap.ts` |
+| Time & sales | `engines/tape.ts` |
+| Order-flow analytics | `engines/orderflow.ts`, `engines/profile.ts` |
+| Indicator engine & scripting | `engines/indicators.ts`, `engines/formula.ts` |
+| Market data infra | `data/ws.ts`, `data/provenance.ts`, `data/session.ts` |
+| Exchange integrations | `data/binance.ts`, `data/deribit.ts`, `data/crossex.ts`, `data/news.ts` |
+| Options & derivatives analytics | `options/blackscholes.ts`, `options/analytics.ts` |
+| Quant research / backtesting / strategies | `quant/stats.ts`, `quant/backtest.ts`, `quant/optimize.ts`, `quant/strategies.ts` |
+| Paper trading | `paper/engine.ts`, `paper/instance.ts` |
+| Alerting | `alerts/alerts.ts` |
+| Persistence | localStorage (workspaces, paper account, alerts, BT runs), IndexedDB (`data/recorder.ts`) |
+| Replay | `data/replay.ts` |
+| Diagnostics | `DIAG` panel, status bar |
+| Feature registry | `registry/features.ts`, `scripts/gen-registry.ts` |
+
+## Extension points
+- **New exchange**: implement a feed with `onTrade/onSnapshot/onDiff` (see `BinanceFeed`) and register provenance; `MarketSession` is exchange-agnostic.
+- **New panel**: add to `ui/panels/registry.tsx` — it becomes available in the palette, command line, tab menus and presets.
+- **New study**: add a `StudyDef` to `STUDIES` (or write VFL in the Study Editor).
+- **New strategy**: add to `quant/strategies.ts` or use formula strategies.
