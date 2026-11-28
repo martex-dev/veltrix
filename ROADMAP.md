@@ -2,10 +2,16 @@
 
 Ordered by dependency and value. Order flow, options and quant stay first-class.
 
-## Next (v0.2)
-1. **Multibook** — Bybit & OKX streaming connectors (trades + L2) and an aggregated cross-exchange book/heatmap; OKX order counts per level for DOM "Orders" column.
-2. **Coinbase L3 (`full` channel)** connector → MBO features: true queue position, large-lot tracker, MBO iceberg detection.
-3. **Tick-level backtesting on recordings** — strategies consuming the replay event stream (footprint/DOM signals), queue-aware fills.
+## Done in session 2
+- ✅ Bybit, OKX, Coinbase streaming connectors; generic feed interface; multi-venue symbol picker.
+- ✅ Multibook (aggregated USDT-perp book + venue-tagged tape + venue liquidity share).
+- ✅ Order counts per level (OKX live) and Coinbase market-by-order snapshots (largest order / counts).
+- ✅ Tick-level backtesting on recordings and historical trade windows (TBT).
+
+## Next (v0.3)
+1. **Coinbase maker-order analytics**: use public `matches` maker/taker order ids with L3 snapshots to track how much of a known resting order executed (true large-order consumption).
+2. **Multibook for spot** (Binance spot USDT + Coinbase USD with explicit USDT/USD conversion from a quoted rate) as a separate, labelled aggregate.
+3. **Tick backtest extensions**: limit-order strategies with queue model, parameter sweeps, walk-forward on recordings.
 4. **Footprint**: remaining Sierra colouring methods, pullback columns, composite/split/merge profiles, anchored VWAP & anchored profile by click.
 5. **Web Workers** for footprint rebuilds and optimisation; performance benchmark suite (synthetic 10k msg/s).
 6. **Desktop shell (Tauri or Electron)**: native multi-window with shared sessions, RSS proxy in main process, file-system recordings.

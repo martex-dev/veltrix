@@ -16,6 +16,11 @@ Full research with verification details: [research/DATA_SOURCE_RESEARCH.md](rese
 | Options chain | Deribit `get_book_summary_by_currency` | live (polled 30 s) | ms | snapshot | OMON, OVDV, GEX, OSB |
 | Options trades | Deribit WS `trades.option.<cur>.100ms` + REST last 1000 | live | ms | from load | OFLOW, GEX (flow) |
 | IV index | Deribit `get_volatility_index_data` (DVOL) | historical | ms | 1 y | OVDV › DVOL |
+| Bybit perp book / trades / mark / liquidations | Bybit v5 WS `orderbook.200`, `publicTrade`, `tickers`, `allLiquidation` | live | ms | from connect (+ last 1000 trades) | all order-flow panels, Multibook |
+| OKX swap book (with order counts) / trades / mark / funding | OKX v5 WS `books`, `trades`, `mark-price`, `funding-rate` | live | ms | from connect (+ ~4k trades backfill) | order flow, DOM #Ord, Multibook |
+| Coinbase spot L2 / trades | Coinbase WS `level2_batch` (top 50), `matches` | live | µs→ms | from connect (+ REST trades backfill) | order flow |
+| Coinbase market-by-order | Coinbase REST `book?level=3` (polled, on demand) | live snapshots | ms | per poll | DOM #Ord / MaxOrd |
+| Multibook | Sum of Binance/Bybit/OKX perp books + merged trades | calculated | ms | from connect | AGG:<base> |
 | News | CoinDesk, Cointelegraph, Decrypt, The Block, Bitcoin Magazine RSS (via local allow-listed proxy) | delayed | s | latest items | N |
 | Calculated | Veltrix engines | calculated / estimated / reconstructed | — | — | badges on panels |
 | Simulated | Paper engine | simulated | ms | local | PAPER, DOM click-trading |

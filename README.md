@@ -9,7 +9,7 @@ A professional crypto **order-flow, derivatives and quantitative-research workst
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 112 tests (engines, options, quant, replay determinism, commands)
+npm test           # 121 tests (engines, options, quant, replay determinism, venues, tick backtests, commands)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```
@@ -24,7 +24,8 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 | **Charts** | `GP` | Candles/OHLC/line/area/Heikin-Ashi/Renko, 35 studies, custom VFL formula studies, drawings, log scale, linked crosshair |
 | **Options** | `OMON` `OVDV` `GEX` `OFLOW` `OSB` `HIVG` `SKEW` | Deribit chain with Black-76 Greeks (incl. vanna/charm), smile/term/surface/25Δ RR-BF, DVOL IV rank, GEX/DEX/vanna/charm with **explicit dealer assumptions**, live options flow with unusual scoring, multi-leg payoff & scenarios, max pain, P/C |
 | **Derivatives** | `DERIV` `FUND` `LIQ` | Funding, OI, long/short, taker ratio, basis, liquidations (sampled), Binance/Bybit/OKX comparison |
-| **Quant** | `QNT` `CORR` `COMP` `BT` `STUDY` | Distributions, VaR/CVaR, Hurst, ACF, vol estimators; correlation/beta; event-driven backtester (no look-ahead, fees, slippage, historical funding, stops, vol-target sizing, risk limits), grid & genetic optimisation, walk-forward, Monte Carlo, saved runs; VFL editor |
+| **Venues** | `MB` Multibook · symbol picker venues | Binance spot & USD-M, Bybit, OKX (live order counts), Coinbase (top-50 L2, market-by-order snapshots), Multibook aggregate of USDT perps |
+| **Quant** | `QNT` `CORR` `COMP` `BT` `TBT` `STUDY` | Distributions, VaR/CVaR, Hurst, ACF, vol estimators; correlation/beta; event-driven backtester (no look-ahead, fees, slippage, historical funding, stops, vol-target sizing, risk limits), grid & genetic optimisation, walk-forward, Monte Carlo, saved runs; tick-level backtests on recordings/historical trades with latency & paper fills; VFL editor |
 | **Terminal** | `WEI` `IMAP` `SCRN` `MOST` `N` `TOP` `DES` `ALRT` | Market monitor & heat map, screener, news with search/tags, instrument description, alerts (price, formula, order-flow events, funding) |
 | **Execution** | `PAPER` | Simulated account: market orders walk the live book, limit queue model, stops, brackets/OCO, fees, funding, risk limits, execution log |
 | **System** | `REPLAY` `DIAG` `HELP` | Record live trades+book to IndexedDB; deterministic replay with speed/step/seek; historical trade-window replay; provenance diagnostics; feature parity matrix |
@@ -32,7 +33,7 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 ### Navigation
 - **Command line** (`/` to focus): `FP`, `ETHUSDT FP`, `OMON ETH`, `SOL` (sets link group 1), `HELP`.
 - **Palette**: `Ctrl+K` / `F1` — functions, instruments, workspaces, recents, favourites (★).
-- **Workspaces**: Order Flow, Options, Quant, Terminal, Execution, Replay presets; `Alt+1…9`; export/import JSON.
+- **Workspaces**: Order Flow, Options, Quant, Terminal, Execution, Replay, Multibook presets; `Alt+1…9`; export/import JSON.
 - **Docking**: drag a tab to a panel edge (split) or centre (stack); drag gutters to resize; right-click a tab → **Pop out** (multi-monitor).
 - **Link groups**: the coloured square on a tab cycles its link group; linked panels share instrument and crosshair. Group 4 (pink) follows the replay.
 

@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 112 tests, ~1 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 121 tests, ~1.5 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -11,6 +11,8 @@
 | `quant.test.ts` (20) | Mean/σ/skew/excess kurtosis, quantiles, correlation/beta, drawdown, VaR/CVaR, invNorm, perf metrics, Hurst on random noise; backtester next-open fills with exact fee arithmetic, **no-look-ahead** (strategy sees only bars ≤ i), stop-before-target, funding charges, daily loss halt, determinism; grid, genetic (seeded) optimisation, walk-forward OOS separation, seeded Monte Carlo | Excel KURT/PERCENTILE.INC, closed-form equity arithmetic |
 | `engines.test.ts` (21) | DOM pulling/stacking with and without fill compensation, rolling expiry, "current traded since arrival"; reconstructed tape; pace & balance; OBI; observed vs heuristic events; heatmap bucketing and ring buffer; VWAP & σ; TPO counts, IB, single prints; volume profile; paper engine: book-walking market fills with fees, limit queue model, post-only, brackets/OCO with realised P&L, stop trigger, risk rejection, funding | Hand calculations |
 | `replay.test.ts` (4) | **Replay determinism**: two independent replays → identical state hash (book, DOM volumes, tape, heatmap, VWAP, footprint); seek backwards then forward reproduces state; step-by-trade; replay clock follows event time | Self-consistency |
+| `venues.test.ts` (5) | Bybit snapshot/delta/gap + taker & liquidation side; OKX contract→base conversion, order counts, seqId chain; Coinbase maker→aggressor inversion, L2 batches, L3 summarisation; Multibook bucketing (bids floored / asks ceiled), updates, venue tags, monotonic clamp | Hand-built venue messages |
+| `tickBacktest.test.ts` (4) | Determinism; execution only after latency; trades-only disclosure and fees; bracket exits; built-in tick strategies run on a book recording | Synthetic event streams |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -25,6 +27,11 @@
 - Terminal workspace: monitor, chart, news via proxy, derivatives positioning charts, screener.
 - Execution: simulated market buy 0.01 @ 59,344.9, taker fee 0.2967 (= 0.01 × 59,344.9 × 5 bps ✓); flatten.
 - Replay: 30-min historical trade window replayed at speed; DOM correctly reports "no order-book data (trades only)".
+
+## Live verification, session 2 (2026-11-29)
+- Multibook BTC: aggregated heatmap/footprint/DOM; venue-tagged tape; venue liquidity share (Binance ≈67 %, Bybit ≈17 %, OKX ≈15 % at the time); initial Coinbase-spot inclusion crossed the book → removed (D16).
+- Coinbase DOM with MBO on: ≈102k resting orders per snapshot; #Ord / MaxOrd columns populated.
+- TBT: 20-minute historical BTC perp window (11,391 events, 20 bars) → stacked-imbalance strategy, 3 trades with fees and assumptions.
 
 ## Not yet covered
 Component tests for panels (rendering), performance benchmarks under synthetic 10k msg/s load, end-to-end browser tests (Playwright).

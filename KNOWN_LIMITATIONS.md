@@ -6,7 +6,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Limitation | Effect | Status |
 |---|---|---|
 | No free historical L2 order-book data | Heatmap/DOM history exists only from when Veltrix connected or from local recordings. The pre-connect region is hatched "NO ORDER-BOOK HISTORY". Historical replays from REST are **trades only**. | Permanent for free data |
-| Binance/Bybit/OKX publish MBP (L2), not MBO (L3) | No true per-order queue positions, large-lot tracker, MBO iceberg detection or market-maker filtering. Iceberg detection is an MBP heuristic. | Coinbase `full` (L3) connector planned |
+| Binance/Bybit/OKX publish MBP (L2), not MBO (L3) | No per-order queue positions or MBO iceberg detection on those venues; iceberg detection is an MBP heuristic. OKX does publish order counts per level. | Coinbase: public REST L3 snapshots polled (largest order & counts per level); its L3 WebSocket requires auth |
 | Binance `forceOrder` is sampled (≤ 1 per symbol per second) | Liquidation totals are a lower bound (labelled in UI). | Permanent |
 | Binance `futures/data` endpoints retain 30 days | OI, long/short and taker-ratio history limited to 30 d. | Permanent |
 | Deribit chain is a current snapshot | No historical chains/flow; IV rank uses DVOL index only. | Permanent for free data |
@@ -20,11 +20,14 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Gap | Notes |
 |---|---|
 | Trade/depth cross-stream ordering | Pulling/stacking "net of fills" compensation is approximate within one 100 ms depth interval. |
-| Single-venue sessions | Multibook (aggregated cross-exchange book) not yet built; Bybit/OKX are REST-only. |
+| Multibook scope | Aggregates Binance/Bybit/OKX USDT perps only (spot would cross by basis). Trades merged in arrival order with monotonic timestamp clamping. Coinbase public L2 is top-50 levels and has no sequence numbers (gaps undetectable). |
+| Candles for non-Binance venues | Charts/quant use the Binance market of the same base (labelled 'candles: …'). |
+| Historical trade windows | Binance only (other venues expose only recent trades); backfill depth varies by venue (Bybit: last 1000 trades). |
+| Tick backtests | Single instrument, fixed size; trades-only data fills at last ± N ticks; short recordings are statistically weak. |
 | Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. |
 | Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |
 | Footprint colouring | 3 of Sierra's 21 background colouring methods implemented. |
-| Backtester | Bar-level only (no tick/order-book backtests on recordings yet); single instrument; no partial-fill/market-impact model beyond slippage bps. |
+| Bar backtester | Single instrument; no partial-fill/market-impact model beyond slippage bps (tick backtests use the paper engine's book-walking instead). |
 | Paper engine | Cannot see cancellations ahead in queue (MBP); liquidation price is a simplified isolated-margin estimate; account is local to the browser profile. |
 | Persistence | localStorage + IndexedDB per browser profile; no cloud sync. |
 | Pop-out windows | Each pop-out runs its own data sessions (no cross-window session sharing yet). |

@@ -44,3 +44,15 @@ RSS lacks CORS. The Vite dev/preview server proxies only five hard-coded feed UR
 
 ## D14 — VFL instead of eval-based scripting
 A hand-written tokenizer/Pratt parser evaluates vectorised expressions safely (no `eval`/`Function`). TypeScript extension points remain for full custom code.
+
+## D15 — Venue-agnostic feeds (session 2, 2026-11-29)
+`MarketFeed` interface + factory registry (`data/feeds.ts`); instrument ids carry the venue prefix (`BINANCE:`, `BINANCEF:`, `BYBIT:`, `OKX:`, `COINBASE:`, `AGG:`). All sizes are normalised to base units at the connector edge (OKX contracts × ctVal). Backfill is an optional per-venue capability (Binance by id, OKX by tradeId pages, Coinbase by trade id, Bybit last 1000 only).
+
+## D16 — Multibook is USDT-perpetuals only
+First version also summed Coinbase USD spot; live testing showed the aggregate book crossed by the spot/perp basis (perp bids above spot asks). Options were (a) price-adjust venues by a basis estimate, (b) keep crossed, (c) aggregate only like-for-like instruments. Chose (c): no silent price adjustment; spot venues stay separate. Buckets use the coarsest component tick, bids floored and asks ceiled so no venue's price is ever improved.
+
+## D17 — Coinbase order-level data via REST level-3 snapshots
+Coinbase's `full`/`level3` WebSocket channels now require authentication (verified). The public REST `book?level=3` returns every resting order (≈100k orders, ≈6 MB for BTC-USD, CORS-open). Veltrix polls it on demand (DOM › MBO, 20 s) for per-level order counts and largest single order — real MBO data, but snapshot-based, documented as such. OKX publishes live order counts per level in its L2 feed.
+
+## D18 — Tick backtests reuse the live ingest path, with event-time latency
+`runTickBacktest` feeds recorded/historical events through a fresh `MarketSession` so strategies see exactly the engine state they would have live; decisions execute after `latencyMs` of event time via the PaperEngine (book-walking when a recorded book exists; last ± N ticks when trades-only — disclosed).
