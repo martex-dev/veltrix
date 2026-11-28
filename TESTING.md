@@ -1,0 +1,30 @@
+# Testing
+
+`npm test` — Vitest, 112 tests, ~1 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+
+| Suite | What it proves | Reference / oracle |
+|---|---|---|
+| `orderbook.test.ts` (9) | Book updates, best bid/ask, crossed-book cleanup, market-order book walking; Binance depth-sync procedure for spot (`U == u+1`) and futures (`pu == u`), stale/gap handling, first-event straddle rule after a fresh snapshot | Binance documented procedure; hand-built sequences incl. the live regression |
+| `footprint.test.ts` (17) | Aggressor split, delta, running max/min delta; time/tick/volume/range/delta bars; price grouping; size filter; deterministic rebuild; diagonal & horizontal imbalances incl. zeros-as-ones; stacked zones; unfinished auctions; value area; POC tie-break; naked POCs; absorption & delta-divergence heuristics | Hand-computed bars |
+| `indicators.test.ts` (22) | SMA/EMA/WMA, Wilder RSI, Bollinger (population σ), TR/ATR, HV, stochastic, MACD, Williams %R, OBV, linear-regression slope, Heikin-Ashi; **causality of all 35 registered studies** (value at *i* unchanged by appending future bars); VFL parsing, precedence, history operator, delta variable, logic/ternary, crossover, error reporting, injection rejection | Wilder's RSI example; textbook values; hand calculations |
+| `options.test.ts` (12) | Normal CDF; Black-76 vs Hull's example; put–call parity; delta/gamma/vega/theta/vanna/charm vs finite differences (both C and P); IV round-trip; arbitrage bounds; max pain, P/C, GEX sign conventions, smile construction & interpolation, 25Δ RR sign, payoff at expiry | Hull (Black's model), analytic identities, finite differences |
+| `quant.test.ts` (20) | Mean/σ/skew/excess kurtosis, quantiles, correlation/beta, drawdown, VaR/CVaR, invNorm, perf metrics, Hurst on random noise; backtester next-open fills with exact fee arithmetic, **no-look-ahead** (strategy sees only bars ≤ i), stop-before-target, funding charges, daily loss halt, determinism; grid, genetic (seeded) optimisation, walk-forward OOS separation, seeded Monte Carlo | Excel KURT/PERCENTILE.INC, closed-form equity arithmetic |
+| `engines.test.ts` (21) | DOM pulling/stacking with and without fill compensation, rolling expiry, "current traded since arrival"; reconstructed tape; pace & balance; OBI; observed vs heuristic events; heatmap bucketing and ring buffer; VWAP & σ; TPO counts, IB, single prints; volume profile; paper engine: book-walking market fills with fees, limit queue model, post-only, brackets/OCO with realised P&L, stop trigger, risk rejection, funding | Hand calculations |
+| `replay.test.ts` (4) | **Replay determinism**: two independent replays → identical state hash (book, DOM volumes, tape, heatmap, VWAP, footprint); seek backwards then forward reproduces state; step-by-trade; replay clock follows event time | Self-consistency |
+| `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
+
+## Bugs found by tests (kept as regressions)
+- Normal-CDF approximation (1.2e-7) broke finite-difference Greek checks → replaced with Hart double precision.
+- Futures depth sync produced spurious gaps when the snapshot was newer than all buffered diffs → straddle rule for the first live diff.
+- Replay seek-back leaked heatmap `lastSample`, session diff counter (book pruning schedule) and detector state → reset on `resetState()`.
+
+## Manual / live verification (2026-11-29, Chrome-based app pane, 1600×950)
+- Order Flow workspace on BINANCEF:BTCUSDT: heatmap columns accumulate, trade bubbles over backfilled history, COB; footprint bars with imbalances/UA/stats; DOM pulling/stacking & current traded; reconstructed tape shows multi-level sweeps; dashboard gauges live. DIAG: depth 180 msgs / 0 gaps over 20 s.
+- Options workspace: OMON chain, GEX with flip, smiles, live options flow.
+- Quant workspace: MA-cross backtest with 1,000 historical funding settlements; optimiser heat map; walk-forward (5 windows); Monte Carlo.
+- Terminal workspace: monitor, chart, news via proxy, derivatives positioning charts, screener.
+- Execution: simulated market buy 0.01 @ 59,344.9, taker fee 0.2967 (= 0.01 × 59,344.9 × 5 bps ✓); flatten.
+- Replay: 30-min historical trade window replayed at speed; DOM correctly reports "no order-book data (trades only)".
+
+## Not yet covered
+Component tests for panels (rendering), performance benchmarks under synthetic 10k msg/s load, end-to-end browser tests (Playwright).
