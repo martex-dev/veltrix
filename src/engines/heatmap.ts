@@ -53,6 +53,7 @@ export class HeatmapHistory {
   clear() {
     this.cols = [];
     this.start = 0;
+    this.lastSample = 0;
     this.version++;
     this.maxSize = 0;
   }

@@ -97,23 +97,27 @@ export class DomEngine {
     this.version++;
   }
 
-  /** call for every order-book level change */
-  onLevel(c: LevelChange, ts: number) {
+  /**
+   * call for every order-book level change. Returns the part of a size
+   * decrease attributable to executions (so callers can distinguish
+   * cancellations from fills).
+   */
+  onLevel(c: LevelChange, ts: number): number {
     const k = DomEngine.key(c.pi, c.side);
     let d = c.next - c.prev;
-    if (this.opts.compensateTrades) {
-      const used = this.consumed.get(k) ?? 0;
-      if (used > 0 && d < 0) {
-        // part of the decrease was trades, not cancellations
-        const comp = Math.min(used, -d);
-        d += comp;
-        this.consumed.set(k, used - comp);
-      }
+    let comp = 0;
+    const used = this.consumed.get(k) ?? 0;
+    if (used > 0 && d < 0) {
+      // part of the decrease was trades, not cancellations
+      comp = Math.min(used, -d);
+      this.consumed.set(k, used - comp);
+      if (this.opts.compensateTrades) d += comp;
     }
     if (d !== 0) {
       this.ps.push({ ts, pi: c.pi, side: c.side, d });
       this.pullStack.set(k, (this.pullStack.get(k) ?? 0) + d);
     }
+    return comp;
   }
 
   /** expire rolling windows; call regularly (e.g. on each render or every 250ms) */

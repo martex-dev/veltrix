@@ -86,6 +86,14 @@ export class FlowDetector {
     this.listeners.forEach((f) => f(this.events[this.events.length - 1]));
   }
 
+  /** clear all detector state (listeners are kept) */
+  reset() {
+    this.events = [];
+    this.lvl.clear();
+    this.medianCache = { ts: 0, v: 0 };
+    this.version++;
+  }
+
   private listeners = new Set<(e: FlowEvent) => void>();
   onEvent(f: (e: FlowEvent) => void) {
     this.listeners.add(f);

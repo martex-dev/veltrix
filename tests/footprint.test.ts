@@ -70,7 +70,7 @@ describe('FootprintEngine', () => {
     const s = new TradeStore(1000);
     const f = new FootprintEngine({ spec: { type: 'tick', value: 5 }, tick: 1, group: 1 });
     for (let i = 0; i < 100; i++) {
-      const t = { ts: i * 10, price: 100 + Math.round(Math.sin(i) * 5), size: (i % 7) + 1, side: (i % 3 ? 'buy' : 'sell') as const };
+      const t = { ts: i * 10, price: 100 + Math.round(Math.sin(i) * 5), size: (i % 7) + 1, side: (i % 3 ? 'buy' : 'sell') as 'buy' | 'sell' };
       s.push(t);
       f.onTrade(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1);
     }
