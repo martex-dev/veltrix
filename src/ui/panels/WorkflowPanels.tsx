@@ -467,6 +467,12 @@ export function ReplayPanel({ p }: PanelProps) {
         </label>
         <button onClick={() => load(() => replayFromHistory(symbol, new Date(histStart).getTime(), new Date(histStart).getTime() + histMin * 60_000, (n) => setBusy(`downloading ${n.toLocaleString()} trades…`)))}>load</button>
         {busy && <span className="warn-t">{busy}</span>}
+        <span className="grow" />
+        {!useWS.getState().workspaces.some((w) => w.name === 'Replay') && (
+          <button onClick={() => useWS.getState().addWorkspace('Replay', 'Replay')} title="Create a workspace whose panels follow the replay (link group 4)">
+            open replay views
+          </button>
+        )}
       </div>
       {ctl && (
         <div className="ptools">

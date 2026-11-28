@@ -206,6 +206,7 @@ export class BinanceFeed {
     const depthStreams = [`${s}@depth@100ms`];
     const marketStreams = this.v === 'perp' ? [`${s}@aggTrade`, `${s}@markPrice@1s`, `${s}@forceOrder`] : [`${s}@aggTrade`];
     const onStatus = (st: string) => {
+      if (this.stopped) return; // a deliberately stopped feed is idle, not down
       this.h.onStatus?.(st);
       if (st !== 'open') {
         provenance.status(this.keys.trades, st === 'connecting' ? 'connecting' : 'down');
@@ -233,7 +234,7 @@ export class BinanceFeed {
         name: this.id + ':market',
         urls: [`${PERP_MARKET_WS}/stream?streams=${marketStreams.join('/')}`],
         staleMs: 30_000,
-        onStatus: (st) => st !== 'open' && provenance.status(this.keys.trades, st === 'connecting' ? 'connecting' : 'down'),
+        onStatus: (st) => !this.stopped && st !== 'open' && provenance.status(this.keys.trades, st === 'connecting' ? 'connecting' : 'down'),
         onMessage: (m, recv) => this.onMessage(m, recv),
       });
       this.ws2.connect();

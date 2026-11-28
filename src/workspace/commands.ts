@@ -35,6 +35,7 @@ export const COMMANDS: Command[] = [
   { key: 'TPO', title: 'Market profile (TPO)', desc: 'TPO profile', group: 'Order flow', run: (a) => open('profile', a, { kind: 'tpo' }) },
   { key: 'HIVG', title: 'Historical implied vol', desc: 'DVOL history, IV rank & percentile', group: 'Options', run: (a) => open('ovdv', a ?? 'BTC', { view: 'dvol' }) },
   { key: 'SKEW', title: 'Term structure & skew', desc: '25Δ risk reversals & butterflies', group: 'Options', run: (a) => open('ovdv', a ?? 'BTC', { view: 'term' }) },
+  { key: 'WS:REPLAY', title: 'New workspace: Replay', desc: 'Heatmap, footprint, DOM, tape and dashboard following the replay (link group 4)', group: 'Workspace', run: () => useWS.getState().addWorkspace('Replay', 'Replay') },
   ...PRESETS.map((n) => ({ key: 'WS:' + n.toUpperCase().replace(/\s/g, ''), title: `New workspace: ${n}`, desc: 'Create a workspace from this preset', group: 'Workspace', run: () => useWS.getState().addWorkspace(n, n) })),
   { key: 'RESET', title: 'Reset layouts', desc: 'Restore all preset workspaces (discards layout changes)', group: 'Workspace', run: () => confirm('Reset all workspaces to presets?') && useWS.getState().resetLayouts() },
 ];
