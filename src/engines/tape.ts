@@ -1,0 +1,143 @@
+/**
+ * Time & Sales / tape-reading engine.
+ *
+ * Reconstructed tape (Jigsaw): exchanges split one aggressive order into many
+ * fills against resting orders. On crypto venues all fills of one taker order
+ * share the SAME matching timestamp and aggressor side, so we merge
+ * consecutive prints with identical side whose timestamps differ by <= windowMs
+ * (default 0 = exact same ms). The merged print keeps VWAP, total size, price
+ * range and level count. This is a defensible reconstruction but NOT exchange
+ * order ids — labelled `reconstructed` in provenance.
+ */
+import type { Side } from '../core/types';
+
+export interface Print {
+  ts: number;
+  price: number; // VWAP for reconstructed prints
+  size: number;
+  side: Side;
+  fills: number;
+  pLo: number;
+  pHi: number;
+  /** number of distinct price levels swept */
+  levels: number;
+  notional: number;
+}
+
+export interface TapeOptions {
+  reconstruct: boolean;
+  windowMs: number;
+  capacity: number;
+}
+
+export class TapeEngine {
+  opts: TapeOptions;
+  prints: Print[] = [];
+  private open: (Print & { _pv: number; _last: number; _px: Set<number> }) | null = null;
+  version = 0;
+  /** for pace-of-tape */
+  private events: { ts: number; size: number; side: number }[] = [];
+  /** trade-size distribution for automatic large-trade threshold */
+  private sizes: number[] = [];
+
+  constructor(o: Partial<TapeOptions> = {}) {
+    this.opts = { reconstruct: true, windowMs: 0, capacity: 5000, ...o };
+  }
+
+  clear() {
+    this.prints = [];
+    this.open = null;
+    this.events = [];
+    this.sizes = [];
+    this.version++;
+  }
+
+  onTrade(ts: number, price: number, size: number, side: Side) {
+    const sd = side === 'buy' ? 1 : -1;
+    this.events.push({ ts, size, side: sd });
+    if (this.events.length > 200_000) this.events.splice(0, 100_000);
+    if (!this.opts.reconstruct) {
+      this.pushPrint({ ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size });
+      return;
+    }
+    const o = this.open;
+    if (o && o.side === side && ts - o._last <= this.opts.windowMs) {
+      o.size += size;
+      o._pv += price * size;
+      o.price = o._pv / o.size;
+      o.fills++;
+      o.pLo = Math.min(o.pLo, price);
+      o.pHi = Math.max(o.pHi, price);
+      o._px.add(price);
+      o.levels = o._px.size;
+      o.notional = o._pv;
+      o._last = ts;
+      this.version++;
+      return;
+    }
+    this.flush();
+    this.open = { ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size, _pv: price * size, _last: ts, _px: new Set([price]) };
+    this.pushPrint(this.open);
+  }
+
+  /** finalize the open reconstructed print (it is already in `prints`, updated in place) */
+  flush() {
+    if (this.open) {
+      this.sizes.push(this.open.size);
+      if (this.sizes.length > 20000) this.sizes.splice(0, 10000);
+    }
+    this.open = null;
+  }
+
+  private pushPrint(p: Print) {
+    this.prints.push(p);
+    if (!this.opts.reconstruct) {
+      this.sizes.push(p.size);
+      if (this.sizes.length > 20000) this.sizes.splice(0, 10000);
+    }
+    if (this.prints.length > this.opts.capacity) this.prints.splice(0, this.prints.length - this.opts.capacity);
+    this.version++;
+  }
+
+  /** size at the given percentile of recent (reconstructed) print sizes */
+  sizePercentile(p: number) {
+    if (!this.sizes.length) return Infinity;
+    const s = [...this.sizes].sort((a, b) => a - b);
+    return s[Math.min(s.length - 1, Math.floor(p * s.length))];
+  }
+
+  /**
+   * Pace of tape (Jigsaw Smart Gauge): trades/sec over `lookbackMs` compared
+   * with the distribution of the same metric over `avgMs`. Returns current
+   * rate, average rate, percentile in [0,1], and market balance (buy-sell)/(buy+sell)
+   * volume over the lookback.
+   */
+  pace(now: number, lookbackMs = 20_000, avgMs = 20 * 60_000) {
+    const ev = this.events;
+    let cnt = 0,
+      buy = 0,
+      sell = 0;
+    for (let i = ev.length - 1; i >= 0 && ev[i].ts >= now - lookbackMs; i--) {
+      cnt++;
+      if (ev[i].side > 0) buy += ev[i].size;
+      else sell += ev[i].size;
+    }
+    const rate = cnt / (lookbackMs / 1000);
+    // bucket the averaging window into lookback-sized buckets
+    const nb = Math.max(1, Math.floor(avgMs / lookbackMs));
+    const buckets = new Array(nb).fill(0);
+    const startT = now - avgMs;
+    for (let i = ev.length - 1; i >= 0 && ev[i].ts >= startT; i--) {
+      const b = Math.floor((ev[i].ts - startT) / lookbackMs);
+      if (b >= 0 && b < nb) buckets[b]++;
+    }
+    const rates = buckets.map((c) => c / (lookbackMs / 1000));
+    const filled = rates.filter((r) => r > 0);
+    const avg = filled.length ? filled.reduce((a, b) => a + b, 0) / filled.length : rate;
+    const below = filled.filter((r) => r <= rate).length;
+    const pct = filled.length ? below / filled.length : 0.5;
+    const peak = Math.max(rate, ...filled);
+    const tot = buy + sell;
+    return { rate, avg, pct, peak, balance: tot > 0 ? (buy - sell) / tot : 0, buy, sell };
+  }
+}
