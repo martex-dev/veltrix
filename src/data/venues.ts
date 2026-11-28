@@ -242,6 +242,11 @@ export class CoinbaseFeed implements MarketFeed {
   private lastTradeId = -1;
   private mboTimer: any = null;
   private book = false;
+  /** resting orders from the last level-3 snapshot: id → order and executed volume since */
+  orders = new Map<string, { side: 1 | -1; price: number; size: number; exec: number; seen: number }>();
+  /** size at/above which a resting order counts as "large": max(p99, 10× median) of the snapshot */
+  largeOrder = Infinity;
+  makerStats = { matched: 0, unmatched: 0 };
   constructor(public inst: Instrument, private h: FeedHandlers) {
     this.keys = reg(inst.id, 'Coinbase', inst.symbol, { depth: 'WebSocket level2_batch (served as level2_50)', trades: 'WebSocket matches', depthLimits: ['top 50 levels per side only (public channel)', 'no sequence numbers on public L2 — gaps cannot be detected'], tradeLimits: ['match side is the MAKER side; Veltrix converts to aggressor side', 'maker/taker order ids published'], depthFreq: '≈50 ms batches' });
     provenance.register({ key: this.keys.mbo, source: 'REST book?level=3 (polled)', exchange: 'Coinbase', instrument: inst.symbol, dataType: 'Market-by-order snapshot (every resting order)', kind: 'live', tsPrecision: 'ms', updateFrequency: 'polled (off by default; DOM › MBO)', coverage: 'periodic snapshots only', limitations: ['snapshot polling, not a stream — orders between polls are not observed', '≈6 MB per snapshot for BTC-USD'], status: 'idle' });
@@ -291,11 +296,60 @@ export class CoinbaseFeed implements MarketFeed {
         if (m.trade_id <= this.lastTradeId) return;
         this.lastTradeId = m.trade_id;
         // Coinbase `side` is the MAKER side → aggressor is the opposite
-        this.h.onTrade({ id: m.trade_id, ts: Date.parse(m.time), price: +m.price, size: +m.size, side: m.side === 'buy' ? 'sell' : 'buy' });
+        const ts = Date.parse(m.time);
+        this.h.onTrade({ id: m.trade_id, ts, price: +m.price, size: +m.size, side: m.side === 'buy' ? 'sell' : 'buy' });
+        if (m.type === 'match' && m.maker_order_id && this.orders.size) this.onMakerMatch(m.maker_order_id, ts, +m.price, +m.size);
         break;
       }
     }
   }
+  /** keep every resting order of the snapshot so later matches can be attributed to it */
+  indexOrders(j: { bids: [string, string, string][]; asks: [string, string, string][] }) {
+    const next = new Map<string, { side: 1 | -1; price: number; size: number; exec: number; seen: number }>();
+    const sizes: number[] = [];
+    const now = Date.now();
+    for (const [arr, sd] of [
+      [j.bids, 1],
+      [j.asks, -1],
+    ] as const)
+      for (const [p, q, id] of arr) {
+        const prev = this.orders.get(id);
+        next.set(id, { side: sd, price: +p, size: +q, exec: prev?.exec ?? 0, seen: prev?.seen ?? now });
+        sizes.push(+q);
+      }
+    sizes.sort((a, b) => a - b);
+    // "large" = top 1% AND at least 10× the median order (guards against degenerate distributions)
+    this.largeOrder = sizes.length ? Math.max(sizes[Math.floor(sizes.length * 0.99)], 10 * sizes[sizes.length >> 1]) : Infinity;
+    this.orders = next;
+  }
+
+  /**
+   * OBSERVED order-level event: a public match names the maker order id; if that order
+   * was in the last level-3 snapshot we know its size, so we can report how much of a
+   * specific large resting order has been consumed. Orders placed after the snapshot are
+   * unknown until the next poll.
+   */
+  onMakerMatch(id: string, ts: number, price: number, size: number) {
+    const o = this.orders.get(id);
+    if (!o) {
+      this.makerStats.unmatched++;
+      return;
+    }
+    this.makerStats.matched++;
+    o.exec += size;
+    if (o.size < this.largeOrder) return;
+    const pct = Math.min(1, o.exec / o.size);
+    this.h.onMakerFill?.({
+      ts,
+      kind: 'large-order-fill',
+      side: o.side > 0 ? 'bid' : 'ask',
+      price,
+      size,
+      certainty: 'observed',
+      detail: `resting ${o.side > 0 ? 'bid' : 'ask'} order ${o.size.toFixed(4)} (≥ max(p99, 10× median), id …${id.slice(-6)}) hit for ${size.toFixed(4)} — ${(pct * 100).toFixed(0)}% consumed${pct >= 1 ? ' (fully filled)' : ''}`,
+    });
+  }
+
   async backfill(first: Trade & { id?: number | string }, since: number, onProgress?: (n: number, o: number) => void) {
     const out: Trade[] = [];
     let after = Number(first.id);
@@ -322,6 +376,7 @@ export class CoinbaseFeed implements MarketFeed {
       try {
         const j = await getJSON<any>(`https://api.exchange.coinbase.com/products/${this.inst.symbol}/book?level=3`, { timeoutMs: 20_000, retries: 0 });
         const snap = mboFromL3(j, this.inst.tickSize);
+        this.indexOrders(j);
         provenance.tick(this.keys.mbo);
         this.h.onMbo?.(snap);
       } catch (e) {

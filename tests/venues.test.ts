@@ -55,6 +55,22 @@ describe('Coinbase connector', () => {
     f.onMessage({ type: 'match', trade_id: 10, time: '2026-01-01T00:00:01Z', price: '100.00', size: '0.1', side: 'buy' }, 3);
     expect(out.trades[0].side).toBe('sell'); // maker was the buyer → aggressor sold
   });
+  it('attributes public matches to known resting orders from the L3 snapshot', () => {
+    const fills: any[] = [];
+    const f = new CoinbaseFeed({ ...I('COINBASE:BTC-USD', 0.01), type: 'spot' }, { onSnapshot() {}, onDiff() {}, onTrade() {}, onMakerFill: (e) => fills.push(e) }) as any;
+    const bids: [string, string, string][] = Array.from({ length: 200 }, (_, i) => ['100.00', '0.01', 'small' + i]);
+    bids.push(['99.50', '5', 'whale']);
+    f.indexOrders({ bids, asks: [['100.01', '0.02', 'ask1']] });
+    expect(f.largeOrder).toBeLessThanOrEqual(5);
+    f.onMakerMatch('small3', 1, 100, 0.01); // small order: no event
+    f.onMakerMatch('whale', 2, 99.5, 2);
+    f.onMakerMatch('whale', 3, 99.5, 3);
+    f.onMakerMatch('unknown', 4, 99.5, 1);
+    expect(fills.length).toBe(2);
+    expect(fills[1].certainty).toBe('observed');
+    expect(fills[1].detail).toMatch(/100% consumed \(fully filled\)/);
+    expect(f.makerStats).toEqual({ matched: 3, unmatched: 1 });
+  });
   it('summarises a level-3 book per price level', () => {
     const m = mboFromL3({ bids: [['100.00', '1', 'a'], ['100.00', '3', 'b'], ['99.99', '0.5', 'c']], asks: [['100.01', '2', 'd']] }, 0.01);
     expect(m.orders).toBe(4);

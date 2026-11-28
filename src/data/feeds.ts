@@ -5,6 +5,7 @@
  */
 import type { DepthDiff, DepthSnapshot, Instrument, Trade } from '../core/types';
 import type { ReconnectingWS } from './ws';
+import type { FlowEvent } from '../engines/orderflow';
 
 export interface MboSnapshot {
   ts: number;
@@ -20,6 +21,8 @@ export interface FeedHandlers {
   onMark?: (m: { ts: number; mark: number; index: number; funding: number; nextFunding: number }) => void;
   onLiquidation?: (l: { ts: number; side: 'buy' | 'sell'; price: number; size: number }) => void;
   onMbo?: (m: MboSnapshot) => void;
+  /** a fill against a KNOWN resting order (venue publishes maker order ids) */
+  onMakerFill?: (e: Omit<FlowEvent, 'id'>) => void;
   onStatus?: (s: string) => void;
 }
 

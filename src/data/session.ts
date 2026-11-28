@@ -139,6 +139,7 @@ export class MarketSession extends Emitter<Events> {
         this.lastPrintCount = this.tape.prints.length;
         if (this.stats.trades % 200 === 0) this.largeTh = this.tape.sizePercentile(this.flow.opts.largeTradePct);
       }
+      this.flow.onTrade(t.ts, t.price, this.inst.tickSize);
       if (this.book.ready) this.flow.onTradeAtLevel(t.ts, pi, t.price, t.size, t.side, this.book);
     }
     this.version++;
@@ -207,6 +208,7 @@ export class MarketSession extends Emitter<Events> {
         }
         this.ingestTrade(t);
       },
+      onMakerFill: (f) => this.flow.observe(f),
       onMbo: (m) => {
         this.mbo = m;
         this.version++;
