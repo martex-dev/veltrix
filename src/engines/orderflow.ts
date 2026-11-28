@@ -1,0 +1,160 @@
+/**
+ * Order-flow event detectors.
+ *
+ * Every detector below describes OBSERVABLE behaviour. Where an inference is
+ * made (iceberg, absorption) it is explicitly typed `heuristic` and carries
+ * the evidence used. Veltrix never labels behaviour as spoofing or manipulation.
+ */
+import type { OrderBook, LevelChange } from './orderbook';
+import type { Print } from './tape';
+
+export type FlowEventKind = 'large-trade' | 'sweep' | 'iceberg' | 'liquidity-pulled' | 'liquidity-added' | 'absorption' | 'stacked-imbalance' | 'obi';
+
+export interface FlowEvent {
+  id: number;
+  ts: number;
+  kind: FlowEventKind;
+  side: 'buy' | 'sell' | 'bid' | 'ask';
+  price: number;
+  size: number;
+  /** 'observed' = directly in exchange data; 'heuristic' = inferred */
+  certainty: 'observed' | 'heuristic';
+  detail: string;
+}
+
+let EID = 1;
+
+/**
+ * Order-book imbalance with geometric distance weighting (Bookmap OBI):
+ *   OBI = (Σw·bid − Σw·ask) / (Σw·bid + Σw·ask),  w = 0.5^(distance/halfLife)
+ */
+export function orderBookImbalance(book: OrderBook, levels: number, halfLife = 0): number {
+  let b = 0,
+    a = 0;
+  const bids = book.top(1, levels),
+    asks = book.top(-1, levels);
+  for (const [pi, q] of bids) b += q * (halfLife > 0 ? Math.pow(0.5, (book.bestBid - pi) / halfLife) : 1);
+  for (const [pi, q] of asks) a += q * (halfLife > 0 ? Math.pow(0.5, (pi - book.bestAsk) / halfLife) : 1);
+  return b + a > 0 ? (b - a) / (b + a) : 0;
+}
+
+/** near vs far liquidity sentiment (Veltrix's transparent take on DeepDom's meters) */
+export function liquiditySentiment(book: OrderBook, nearTicks: number, farTicks: number) {
+  let nb = 0,
+    na = 0,
+    fb = 0,
+    fa = 0;
+  for (const [pi, q] of book.bids) {
+    const d = book.bestBid - pi;
+    if (d <= nearTicks) nb += q;
+    else if (d <= farTicks) fb += q;
+  }
+  for (const [pi, q] of book.asks) {
+    const d = pi - book.bestAsk;
+    if (d <= nearTicks) na += q;
+    else if (d <= farTicks) fa += q;
+  }
+  const r = (x: number, y: number) => (x + y > 0 ? (x - y) / (x + y) : 0);
+  return { near: r(nb, na), far: r(fb, fa), nearBid: nb, nearAsk: na, farBid: fb, farAsk: fa };
+}
+
+export interface DetectorOptions {
+  largeTradeMin: number; // base units; 0 = auto (percentile)
+  largeTradePct: number; // e.g. 0.995
+  sweepLevels: number; // min levels for a sweep
+  icebergMult: number; // executed / visible ratio at a level to flag an iceberg candidate
+  icebergWindowMs: number;
+  wallMult: number; // level size vs median to count as a large resting order
+  wallNearTicks: number;
+}
+
+export class FlowDetector {
+  opts: DetectorOptions;
+  events: FlowEvent[] = [];
+  version = 0;
+  private lvl = new Map<number, { firstSeen: number; maxSize: number; executed: number; windowStart: number; startSize: number; refills: number }>();
+  private medianCache = { ts: 0, v: 0 };
+
+  constructor(o: Partial<DetectorOptions> = {}) {
+    this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, ...o };
+  }
+
+  private push(e: Omit<FlowEvent, 'id'>) {
+    this.events.push({ ...e, id: EID++ });
+    if (this.events.length > 2000) this.events.splice(0, 500);
+    this.version++;
+    this.listeners.forEach((f) => f(this.events[this.events.length - 1]));
+  }
+
+  private listeners = new Set<(e: FlowEvent) => void>();
+  onEvent(f: (e: FlowEvent) => void) {
+    this.listeners.add(f);
+    return () => this.listeners.delete(f);
+  }
+
+  /** evaluate a completed (reconstructed) print */
+  onPrint(p: Print, threshold: number) {
+    const th = this.opts.largeTradeMin > 0 ? this.opts.largeTradeMin : threshold;
+    if (p.size >= th && isFinite(th))
+      this.push({ ts: p.ts, kind: 'large-trade', side: p.side, price: p.price, size: p.size, certainty: 'observed', detail: `${p.fills} fills · $${Math.round(p.notional).toLocaleString()}` });
+    if (p.levels >= this.opts.sweepLevels)
+      this.push({ ts: p.ts, kind: 'sweep', side: p.side, price: p.side === 'buy' ? p.pHi : p.pLo, size: p.size, certainty: 'observed', detail: `swept ${p.levels} levels ${p.pLo}→${p.pHi} in one match` });
+  }
+
+  /** passive execution at a level (for iceberg detection) */
+  onTradeAtLevel(ts: number, pi: number, price: number, size: number, side: 'buy' | 'sell', book: OrderBook) {
+    // a sell aggressor executes against bids at pi
+    const passive: 1 | -1 = side === 'sell' ? 1 : -1;
+    const k = pi * 2 + (passive > 0 ? 1 : 0);
+    let s = this.lvl.get(k);
+    const vis = book.size(passive, pi);
+    if (!s || ts - s.windowStart > this.opts.icebergWindowMs) {
+      s = { firstSeen: ts, maxSize: vis, executed: 0, windowStart: ts, startSize: vis + size, refills: 0 };
+      this.lvl.set(k, s);
+    }
+    s.executed += size;
+    // ICEBERG HEURISTIC: executed volume at a single passive level exceeds the visible
+    // size at window start by icebergMult while the level is still standing.
+    if (s.startSize > 0 && s.executed >= this.opts.icebergMult * s.startSize && vis > 0) {
+      this.push({
+        ts,
+        kind: 'iceberg',
+        side: passive > 0 ? 'bid' : 'ask',
+        price,
+        size: s.executed,
+        certainty: 'heuristic',
+        detail: `executed ${s.executed.toFixed(3)} vs ${s.startSize.toFixed(3)} visible; level still holds ${vis.toFixed(3)} (hidden/refilled liquidity likely)`,
+      });
+      s.windowStart = ts; // re-arm
+      s.executed = 0;
+      s.startSize = vis;
+    }
+    if (this.lvl.size > 20000) this.lvl.clear();
+  }
+
+  private median(book: OrderBook, ts: number) {
+    if (ts - this.medianCache.ts < 2000 && this.medianCache.v > 0) return this.medianCache.v;
+    const arr = [...book.top(1, 100), ...book.top(-1, 100)].map((x) => x[1]).sort((a, b) => a - b);
+    this.medianCache = { ts, v: arr.length ? arr[arr.length >> 1] : 0 };
+    return this.medianCache.v;
+  }
+
+  /**
+   * Large resting liquidity appearing or disappearing near the inside.
+   * "liquidity-pulled" means a large level shrank without matching executions —
+   * an observable cancellation. No intent is inferred.
+   */
+  onLevel(c: LevelChange, ts: number, book: OrderBook, executedAtLevel: number) {
+    const med = this.median(book, ts);
+    if (med <= 0) return;
+    const dist = c.side > 0 ? book.bestBid - c.pi : c.pi - book.bestAsk;
+    if (dist < 0 || dist > this.opts.wallNearTicks) return;
+    const big = this.opts.wallMult * med;
+    const delta = c.next - c.prev;
+    const price = c.pi * book.tick;
+    if (c.prev >= big && delta < 0 && -delta - executedAtLevel >= big * 0.75)
+      this.push({ ts, kind: 'liquidity-pulled', side: c.side > 0 ? 'bid' : 'ask', price, size: -delta - executedAtLevel, certainty: 'observed', detail: `${(-delta).toFixed(3)} removed ${dist} ticks from inside, ${executedAtLevel.toFixed(3)} executed` });
+    else if (delta >= big)
+      this.push({ ts, kind: 'liquidity-added', side: c.side > 0 ? 'bid' : 'ask', price, size: delta, certainty: 'observed', detail: `+${delta.toFixed(3)} added ${dist} ticks from inside (${(delta / med).toFixed(0)}× median level)` });
+  }
+}
