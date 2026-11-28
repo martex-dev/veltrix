@@ -9,7 +9,8 @@ const klinesHistory = (id: string, i: string, n: number) => klinesRaw(klineSymbo
 import * as St from '../../quant/stats';
 import { runBacktest, DEFAULT_BT, type BTConfig, type BTResult } from '../../quant/backtest';
 import { STRATEGIES, formulaStrategy } from '../../quant/strategies';
-import { optimize, walkForward, monteCarlo, geneticOptimize, type Objective } from '../../quant/optimize';
+import { optimize, walkForward, monteCarlo, type Objective } from '../../quant/optimize';
+import { runOptimisation } from '../../quant/optClient';
 import { compile, validate, FORMULA_DOCS, FORMULA_VARS } from '../../engines/formula';
 import type { Candle } from '../../core/types';
 import { fmtDate, fmtNum, fmtPct, fmtUsd } from '../../core/format';
@@ -305,7 +306,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
   const [tab, setTab] = useState<'result' | 'trades' | 'opt' | 'wf' | 'mc' | 'runs'>('result');
   const [obj, setObj] = useState<Objective>('sharpe');
   const [res, setRes] = useState<BTResult | null>(null);
-  const [opt, setOpt] = useState<{ rows: ReturnType<typeof optimize>; keys: string[] } | null>(null);
+  const [opt, setOpt] = useState<{ rows: { params: Record<string, number>; score: number }[]; keys: string[] } | null>(null);
   const [wf, setWf] = useState<ReturnType<typeof walkForward> | null>(null);
   const [mc, setMc] = useState<ReturnType<typeof monteCarlo> | null>(null);
   const [busy, setBusy] = useState('');
@@ -345,33 +346,36 @@ export function BacktestPanel({ p, update }: PanelProps) {
   const keys = Object.keys(P).slice(0, 2);
   const runOpt = (genetic = false) => {
     if (!candles || !keys.length) return;
-    setBusy('optimising…');
-    setTimeout(() => {
-      const ranges = keys.map((k) => {
-        const v0 = P[k];
-        const step = v0 >= 10 ? Math.max(1, Math.round(v0 / 5)) : v0 >= 1 ? 1 : v0 / 4 || 0.1;
-        return { key: k, from: Math.max(step, v0 - 4 * step), to: v0 + 5 * step, step };
-      });
-      const rows = genetic ? geneticOptimize(candles, mk, ranges, conf, obj, { pop: 24, gens: 8, seed: 11, mutation: 0.25 }) : optimize(candles, mk, ranges, conf, obj, 400);
-      setOpt({ rows, keys });
-      setTab('opt');
-      setBusy('');
-    }, 10);
+    setBusy('optimising in background worker…');
+    const ranges = keys.map((k) => {
+      const v0 = P[k];
+      const step = v0 >= 10 ? Math.max(1, Math.round(v0 / 5)) : v0 >= 1 ? 1 : v0 / 4 || 0.1;
+      return { key: k, from: Math.max(step, v0 - 4 * step), to: v0 + 5 * step, step };
+    });
+    runOptimisation({ kind: genetic ? 'genetic' : 'grid', candles, strat, formulas: f, ranges, cfg: conf, obj })
+      .then((rows) => {
+        setOpt({ rows, keys });
+        setTab('opt');
+        setBusy('');
+      })
+      .catch((e) => setBusy('error: ' + e.message));
   };
   const runWf = () => {
     if (!candles || !keys.length) return;
-    setBusy('walk-forward…');
-    setTimeout(() => {
-      const ranges = keys.map((k) => {
-        const v0 = P[k];
-        const step = v0 >= 10 ? Math.max(1, Math.round(v0 / 4)) : 1;
-        return { key: k, from: Math.max(step, v0 - 2 * step), to: v0 + 3 * step, step };
-      });
-      const n = candles.length;
-      setWf(walkForward(candles, mk, ranges, conf, obj, Math.floor(n * 0.3), Math.floor(n * 0.14)));
-      setTab('wf');
-      setBusy('');
-    }, 10);
+    setBusy('walk-forward in background worker…');
+    const ranges = keys.map((k) => {
+      const v0 = P[k];
+      const step = v0 >= 10 ? Math.max(1, Math.round(v0 / 4)) : 1;
+      return { key: k, from: Math.max(step, v0 - 2 * step), to: v0 + 3 * step, step };
+    });
+    const n = candles.length;
+    runOptimisation({ kind: 'wf', candles, strat, formulas: f, ranges, cfg: conf, obj, isBars: Math.floor(n * 0.3), oosBars: Math.floor(n * 0.14) })
+      .then((r) => {
+        setWf(r);
+        setTab('wf');
+        setBusy('');
+      })
+      .catch((e) => setBusy('error: ' + e.message));
   };
   const runMc = () => {
     if (!res) return;
