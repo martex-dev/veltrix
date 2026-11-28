@@ -1,0 +1,464 @@
+/**
+ * Footprint / cluster engine.
+ *
+ * Every bar — whatever its construction rule — records traded volume at each
+ * price row split by aggressor: `bid` = volume executed at the bid (sell
+ * aggressor), `ask` = volume executed at the ask (buy aggressor). This is
+ * the "Bid x Ask" footprint of Sierra Chart Numbers Bars / MotiveWave Volume
+ * Imprint / DeepCharts Deep Print.
+ */
+import type { TradeStore } from './tradeStore';
+
+export type BarType = 'time' | 'tick' | 'volume' | 'range' | 'renko' | 'delta' | 'reversal';
+
+export interface BarSpec {
+  type: BarType;
+  /** time: ms · tick: trades · volume: base qty · range/renko/reversal: ticks · delta: |delta| */
+  value: number;
+}
+
+export interface FPLevel {
+  /** sell-aggressor volume (hit the bid) */
+  bid: number;
+  /** buy-aggressor volume (lifted the ask) */
+  ask: number;
+  bt: number; // trades at bid
+  at: number; // trades at ask
+}
+
+export class FPBar {
+  t0: number;
+  t1: number;
+  o: number; // all OHLC in raw price index (pi)
+  h: number;
+  l: number;
+  c: number;
+  vol = 0;
+  buy = 0;
+  sell = 0;
+  trades = 0;
+  /** running delta extremes inside the bar */
+  maxDelta = 0;
+  minDelta = 0;
+  levels = new Map<number, FPLevel>();
+  closed = false;
+  /** cumulative delta at bar close (session/all, set by engine) */
+  cvd = 0;
+  /** renko/reversal bars: brick direction */
+  dir = 0;
+
+  constructor(ts: number, pi: number) {
+    this.t0 = this.t1 = ts;
+    this.o = this.h = this.l = this.c = pi;
+  }
+
+  get delta() {
+    return this.buy - this.sell;
+  }
+
+  add(ts: number, pi: number, row: number, size: number, side: number) {
+    this.t1 = ts;
+    if (pi > this.h) this.h = pi;
+    if (pi < this.l) this.l = pi;
+    this.c = pi;
+    this.vol += size;
+    this.trades++;
+    let lv = this.levels.get(row);
+    if (!lv) this.levels.set(row, (lv = { bid: 0, ask: 0, bt: 0, at: 0 }));
+    if (side > 0) {
+      this.buy += size;
+      lv.ask += size;
+      lv.at++;
+    } else {
+      this.sell += size;
+      lv.bid += size;
+      lv.bt++;
+    }
+    const d = this.buy - this.sell;
+    if (d > this.maxDelta) this.maxDelta = d;
+    if (d < this.minDelta) this.minDelta = d;
+  }
+}
+
+export interface FootprintOptions {
+  spec: BarSpec;
+  tick: number;
+  /** ticks per footprint row (price grouping) */
+  group: number;
+  maxBars?: number;
+  /** min/max trade size filter (Sierra "volume filtering", MotiveWave min/max trade size) */
+  minSize?: number;
+  maxSize?: number;
+  /** cumulative delta reset period in ms (e.g. 86400000 for daily, UTC aligned); 0 = never */
+  cvdResetMs?: number;
+}
+
+export class FootprintEngine {
+  opts: Required<FootprintOptions>;
+  bars: FPBar[] = [];
+  version = 0;
+  private cvd = 0;
+  private cvdPeriod = -1;
+
+  constructor(o: FootprintOptions) {
+    this.opts = { maxBars: 2000, minSize: 0, maxSize: 0, cvdResetMs: 0, ...o };
+  }
+
+  get last(): FPBar | undefined {
+    return this.bars[this.bars.length - 1];
+  }
+
+  row(pi: number) {
+    const g = this.opts.group;
+    return g <= 1 ? pi : Math.floor(pi / g) * g;
+  }
+
+  private open(ts: number, pi: number) {
+    const b = new FPBar(ts, pi);
+    this.bars.push(b);
+    if (this.bars.length > this.opts.maxBars) this.bars.shift();
+    return b;
+  }
+
+  private closeBar(b: FPBar) {
+    b.closed = true;
+  }
+
+  /** feed one trade; returns true when a new bar was started */
+  onTrade(ts: number, price: number, size: number, side: number): boolean {
+    const { minSize, maxSize, spec, tick } = this.opts;
+    if (minSize > 0 && size < minSize) return false;
+    if (maxSize > 0 && size > maxSize) return false;
+    const pi = Math.round(price / tick);
+    const row = this.row(pi);
+    let b = this.last;
+    let started = false;
+
+    // cumulative delta reset
+    if (this.opts.cvdResetMs > 0) {
+      const p = Math.floor(ts / this.opts.cvdResetMs);
+      if (p !== this.cvdPeriod) {
+        this.cvdPeriod = p;
+        this.cvd = 0;
+      }
+    }
+
+    if (!b || b.closed) {
+      b = this.open(spec.type === 'time' ? alignTime(ts, spec.value) : ts, pi);
+      started = true;
+    } else {
+      switch (spec.type) {
+        case 'time': {
+          const t0 = alignTime(ts, spec.value);
+          if (t0 > b.t0) {
+            this.closeBar(b);
+            b = this.open(t0, pi);
+            started = true;
+          }
+          break;
+        }
+        case 'tick':
+          if (b.trades >= spec.value) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        case 'volume':
+          if (b.vol >= spec.value) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        case 'delta':
+          if (Math.abs(b.delta) >= spec.value) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        case 'range': {
+          // Standard range bar: a bar's high-low may not exceed `value` ticks.
+          const nh = Math.max(b.h, pi),
+            nl = Math.min(b.l, pi);
+          if (nh - nl > spec.value) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        }
+        case 'renko': {
+          // Classic renko on close: continue brick at +value, reverse at 2*value from brick open.
+          const B = spec.value;
+          const dir = b.dir;
+          const moveUp = pi - b.o,
+            moveDn = b.o - pi;
+          if ((dir >= 0 && moveUp >= B) || (dir <= 0 && moveDn >= B) || (dir > 0 && moveDn >= 2 * B) || (dir < 0 && moveUp >= 2 * B)) {
+            // close the brick at its theoretical boundary, keep actual h/l
+            b.dir = pi > b.o ? 1 : -1;
+            this.closeBar(b);
+            const nb = this.open(ts, pi);
+            nb.dir = b.dir;
+            b = nb;
+            started = true;
+          }
+          break;
+        }
+        case 'reversal': {
+          // new bar when price reverses `value` ticks from the bar's extreme in the bar's direction
+          const R = spec.value;
+          const up = b.c >= b.o;
+          if ((up && b.h - pi >= R) || (!up && pi - b.l >= R)) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        }
+      }
+    }
+    b.add(ts, pi, row, size, side);
+    this.cvd += side > 0 ? size : -size;
+    b.cvd = this.cvd;
+    this.version++;
+    return started;
+  }
+
+  /** deterministic rebuild from the trade store (all bars recomputed) */
+  rebuild(store: TradeStore, fromTs = 0) {
+    this.bars = [];
+    this.cvd = 0;
+    this.cvdPeriod = -1;
+    const k0 = fromTs ? store.lowerBound(fromTs) : 0;
+    store.forEach((ts, p, s, sd) => this.onTrade(ts, p, s, sd), k0);
+    this.version++;
+  }
+
+  setOptions(o: Partial<FootprintOptions>) {
+    this.opts = { ...this.opts, ...o };
+  }
+}
+
+export function alignTime(ts: number, ms: number) {
+  return Math.floor(ts / ms) * ms;
+}
+
+// ───────────────────────── analysis primitives ─────────────────────────
+
+export function sortedRows(b: FPBar): number[] {
+  return [...b.levels.keys()].sort((a, c) => a - c);
+}
+
+export function pocRow(levels: Map<number, FPLevel>): number {
+  let best = NaN,
+    bv = -1;
+  for (const [r, l] of levels) {
+    const v = l.bid + l.ask;
+    if (v > bv || (v === bv && r < best)) {
+      bv = v;
+      best = r;
+    }
+  }
+  return best;
+}
+
+/**
+ * Value area: start at POC, repeatedly add the adjacent row (above or below)
+ * with the greater volume until `pct` of total volume is enclosed.
+ * Rows are spaced by `step` (the footprint grouping in ticks).
+ */
+export function valueArea(vols: Map<number, number>, pct = 0.7, step = 1): { poc: number; vah: number; val: number } {
+  let total = 0,
+    poc = NaN,
+    pv = -1;
+  for (const [r, v] of vols) {
+    total += v;
+    if (v > pv) {
+      pv = v;
+      poc = r;
+    }
+  }
+  if (!isFinite(poc)) return { poc: NaN, vah: NaN, val: NaN };
+  const keys = [...vols.keys()];
+  const min = Math.min(...keys),
+    max = Math.max(...keys);
+  let hi = poc,
+    lo = poc,
+    acc = pv;
+  const target = total * pct;
+  while (acc < target && (hi < max || lo > min)) {
+    const up = hi < max ? vols.get(hi + step) ?? 0 : -1;
+    const dn = lo > min ? vols.get(lo - step) ?? 0 : -1;
+    if (up >= dn) {
+      hi += step;
+      acc += Math.max(up, 0);
+    } else {
+      lo -= step;
+      acc += Math.max(dn, 0);
+    }
+  }
+  return { poc, vah: hi, val: lo };
+}
+
+export interface Imbalance {
+  row: number;
+  side: 'buy' | 'sell';
+  ratio: number;
+}
+
+export interface ImbalanceOptions {
+  /** e.g. 3 = 300% */
+  ratio: number;
+  /** minimum dominant-side volume for an imbalance to count */
+  minVol: number;
+  /** treat zero opposite volume as 1 (Sierra "ratios with zeros as ones") */
+  zerosAsOnes: boolean;
+  /** row step in ticks */
+  step: number;
+}
+
+/**
+ * Diagonal imbalances (the industry-standard footprint comparison):
+ *   buy  imbalance at row r: ask[r] vs bid[r - step]
+ *   sell imbalance at row r: bid[r] vs ask[r + step]
+ */
+export function diagonalImbalances(b: FPBar, o: ImbalanceOptions): Imbalance[] {
+  const out: Imbalance[] = [];
+  for (const [r, l] of b.levels) {
+    // buy side
+    if (l.ask >= o.minVol && l.ask > 0) {
+      const below = b.levels.get(r - o.step)?.bid ?? 0;
+      const denom = below > 0 ? below : o.zerosAsOnes ? 1 : 0;
+      if (denom > 0 && l.ask / denom >= o.ratio) out.push({ row: r, side: 'buy', ratio: l.ask / denom });
+    }
+    if (l.bid >= o.minVol && l.bid > 0) {
+      const above = b.levels.get(r + o.step)?.ask ?? 0;
+      const denom = above > 0 ? above : o.zerosAsOnes ? 1 : 0;
+      if (denom > 0 && l.bid / denom >= o.ratio) out.push({ row: r, side: 'sell', ratio: l.bid / denom });
+    }
+  }
+  return out.sort((a, c) => a.row - c.row);
+}
+
+/** horizontal (same-row) imbalance: ask[r] vs bid[r] */
+export function horizontalImbalances(b: FPBar, o: ImbalanceOptions): Imbalance[] {
+  const out: Imbalance[] = [];
+  for (const [r, l] of b.levels) {
+    const a = l.ask,
+      bd = l.bid;
+    if (a >= o.minVol) {
+      const d = bd > 0 ? bd : o.zerosAsOnes ? 1 : 0;
+      if (d > 0 && a / d >= o.ratio) out.push({ row: r, side: 'buy', ratio: a / d });
+    }
+    if (bd >= o.minVol) {
+      const d = a > 0 ? a : o.zerosAsOnes ? 1 : 0;
+      if (d > 0 && bd / d >= o.ratio) out.push({ row: r, side: 'sell', ratio: bd / d });
+    }
+  }
+  return out.sort((a, c) => a.row - c.row);
+}
+
+export interface StackedZone {
+  side: 'buy' | 'sell';
+  from: number;
+  to: number;
+  count: number;
+}
+
+/** runs of >= n consecutive rows imbalanced on the same side */
+export function stackedImbalances(imbs: Imbalance[], n: number, step: number): StackedZone[] {
+  const zones: StackedZone[] = [];
+  for (const side of ['buy', 'sell'] as const) {
+    const rows = imbs.filter((i) => i.side === side).map((i) => i.row).sort((a, b) => a - b);
+    let start = NaN,
+      prev = NaN,
+      cnt = 0;
+    const flush = () => {
+      if (cnt >= n) zones.push({ side, from: start, to: prev, count: cnt });
+    };
+    for (const r of rows) {
+      if (cnt > 0 && r === prev + step) {
+        cnt++;
+        prev = r;
+      } else {
+        flush();
+        start = prev = r;
+        cnt = 1;
+      }
+    }
+    flush();
+  }
+  return zones;
+}
+
+/**
+ * Unfinished auction (Sierra: "nonzero bid & ask at high/low"): the extreme
+ * row traded on BOTH sides, i.e. the auction did not complete there.
+ */
+export function unfinishedAuction(b: FPBar, group: number): { high: boolean; low: boolean } {
+  const g = Math.max(1, group);
+  const hr = Math.floor(b.h / g) * g,
+    lr = Math.floor(b.l / g) * g;
+  const H = b.levels.get(g <= 1 ? b.h : hr),
+    L = b.levels.get(g <= 1 ? b.l : lr);
+  return { high: !!H && H.bid > 0 && H.ask > 0, low: !!L && L.bid > 0 && L.ask > 0 };
+}
+
+export interface FlowSignal {
+  kind: 'absorption' | 'exhaustion' | 'delta-divergence';
+  side: 'buy' | 'sell';
+  row: number;
+  detail: string;
+}
+
+/**
+ * HEURISTIC signals (not direct observation):
+ * - absorption: heavy aggressive volume at an extreme row that failed to
+ *   push price further — the bar closes back away from that extreme.
+ * - exhaustion: very thin aggressive volume at the extreme row (auction ran out of participants).
+ * - delta divergence: bar closes up with negative delta, or down with positive delta.
+ */
+export function flowSignals(
+  b: FPBar,
+  o: { group: number; absorbMult: number; exhaustMax: number; closeFrac: number },
+): FlowSignal[] {
+  const out: FlowSignal[] = [];
+  if (b.levels.size < 3) return out;
+  const g = Math.max(1, o.group);
+  const rows = sortedRows(b);
+  const avg = b.vol / rows.length;
+  const range = b.h - b.l || 1;
+  const closePos = (b.c - b.l) / range; // 0 = closed at low, 1 = at high
+  const lowRow = rows[0],
+    highRow = rows[rows.length - 1];
+  const L = b.levels.get(lowRow)!,
+    H = b.levels.get(highRow)!;
+  // sellers absorbed at the low: big bid volume at/near low, close in upper part
+  const lowSell = L.bid + (b.levels.get(lowRow + g)?.bid ?? 0);
+  if (lowSell >= o.absorbMult * avg && closePos >= 1 - o.closeFrac)
+    out.push({ kind: 'absorption', side: 'sell', row: lowRow, detail: `sell ${lowSell.toFixed(2)} absorbed at low; close ${(closePos * 100).toFixed(0)}% of range` });
+  const highBuy = H.ask + (b.levels.get(highRow - g)?.ask ?? 0);
+  if (highBuy >= o.absorbMult * avg && closePos <= o.closeFrac)
+    out.push({ kind: 'absorption', side: 'buy', row: highRow, detail: `buy ${highBuy.toFixed(2)} absorbed at high; close ${(closePos * 100).toFixed(0)}% of range` });
+  if (H.ask > 0 && H.ask <= o.exhaustMax && b.c < b.h) out.push({ kind: 'exhaustion', side: 'buy', row: highRow, detail: `only ${H.ask} bought at high` });
+  if (L.bid > 0 && L.bid <= o.exhaustMax && b.c > b.l) out.push({ kind: 'exhaustion', side: 'sell', row: lowRow, detail: `only ${L.bid} sold at low` });
+  if (b.c > b.o && b.delta < 0) out.push({ kind: 'delta-divergence', side: 'sell', row: b.c, detail: `up bar, delta ${b.delta.toFixed(2)}` });
+  if (b.c < b.o && b.delta > 0) out.push({ kind: 'delta-divergence', side: 'buy', row: b.c, detail: `down bar, delta +${b.delta.toFixed(2)}` });
+  return out;
+}
+
+/** Naked POCs: bar POCs not yet revisited by any later bar's range. */
+export function nakedPocs(bars: FPBar[]): { barIndex: number; row: number }[] {
+  const out: { barIndex: number; row: number }[] = [];
+  let minLowAfter = Infinity,
+    maxHighAfter = -Infinity;
+  for (let i = bars.length - 1; i >= 0; i--) {
+    const p = pocRow(bars[i].levels);
+    if (isFinite(p) && !(p >= minLowAfter && p <= maxHighAfter)) out.push({ barIndex: i, row: p });
+    minLowAfter = Math.min(minLowAfter, bars[i].l);
+    maxHighAfter = Math.max(maxHighAfter, bars[i].h);
+  }
+  return out.reverse();
+}
