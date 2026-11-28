@@ -87,6 +87,16 @@ export function preset(name: string): Workspace {
     case 'Terminal':
       root = split('row', [0.34, 0.66], split('col', [0.55, 0.45], tabs(mk('wei', 0)), tabs(mk('news', 0))), split('col', [0.55, 0.45], tabs(mk('chart', 1, { interval: '1h' })), split('row', [0.5, 0.5], tabs(mk('deriv', 1)), tabs(mk('scrn', 0)))));
       break;
+    case 'Multibook':
+      // cross-venue aggregate on BTC (group 0 panels pinned to AGG:BTC) next to the individual venues
+      root = split(
+        'row',
+        [0.42, 0.3, 0.28],
+        split('col', [0.62, 0.38], tabs(mk('heatmap', 0, {}, 'AGG:BTC')), tabs(mk('ofstats', 0, {}, 'AGG:BTC'))),
+        split('col', [0.5, 0.5], tabs(mk('footprint', 0, {}, 'AGG:BTC')), tabs(mk('heatmap', 0, {}, 'OKX:BTC-USDT-SWAP'), mk('heatmap', 0, {}, 'BYBIT:BTCUSDT'), mk('heatmap', 0, {}, 'COINBASE:BTC-USD'))),
+        split('col', [0.6, 0.4], tabs(mk('dom', 0, { cols: ['nOrd', 'psBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'psAsk', 'profile'] }, 'AGG:BTC'), mk('dom', 0, { cols: ['nOrd', 'psBid', 'bid', 'price', 'ask', 'psAsk', 'nOrd'] }, 'OKX:BTC-USDT-SWAP'), mk('dom', 0, { cols: ['maxOrd', 'nOrd', 'bid', 'price', 'ask', 'curAsk', 'delta'], group: 50 }, 'COINBASE:BTC-USD')), tabs(mk('tape', 0, {}, 'AGG:BTC'))),
+      );
+      break;
     case 'Replay':
       // all panels on link group 4 — the replay controller points group 4 at the replay session
       root = split('row', [0.45, 0.33, 0.22], split('col', [0.65, 0.35], tabs(mk('heatmap', 4)), tabs(mk('replay', 0))), split('col', [0.65, 0.35], tabs(mk('footprint', 4)), tabs(mk('ofstats', 4), mk('profile', 4))), split('col', [0.55, 0.45], tabs(mk('dom', 4)), tabs(mk('tape', 4))));

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataKind } from '../../core/types';
 import { KIND_LABEL } from '../../data/provenance';
-import { loadInstruments } from '../../data/binance';
+import { loadVenue, VENUE_LABEL, VENUE_SHORT, venueOf, type Venue } from '../../data/instruments';
 import type { Instrument } from '../../core/types';
 import { create } from 'zustand';
 
@@ -70,11 +70,13 @@ export function Check({ v, set, label, title }: { v: boolean; set: (b: boolean) 
 }
 
 let instPromise: Promise<Instrument[]> | null = null;
+const VENUES: Venue[] = ['AGG', 'BINANCEF', 'BINANCE', 'BYBIT', 'OKX', 'COINBASE'];
+/** all instruments across venues (failures of one venue do not block the others) */
 export function allInstruments() {
   if (!instPromise)
-    instPromise = Promise.all([loadInstruments('perp').catch(() => []), loadInstruments('spot').catch(() => [])]).then(([p, s]) => {
-      const pri = (i: Instrument) => (['USDT', 'USDC', 'FDUSD'].includes(i.quote) ? 0 : 1);
-      return [...p, ...s].sort((a, b) => pri(a) - pri(b));
+    instPromise = Promise.all(VENUES.map((v) => loadVenue(v).catch(() => [] as Instrument[]))).then((lists) => {
+      const pri = (i: Instrument) => (['USDT', 'USDC', 'FDUSD', 'USD', 'USD*'].includes(i.quote) ? 0 : 1);
+      return lists.flat().sort((a, b) => pri(a) - pri(b));
     });
   return instPromise;
 }
@@ -84,6 +86,7 @@ const POPULAR = ['BTC', 'ETH', 'SOL', 'XRP', 'DOGE', 'BNB', 'ADA', 'AVAX', 'LINK
 export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onChange: (id: string) => void; onlyPerp?: boolean }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [venue, setVenue] = useState<Venue | ''>('');
   const [list, setList] = useState<Instrument[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -98,28 +101,36 @@ export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onC
   }, []);
   const res = useMemo(() => {
     const Q = q.trim().toUpperCase();
-    let l = list.filter((i) => !onlyPerp || i.type === 'perp');
-    if (Q) l = l.filter((i) => i.symbol.includes(Q) || i.base === Q || i.id.includes(Q));
-    else l = l.filter((i) => POPULAR.includes(i.base) && i.quote === 'USDT');
-    return l.slice(0, 60);
-  }, [q, list, onlyPerp]);
-  const [ex, sym] = value.split(':');
+    let l = list.filter((i) => (!onlyPerp || i.type === 'perp') && (!venue || venueOf(i.id) === venue));
+    if (Q) l = l.filter((i) => i.symbol.toUpperCase().includes(Q) || i.base === Q || i.id.includes(Q));
+    else l = l.filter((i) => POPULAR.includes(i.base) && ['USDT', 'USD', 'USD*'].includes(i.quote));
+    return l.slice(0, 80);
+  }, [q, list, onlyPerp, venue]);
+  const v = venueOf(value);
+  const sym = value.split(':')[1] ?? value;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <span className="sym" onClick={() => setOpen(!open)} title="Change instrument">
-        {sym ?? value}
+      <span className="sym" onClick={() => setOpen(!open)} title={`${VENUE_LABEL[v] ?? v} — change instrument`}>
+        {sym}
         <span className="dim" style={{ marginLeft: 5, fontSize: 9.5 }}>
-          {ex === 'BINANCEF' ? 'PERP' : ex === 'BINANCE' ? 'SPOT' : ex}
+          {VENUE_SHORT[v] ?? v}
         </span>
       </span>
       {open && (
-        <div className="menu" style={{ position: 'absolute', top: 24, left: 0, width: 300, maxHeight: 360, overflow: 'auto' }}>
-          <input autoFocus placeholder="Search symbol (e.g. ETH, SOLUSDT)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 4 }} onKeyDown={(e) => e.key === 'Enter' && res[0] && (onChange(res[0].id), setOpen(false))} />
+        <div className="menu" style={{ position: 'absolute', top: 24, left: 0, width: 330, maxHeight: 400, overflow: 'auto' }}>
+          <input autoFocus placeholder="Search symbol (e.g. ETH, SOLUSDT, BTC-USD)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 4 }} onKeyDown={(e) => e.key === 'Enter' && res[0] && (onChange(res[0].id), setOpen(false))} />
+          <div className="row wrap" style={{ gap: 2, marginBottom: 4 }}>
+            {(['', ...VENUES] as const).map((x) => (
+              <button key={x} className={venue === x ? 'on' : 'ghost'} style={{ fontSize: 10, padding: '1px 5px' }} onClick={() => setVenue(x)}>
+                {x ? VENUE_SHORT[x] : 'ALL'}
+              </button>
+            ))}
+          </div>
           {!list.length && <div className="dim pad">Loading instruments…</div>}
           {res.map((i) => (
             <div key={i.id} className="mi" onClick={() => (onChange(i.id), setOpen(false))}>
               <span className="mono">{i.symbol}</span>
-              <span className="dim">{i.type === 'perp' ? 'Binance Perp' : 'Binance Spot'}</span>
+              <span className="dim">{VENUE_LABEL[venueOf(i.id)]}</span>
             </div>
           ))}
         </div>

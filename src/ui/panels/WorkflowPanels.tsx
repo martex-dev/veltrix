@@ -43,6 +43,10 @@ export function PaperPanel({ p, update }: PanelProps) {
   const eq = paper.equity(marks);
   const submit = () => {
     if (!s) return;
+    if (s.id.startsWith('AGG:')) {
+      useToasts.getState().push('Multibook is an aggregate of several venues and is not tradable — pick a single venue.', 'var(--sell)');
+      return;
+    }
     const o = paper.place({ symbol: s.id, side, type, qty, price: type === 'limit' || type === 'stop-limit' ? px : undefined, stopPx: type === 'stop' || type === 'stop-limit' ? stopPx : undefined, reduceOnly: ro, postOnly: post, tif, bracket: tp || sl ? { tp: tp || undefined, sl: sl || undefined } : undefined }, s.book, s.now());
     useToasts.getState().push(`SIM ${o.status.toUpperCase()} #${o.id} ${side} ${qty} ${s.inst.symbol}${o.reason ? ' — ' + o.reason : ''}`, o.status === 'rejected' ? 'var(--sell)' : 'var(--acc)');
   };
