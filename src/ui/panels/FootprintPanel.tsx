@@ -8,6 +8,17 @@ import { Badge, Check, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
+/**
+ * Cell background colouring methods (subset of Sierra Chart Numbers Bars methods):
+ *  volume    — total volume vs max visible row ("Based on Volume - Actual", relative)
+ *  delta     — |ask−bid| vs max visible, coloured by sign ("AskVol BidVol Difference")
+ *  dominant  — dominant side % of the row: max(ask,bid)/(ask+bid) ("Dominant Side AskVol BidVol Percentage")
+ *  diagonal  — diagonal dominant ratio ask[p]/bid[p−1] or bid[p]/ask[p+1] ("Diagonal Dominant Side Percentage")
+ *  trades    — number of trades at the row vs max visible ("Based on Trades - Actual")
+ *  lastrel   — rows above / at-or-below the bar close ("Based on Above/At or Below Last")
+ *  none      — transparent
+ */
+type ColorBy = 'volume' | 'delta' | 'dominant' | 'diagonal' | 'trades' | 'lastrel' | 'none';
 const AXIS_W = 66;
 const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'Trades', 'Duration'];
 
@@ -35,6 +46,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [diag, setDiag] = useSetting(st, update, 'diag', true);
   const [stackN, setStackN] = useSetting(st, update, 'stackN', 3);
   const [showStats, setShowStats] = useSetting(st, update, 'stats', true);
+  const [colorBy, setColorBy] = useSetting<ColorBy>(st, update, 'colorBy', 'volume');
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
   const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
   const [showVA, setShowVA] = useSetting(st, update, 'va', true);
@@ -127,11 +139,13 @@ export default function FootprintPanel({ p, update }: PanelProps) {
 
     // global max for intensity scaling across visible bars
     let maxLv = 0,
-      maxD = 0;
+      maxD = 0,
+      maxT = 0;
     for (let i = firstIdx; i <= lastIdx && i < bars.length; i++)
       for (const l of bars[i].levels.values()) {
         maxLv = Math.max(maxLv, l.bid + l.ask);
         maxD = Math.max(maxD, Math.abs(l.ask - l.bid));
+        maxT = Math.max(maxT, l.at + l.bt);
       }
 
     ctx.save();
@@ -179,9 +193,11 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ctx.fillStyle = d >= 0 ? C.buyA(0.08 + a * 0.55) : C.sellA(0.08 + a * 0.55);
           ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
         } else if (mode === 'volume' || mode === 'bidask') {
-          const a = maxLv ? tot / maxLv : 0;
-          ctx.fillStyle = `rgba(90,169,255,${0.04 + a * 0.32})`;
-          ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
+          const fill = cellColor(colorBy, l, r, b, maxLv, maxD, maxT, g, tot, d);
+          if (fill) {
+            ctx.fillStyle = fill;
+            ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
+          }
         } else if (mode === 'profile') {
           const a = maxLv ? tot / maxLv : 0;
           ctx.fillStyle = r === poc ? 'rgba(245,181,68,0.55)' : va && r <= va.vah && r >= va.val ? 'rgba(90,169,255,0.45)' : 'rgba(90,169,255,0.22)';
@@ -418,6 +434,17 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           <option value="split">Split profile</option>
           <option value="profile">Profile</option>
         </select>
+        {(mode === 'bidask' || mode === 'volume') && (
+          <select value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)} title="Cell background colouring method">
+            <option value="volume">bg: volume</option>
+            <option value="delta">bg: delta</option>
+            <option value="dominant">bg: dominant %</option>
+            <option value="diagonal">bg: diagonal ratio</option>
+            <option value="trades">bg: trades</option>
+            <option value="lastrel">bg: vs close</option>
+            <option value="none">bg: none</option>
+          </select>
+        )}
         <label title="Imbalance ratio">
           imb <Num value={imbRatio} step={0.5} min={1} w={44} onChange={setImbRatio} />×
         </label>
@@ -449,3 +476,37 @@ export default function FootprintPanel({ p, update }: PanelProps) {
 }
 
 export type { FPBar };
+
+function cellColor(by: ColorBy, l: { bid: number; ask: number; bt: number; at: number }, r: number, b: FPBar, maxLv: number, maxD: number, maxT: number, g: number, tot: number, d: number): string | null {
+  switch (by) {
+    case 'none':
+      return null;
+    case 'volume':
+      return `rgba(90,169,255,${0.04 + (maxLv ? tot / maxLv : 0) * 0.32})`;
+    case 'delta': {
+      const a = maxD ? Math.min(1, Math.abs(d) / maxD) : 0;
+      return d >= 0 ? C.buyA(0.05 + a * 0.45) : C.sellA(0.05 + a * 0.45);
+    }
+    case 'dominant': {
+      // 50% = balanced → transparent; 100% = one-sided → saturated
+      const dom = tot > 0 ? Math.max(l.ask, l.bid) / tot : 0.5;
+      const a = Math.max(0, (dom - 0.5) * 2);
+      return l.ask >= l.bid ? C.buyA(a * 0.5) : C.sellA(a * 0.5);
+    }
+    case 'diagonal': {
+      const below = b.levels.get(r - g)?.bid ?? 0,
+        above = b.levels.get(r + g)?.ask ?? 0;
+      const rb = below > 0 ? l.ask / below : l.ask > 0 ? 4 : 0;
+      const rs = above > 0 ? l.bid / above : l.bid > 0 ? 4 : 0;
+      const k = Math.max(rb, rs);
+      const a = Math.min(1, Math.max(0, (k - 1) / 4)); // 1× → 0, 5× → full
+      return rb >= rs ? C.buyA(a * 0.5) : C.sellA(a * 0.5);
+    }
+    case 'trades':
+      return `rgba(143,123,255,${0.04 + (maxT ? (l.at + l.bt) / maxT : 0) * 0.4})`;
+    case 'lastrel': {
+      const cr = Math.floor(b.c / g) * g;
+      return r > cr ? C.sellA(0.12) : C.buyA(0.12);
+    }
+  }
+}
