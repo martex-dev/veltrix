@@ -3,6 +3,7 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, ticks, timeTicks, vline } from '../canvas/draw';
 import { STUDIES, heikinAshi } from '../../engines/indicators';
+import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
 import { INTERVALS, INTERVAL_MS, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
 import { klineSymbol } from '../../data/instruments';
@@ -21,7 +22,7 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib'; t1: number; p1: number; t2?: number; p2?: number; color?: string };
+type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko';
 
 const AXIS_W = 70;
@@ -297,6 +298,36 @@ export default function ChartPanel({ p, update }: PanelProps) {
         hline(ctx, y1, 0, plotW, d.color ?? C.acc2);
         continue;
       }
+      if (d.kind === 'avwap') {
+        // anchored VWAP from the bar containing t1 (typical-price weighting), ±1σ / ±2σ bands
+        const ai = Math.min(n - 1, tIndex(d.t1));
+        const r = vwapSeries(bars.map((b) => b.t), bars.map((b) => b.h), bars.map((b) => b.l), bars.map((b) => b.c), bars.map((b) => b.v), { anchor: bars[ai].t });
+        for (const [k, col, w] of [[0, '#ff6fa8', 1.6], [1, 'rgba(255,111,168,0.55)', 1], [-1, 'rgba(255,111,168,0.55)', 1], [2, 'rgba(255,111,168,0.3)', 1], [-2, 'rgba(255,111,168,0.3)', 1]] as const) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = w;
+          ctx.setLineDash(k === 0 ? [] : [3, 3]);
+          ctx.beginPath();
+          let pen = false;
+          for (let i = Math.max(ai, firstIdx); i <= lastIdx; i++) {
+            const v = r.vwap[i] + k * r.sd[i];
+            if (!isFinite(v)) continue;
+            if (!pen) {
+              ctx.moveTo(X(i), Y(v));
+              pen = true;
+            } else ctx.lineTo(X(i), Y(v));
+          }
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        if (ai >= firstIdx) {
+          ctx.fillStyle = '#ff6fa8';
+          ctx.font = `9.5px ${MONO}`;
+          ctx.textAlign = 'left';
+          ctx.fillText('AVWAP', X(ai) + 3, Y(r.vwap[ai]) - 4);
+        }
+        continue;
+      }
       if (d.t2 === undefined || d.p2 === undefined) continue;
       const x2 = X(idxOfT(d.t2)),
         y2 = Y(d.p2);
@@ -470,8 +501,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
     if (tool !== 'none') {
       const d = toData(x, y);
       if (!d) return;
-      if (tool === 'hline') {
-        setDrawings([...drawings, { kind: 'hline', t1: d.t, p1: d.p }]);
+      if (tool === 'hline' || tool === 'avwap') {
+        setDrawings([...drawings, { kind: tool, t1: d.t, p1: d.p }]);
         setTool('none');
       } else V.pending = { kind: tool, t1: d.t, p1: d.p, t2: d.t, p2: d.p };
       return;
@@ -552,9 +583,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
         <Check v={log} set={setLog} label="log" />
         <Check v={showVol} set={setShowVol} label="vol" />
         <span className="sep" />
-        {(['hline', 'trend', 'rect', 'fib'] as const).map((t) => (
+        {(['hline', 'trend', 'rect', 'fib', 'avwap'] as const).map((t) => (
           <button key={t} className={tool === t ? 'on' : 'ghost'} onClick={() => setTool(tool === t ? 'none' : t)} title={`Draw ${t}`}>
-            {{ hline: '—', trend: '╱', rect: '▭', fib: 'Fib' }[t]}
+            {{ hline: '—', trend: '╱', rect: '▭', fib: 'Fib', avwap: 'AVWAP' }[t]}
           </button>
         ))}
         {drawings.length > 0 && (
