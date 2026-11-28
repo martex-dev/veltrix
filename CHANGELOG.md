@@ -4,6 +4,40 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.2.0 (2026-11-29): Live data and the first 26 panels
+
+- WebSockets that reconnect, REST with rate limits
+- Register where every number comes from
+- Binance spot and futures
+- Deribit options
+- Funding and open interest across exchanges
+- News feeds
+- Order book: follow the rule for the first futures update
+- Engines can be reset for replays
+- Market sessions: one connection per instrument
+- Record live trades and order books
+- Replay that always gives the same result
+- Alerts
+- Simulated account that is remembered
+- Dark theme
+- Canvas drawing, shared components and hooks
+- Panel: chart
+- Panel: DOM ladder
+- Panel: footprint
+- Panel: liquidity heatmap
+- Panels: option chain, surface, dealer exposure, flow
+- Panel: order-flow dashboard
+- Panel: volume profile and TPO
+- Panels: statistics, correlation, backtests, formulas
+- Panel: time and sales
+- Panels: market monitor, screener, news, derivatives
+- Panels: paper trading, replay, alerts, diagnostics, help
+- List of features and their state
+- Workspaces and link groups
+- Command line
+- Application window with dockable panels
+- Start configuration for the dev server
+
 ## 0.1.0 (2026-11-29): Research and calculation core
 
 - Set up the project: Vite, TypeScript and Vitest
