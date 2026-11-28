@@ -31,7 +31,7 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Trade-size filter |  | ● |  | ● | ● |  | Tested | Exclude small trades from the footprint. | trades |  |
 | Historical footprint from backfilled trades |  | ● |  | ● | ● |  | Verified | REST aggTrades backfill (default 20 min) before live. | historical trades |  |
 | Pullback columns / historical pullback delta |  | ● |  |  |  |  | Planned |  | trades |  |
-| All 21 Sierra colouring methods |  | ● |  |  |  |  | Researched | Currently: volume intensity, delta intensity, imbalance text, POC. | calculated |  |
+| Sierra-style colouring methods (7 of 21) |  | ● |  |  |  |  | In development | volume, delta, dominant %, diagonal ratio, trades, vs close, none | calculated |  |
 | Price ladder with bid/ask depth & depth bars |  | ● | ● | ● | ● |  | Verified | Live L2 ladder. | L2 |  |
 | Pulling / stacking (rolling window, net of executions) |  | ● | ● |  | ● |  | Verified | Δsize per level minus traded volume. | L2 + trades | Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms. |
 | Current traded at bid/ask (since price arrived) |  | ● | ● |  |  |  | Tested | Jigsaw "Current Trades". | trades |  |
@@ -46,7 +46,7 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Reconstructed tape (merge fills of one taker order) |  |  | ● |  |  |  | Verified | Same ms & aggressor side → one print with VWAP, fills, levels. | reconstructed |  |
 | Block / large trade highlight (auto percentile) |  |  | ● | ● | ● |  | Implemented |  | trades |  |
 | Pace of tape & market balance |  |  | ● | ● | ● |  | Verified | Trades/s vs distribution; buy−sell balance. | calculated |  |
-| Summary tape (one row per inside move) |  |  | ● |  |  |  | Planned |  | trades + L1 |  |
+| Summary tape (one row per price move) |  |  | ● |  |  |  | Verified | Bought/sold, row delta and cumulative delta per price visit, coloured by move direction. | trades | Rows by traded-price change (Jigsaw uses inside bid/ask area changes). |
 | CVD (cumulative volume delta) | ● | ● | ● | ● | ● |  | Verified | Tick-level CVD; historical CVD from exchange taker-buy volume in klines. | trades / klines |  |
 | Order-book imbalance (distance-weighted) | ● |  |  |  | ● |  | Verified | Half-life weighting by level distance. | L2 |  |
 | Near / far liquidity sentiment |  |  |  |  | ● |  | Implemented | Transparent formula: (bid−ask)/(bid+ask) near vs far. | L2 |  |
@@ -54,13 +54,14 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Large trade & sweep detection | ● |  |  | ● | ● |  | Verified | Observed events from reconstructed prints. | trades |  |
 | Iceberg candidates (MBP heuristic) | ● |  | ● | ● | ● |  | Tested | Executed ≫ visible at a standing level. | estimated | Heuristic; true iceberg detection needs MBO. |
 | Liquidity pulled / added events | ● |  |  |  | ● |  | Implemented | Large level removed without executions (observable cancellation; no intent claimed). | L2 + trades |  |
-| Stop-run detection | ● |  |  |  | ● |  | Planned | Sweep followed by continuation heuristic. | trades |  |
+| Stop-run detection | ● |  |  |  | ● |  | Tested | HEURISTIC: a multi-level sweep extended ≥ N ticks within T seconds. | trades |  |
 | Volume profile with POC / VAH / VAL | ● | ● |  | ● | ● | ● | Tested |  | trades |  |
 | Delta profile |  |  |  | ● | ● |  | Implemented |  | trades |  |
 | HVN / LVN (peaks & valleys) |  |  |  |  | ● |  | Implemented | Local extrema of smoothed profile. | calculated |  |
 | TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Tested |  | trades |  |
 | Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
-| Anchored VWAP / anchored profile (click to anchor) |  |  |  | ● | ● |  | Planned |  | calculated |  |
+| Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
+| Anchored volume profile (click to anchor) |  |  |  |  | ● |  | Planned |  | calculated |  |
 | Composite / split / merge profiles |  |  |  | ● | ● |  | Planned |  | calculated |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
@@ -145,16 +146,20 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Venue liquidity share (Multibook) | ● |  |  |  |  |  | Implemented | Resting size within ±0.5% per venue. | L2 multi-venue |  |
 | Venue-tagged multi-venue tape | ● |  |  |  |  |  | Verified | Prints from different venues are never merged. | trades |  |
 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI |  |  |  | ● | ● |  | Tested | Strategies on closed footprint bars and live flow events with decision latency. | recordings / historical trades |  |
+| Large known-order consumption (order-level, Coinbase) | ● |  |  |  | ● |  | Tested | Public match maker ids joined to the level-3 snapshot: reports how much of a specific large resting order has executed. | L3 snapshot + matches | Only orders present in the last snapshot are known; needs MBO polling on. |
+| Tick-backtest parameter sweep (grid heat map) |  |  |  | ● |  |  | Tested | Deterministic re-runs over the same events. | recordings / historical trades |  |
+| Optimiser & walk-forward in a Web Worker |  |  |  |  |  |  | Verified | UI stays responsive during optimisation. | — |  |
+| Desktop shell (Electron) with local server, news proxy, native pop-out windows | ● | ● |  | ● |  | ● | Verified | Serves dist on 127.0.0.1, allow-listed RSS proxy, external links in system browser. | — | No installer/packaging yet; each window runs its own data sessions. |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 34 | 31 | 0 |
-| Sierra Chart | 47 | 43 | 0 |
-| Jigsaw | 28 | 25 | 1 |
-| MotiveWave | 67 | 61 | 0 |
-| DeepCharts | 54 | 49 | 1 |
-| Bloomberg | 37 | 34 | 3 |
+| Bookmap | 36 | 34 | 0 |
+| Sierra Chart | 49 | 45 | 0 |
+| Jigsaw | 28 | 26 | 1 |
+| MotiveWave | 69 | 64 | 0 |
+| DeepCharts | 56 | 52 | 1 |
+| Bloomberg | 38 | 35 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

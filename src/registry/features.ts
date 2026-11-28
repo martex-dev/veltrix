@@ -69,7 +69,7 @@ export const FEATURES: Feature[] = [
   f('Footprint', 'Trade-size filter', [S, M, D], 'Tested', 'FP › size≥', 'Exclude small trades from the footprint.', 'trades', 'S'),
   f('Footprint', 'Historical footprint from backfilled trades', [S, M, D], 'Verified', 'session backfill', 'REST aggTrades backfill (default 20 min) before live.', 'historical trades'),
   f('Footprint', 'Pullback columns / historical pullback delta', [S], 'Planned', '—', '', 'trades', 'M'),
-  f('Footprint', 'All 21 Sierra colouring methods', [S], 'Researched', 'research/SIERRA_CHART_RESEARCH.md', 'Currently: volume intensity, delta intensity, imbalance text, POC.', 'calculated', 'M'),
+  f('Footprint', 'Sierra-style colouring methods (7 of 21)', [S], 'In development', 'FP › bg:', 'volume, delta, dominant %, diagonal ratio, trades, vs close, none', 'calculated', 'M'),
   // ─── DOM ───
   f('DOM', 'Price ladder with bid/ask depth & depth bars', [S, J, M, D], 'Verified', 'DOM', 'Live L2 ladder.', 'L2', 'L'),
   f('DOM', 'Pulling / stacking (rolling window, net of executions)', [S, J, D], 'Verified', 'DOM › P/S', 'Δsize per level minus traded volume.', 'L2 + trades', 'M', { tests: 'engines.test.ts › DomEngine', limits: 'Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms.' }),
@@ -86,7 +86,7 @@ export const FEATURES: Feature[] = [
   f('Tape', 'Reconstructed tape (merge fills of one taker order)', [J], 'Verified', 'QR › reconstruct', 'Same ms & aggressor side → one print with VWAP, fills, levels.', 'reconstructed', 'M', { tests: 'engines.test.ts › TapeEngine' }),
   f('Tape', 'Block / large trade highlight (auto percentile)', [J, D, M], 'Implemented', 'QR › block', '', 'trades', 'S'),
   f('Tape', 'Pace of tape & market balance', [J, M, D], 'Verified', 'QR header · OF panel', 'Trades/s vs distribution; buy−sell balance.', 'calculated', 'M'),
-  f('Tape', 'Summary tape (one row per inside move)', [J], 'Planned', '—', '', 'trades + L1', 'S'),
+  f('Tape', 'Summary tape (one row per price move)', [J], 'Verified', 'QR › Summary', 'Bought/sold, row delta and cumulative delta per price visit, coloured by move direction.', 'trades', 'S', { tests: 'engines.test.ts › Summary tape', limits: 'Rows by traded-price change (Jigsaw uses inside bid/ask area changes).' }),
   // ─── analytics ───
   f('Order-flow analytics', 'CVD (cumulative volume delta)', [B, S, M, D, J], 'Verified', 'OF · GP study · FP stats', 'Tick-level CVD; historical CVD from exchange taker-buy volume in klines.', 'trades / klines'),
   f('Order-flow analytics', 'Order-book imbalance (distance-weighted)', [B, D], 'Verified', 'OF · DOM', 'Half-life weighting by level distance.', 'L2', 'S'),
@@ -95,14 +95,15 @@ export const FEATURES: Feature[] = [
   f('Order-flow analytics', 'Large trade & sweep detection', [B, D, M], 'Verified', 'OF events · HM markers · ALRT', 'Observed events from reconstructed prints.', 'trades'),
   f('Order-flow analytics', 'Iceberg candidates (MBP heuristic)', [B, D, M, J], 'Tested', 'OF events · HM ◇', 'Executed ≫ visible at a standing level.', 'estimated', 'M', { limits: 'Heuristic; true iceberg detection needs MBO.' }),
   f('Order-flow analytics', 'Liquidity pulled / added events', [B, D], 'Implemented', 'OF events · HM ✕', 'Large level removed without executions (observable cancellation; no intent claimed).', 'L2 + trades'),
-  f('Order-flow analytics', 'Stop-run detection', [B, D], 'Planned', '—', 'Sweep followed by continuation heuristic.', 'trades', 'M'),
+  f('Order-flow analytics', 'Stop-run detection', [B, D], 'Tested', 'OF events · HM » · ALRT', 'HEURISTIC: a multi-level sweep extended ≥ N ticks within T seconds.', 'trades', 'M', { tests: 'engines.test.ts › Stop-run heuristic' }),
   // ─── profiles ───
   f('Profiles', 'Volume profile with POC / VAH / VAL', [S, M, D, B, BB], 'Tested', 'VAP', '', 'trades', 'M', { tests: 'engines.test.ts' }),
   f('Profiles', 'Delta profile', [D, M], 'Implemented', 'VAP › Delta', '', 'trades', 'S'),
   f('Profiles', 'HVN / LVN (peaks & valleys)', [D], 'Implemented', 'VAP', 'Local extrema of smoothed profile.', 'calculated', 'S'),
   f('Profiles', 'TPO market profile (letters, IB, single prints, VA by time)', [S, M, D, J], 'Tested', 'VAP › TPO', '', 'trades', 'M'),
   f('Profiles', 'Session VWAP with σ bands; daily VWAP study', [S, M, D, BB], 'Tested', 'OF · GP VWAP', 'Exact trade-weighted & bar-typical-price variants.', 'calculated', 'S'),
-  f('Profiles', 'Anchored VWAP / anchored profile (click to anchor)', [D, M], 'Planned', '—', '', 'calculated', 'S'),
+  f('Profiles', 'Anchored VWAP (click to anchor, ±1σ/±2σ)', [D, M, S], 'Verified', 'GP › AVWAP tool', '', 'calculated', 'S'),
+  f('Profiles', 'Anchored volume profile (click to anchor)', [D], 'Planned', '—', '', 'calculated', 'S'),
   f('Profiles', 'Composite / split / merge profiles', [M, D], 'Planned', '—', '', 'calculated', 'M'),
   // ─── charts ───
   f('Charts', 'Candles / OHLC / line / area / Heikin-Ashi / close-Renko', [S, M, D, BB], 'Verified', 'GP', '', 'klines', 'M'),
@@ -195,4 +196,8 @@ export const FEATURES: Feature[] = [
   f('Order-flow analytics', 'Venue liquidity share (Multibook)', [B], 'Implemented', 'OF dashboard on AGG:', 'Resting size within ±0.5% per venue.', 'L2 multi-venue', 'S'),
   f('Tape', 'Venue-tagged multi-venue tape', [B], 'Verified', 'QR on AGG:', 'Prints from different venues are never merged.', 'trades', 'S'),
   f('Backtesting', 'Tick strategies: stacked-imbalance, absorption fade, sweep+OBI', [M, D], 'Tested', 'TBT', 'Strategies on closed footprint bars and live flow events with decision latency.', 'recordings / historical trades', 'M', { tests: 'tickBacktest.test.ts' }),
+  f('Order-flow analytics', 'Large known-order consumption (order-level, Coinbase)', [B, D], 'Tested', 'OF events · HM ◆ · ALRT', 'Public match maker ids joined to the level-3 snapshot: reports how much of a specific large resting order has executed.', 'L3 snapshot + matches', 'M', { tests: 'venues.test.ts', limits: 'Only orders present in the last snapshot are known; needs MBO polling on.' }),
+  f('Backtesting', 'Tick-backtest parameter sweep (grid heat map)', [M], 'Tested', 'TBT › Sweep', 'Deterministic re-runs over the same events.', 'recordings / historical trades', 'S', { tests: 'tickBacktest.test.ts' }),
+  f('Workspace', 'Optimiser & walk-forward in a Web Worker', [], 'Verified', 'quant/optWorker.ts', 'UI stays responsive during optimisation.', '—', 'S'),
+  f('Workspace', 'Desktop shell (Electron) with local server, news proxy, native pop-out windows', [M, S, B, BB], 'Verified', 'npm run desktop · electron/main.cjs', 'Serves dist on 127.0.0.1, allow-listed RSS proxy, external links in system browser.', '—', 'M', { limits: 'No installer/packaging yet; each window runs its own data sessions.' }),
 ];
