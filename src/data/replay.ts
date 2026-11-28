@@ -15,7 +15,8 @@
 import type { Instrument, Trade } from '../core/types';
 import { MarketSession, sessions } from './session';
 import { evTs, loadEvents, type RecEvent, type RecSession } from './recorder';
-import { getInstrument, parseId } from './binance';
+import { parseId } from './binance';
+import { getInstrument, venueOf } from './instruments';
 import { getJSON } from './ws';
 import { provenance } from './provenance';
 
@@ -138,6 +139,7 @@ export async function replayFromRecording(meta: RecSession): Promise<ReplayContr
 
 /** historical trades for an arbitrary window (aggTrades: startTime/endTime then fromId pagination) */
 export async function historicalTrades(id: string, start: number, end: number, maxTrades = 600_000, onProgress?: (n: number, ts: number) => void): Promise<(Trade & { id: number })[]> {
+  if (!['BINANCE', 'BINANCEF'].includes(venueOf(id))) throw new Error('Historical trade windows are available for Binance instruments (other venues expose only recent trades via REST). Use ● record for live recordings on any venue.');
   const { v, symbol } = parseId(id);
   const base = v === 'spot' ? 'https://api.binance.com/api/v3' : 'https://fapi.binance.com/fapi/v1';
   const out: (Trade & { id: number })[] = [];

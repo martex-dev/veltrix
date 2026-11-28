@@ -18,10 +18,12 @@ export interface Trade {
   /** aggressor side — exchange reported where available */
   side: Side;
   id?: number | string;
+  /** source venue (set for aggregated / multi-venue sessions) */
+  venue?: string;
 }
 
-/** price, size pairs; size 0 = level removed */
-export type LevelUpdate = [price: number, size: number];
+/** price, size (base units) and optional number of orders at the level; size 0 = level removed */
+export type LevelUpdate = [price: number, size: number, count?: number];
 
 export interface DepthSnapshot {
   ts: number;

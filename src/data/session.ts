@@ -18,7 +18,12 @@ import { TapeEngine } from '../engines/tape';
 import { HeatmapHistory } from '../engines/heatmap';
 import { FlowDetector, type FlowEvent } from '../engines/orderflow';
 import { VwapCalc } from '../engines/profile';
-import { BinanceFeed, backfillTrades, getInstrument } from './binance';
+import './binance';
+import './venues';
+import { setAggregateDeps } from './aggregate';
+import { getInstrument } from './instruments';
+import { createFeed, type MarketFeed, type MboSnapshot } from './feeds';
+import type { LevelChange } from '../engines/orderbook';
 import { Recorder, type RecEvent } from './recorder';
 import { provenance } from './provenance';
 
@@ -43,7 +48,7 @@ export const sessionHooks = {
   flow: new Set<(s: MarketSession, e: FlowEvent) => void>(),
 };
 
-type Events = { trade: Trade; book: number; flow: FlowEvent; mark: MarkInfo; liq: Liq; status: string; reset: void };
+type Events = { trade: Trade; book: number; levels: { ts: number; changes: LevelChange[]; snapshot: boolean }; flow: FlowEvent; mark: MarkInfo; liq: Liq; status: string; reset: void; mbo: MboSnapshot };
 
 export class MarketSession extends Emitter<Events> {
   id: string;
@@ -59,7 +64,9 @@ export class MarketSession extends Emitter<Events> {
   private vwapDay = -1;
   mark: MarkInfo | null = null;
   liqs: Liq[] = [];
-  feed: BinanceFeed | null = null;
+  feed: MarketFeed | null = null;
+  /** latest market-by-order summary (Coinbase L3 snapshot polling) */
+  mbo: MboSnapshot | null = null;
   recorder: Recorder | null = null;
   refs = 0;
   version = 0;
@@ -68,7 +75,7 @@ export class MarketSession extends Emitter<Events> {
   backfill = { state: 'idle' as 'idle' | 'running' | 'done' | 'error' | 'off', count: 0, oldest: 0, error: '' };
   /** virtual clock; for live = wall clock, for replay = last event time */
   private replayClock = 0;
-  private firstLiveId = 0;
+  private firstLive: (Trade & { id?: number | string }) | null = null;
   private lastPrintCount = 0;
   private largeTh = Infinity;
   private heatTimer: any = null;
@@ -82,6 +89,10 @@ export class MarketSession extends Emitter<Events> {
     this.book = new OrderBook(inst.tickSize);
     // heatmap bucket: ~0.002% of price, rounded to a tick multiple (≈ $1 for BTC at 60k with 0.1 tick)
     this.heat = new HeatmapHistory({ intervalMs: 250, capacity: 14_400, bucketTicks: 1, rangeFrac: 0.03 });
+    if (inst.id.startsWith('AGG:')) {
+      this.book.allowCross = true;
+      this.tape.opts.reconstruct = false; // never merge prints from different venues
+    }
     this.flow.onEvent((e) => {
       this.emit('flow', e);
       for (const h of sessionHooks.flow) h(this, e);
@@ -104,7 +115,7 @@ export class MarketSession extends Emitter<Events> {
 
   // ───────────────────────────── ingest ─────────────────────────────
 
-  ingestTrade(t: Trade & { id?: number }, opts: { historical?: boolean } = {}) {
+  ingestTrade(t: Trade & { id?: number | string }, opts: { historical?: boolean } = {}) {
     if (this.kind === 'replay') this.replayClock = t.ts;
     this.recorder?.push({ k: 't', d: t });
     if (!this.store.length) this.configureHeat(t.price);
@@ -113,7 +124,7 @@ export class MarketSession extends Emitter<Events> {
     const pi = this.book.toPi(t.price);
     const sd = t.side === 'buy' ? 1 : -1;
     this.dom.onTrade(t.ts, pi, t.size, sd);
-    this.tape.onTrade(t.ts, t.price, t.size, t.side);
+    this.tape.onTrade(t.ts, t.price, t.size, t.side, t.venue);
     const day = Math.floor(t.ts / 86400000);
     if (day !== this.vwapDay) {
       this.vwapDay = day;
@@ -138,7 +149,12 @@ export class MarketSession extends Emitter<Events> {
   ingestSnapshot(s: DepthSnapshot) {
     if (this.kind === 'replay') this.replayClock = Math.max(this.replayClock, s.ts);
     this.recorder?.push({ k: 's', d: s });
-    this.book.loadSnapshot(s, (c) => this.dom.onLevel(c, s.ts));
+    const changes: LevelChange[] = [];
+    this.book.loadSnapshot(s, (c) => {
+      this.dom.onLevel(c, s.ts);
+      changes.push(c);
+    });
+    this.emit('levels', { ts: s.ts, changes, snapshot: true });
     if (!this.store.length && this.book.ready) this.configureHeat(this.book.mid());
     this.bookVersion++;
     this.version++;
@@ -149,10 +165,13 @@ export class MarketSession extends Emitter<Events> {
     if (this.kind === 'replay') this.replayClock = Math.max(this.replayClock, d.ts);
     this.recorder?.push({ k: 'd', d });
     if (!this.book.ready) return;
+    const changes: LevelChange[] = [];
     this.book.apply(d, (c) => {
       const executed = this.dom.onLevel(c, d.ts);
       this.flow.onLevel(c, d.ts, this.book, executed);
+      changes.push(c);
     });
+    if (changes.length) this.emit('levels', { ts: d.ts, changes, snapshot: false });
     this.stats.diffs++;
     if (this.stats.diffs % 500 === 0) this.book.prune(0.08);
     this.heat.maybeSample(this.book, d.ts, this.kind === 'replay' ? 'replay' : 'live');
@@ -178,14 +197,20 @@ export class MarketSession extends Emitter<Events> {
 
   startLive(backfillMinutes = 20) {
     this.backfill.state = backfillMinutes > 0 ? 'idle' : 'off';
-    this.feed = new BinanceFeed(this.id, {
+    this.feed = createFeed(this.inst, {
       onTrade: (t) => {
         // live data flows immediately; the backfill is merged in front when it completes
-        if (!this.firstLiveId && backfillMinutes > 0) {
-          this.firstLiveId = t.id;
-          this.runBackfill(t.id, t.ts - backfillMinutes * 60_000);
+        if (!this.firstLive && backfillMinutes > 0) {
+          this.firstLive = t;
+          if (this.feed?.backfill) this.runBackfill(t, t.ts - backfillMinutes * 60_000);
+          else this.backfill.state = 'off';
         }
         this.ingestTrade(t);
+      },
+      onMbo: (m) => {
+        this.mbo = m;
+        this.version++;
+        this.emit('mbo', m);
       },
       onSnapshot: (s) => this.ingestSnapshot(s),
       onDiff: (d) => this.ingestDiff(d),
@@ -214,12 +239,12 @@ export class MarketSession extends Emitter<Events> {
    * order-independent aggregates (session volume at price, tape history,
    * VWAP) are extended. Panels rebuild on the 'reset' event.
    */
-  private async runBackfill(beforeId: number, since: number) {
+  private async runBackfill(first: Trade & { id?: number | string }, since: number) {
     this.backfill.state = 'running';
     const key = `${this.id}:backfill`;
-    provenance.register({ key, source: 'REST aggTrades (paginated by id)', exchange: this.inst.exchange, instrument: this.inst.symbol, dataType: 'Trades backfill', kind: 'historical', tsPrecision: 'ms', updateFrequency: 'once at start', coverage: `${Math.round((Date.now() - since) / 60000)} min before connect`, limitations: ['no order-book history exists for this window — heatmap/DOM depth start at connect'], status: 'connecting' });
+    provenance.register({ key, source: 'REST historical trades (venue-specific pagination)', exchange: this.inst.exchange, instrument: this.inst.symbol, dataType: 'Trades backfill', kind: 'historical', tsPrecision: 'ms', updateFrequency: 'once at start', coverage: `${Math.round((Date.now() - since) / 60000)} min before connect`, limitations: ['no order-book history exists for this window — heatmap/DOM depth start at connect'], status: 'connecting' });
     try {
-      const hist = await backfillTrades(this.id, beforeId, since, 150, (n, oldest) => {
+      const hist = await this.feed!.backfill!(first, since, (n, oldest) => {
         this.backfill.count = n;
         this.backfill.oldest = oldest;
         this.version++;
@@ -378,3 +403,5 @@ class SessionManager {
 }
 
 export const sessions = new SessionManager();
+
+setAggregateDeps({ acquire: (id) => sessions.acquire(id), release: (id) => sessions.release(id) });

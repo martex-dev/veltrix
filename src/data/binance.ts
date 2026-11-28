@@ -6,6 +6,7 @@ import type { Candle, DepthDiff, DepthSnapshot, Instrument, Trade } from '../cor
 import { DepthSync } from '../engines/orderbook';
 import { provenance } from './provenance';
 import { getJSON, RateLimiter, ReconnectingWS, sleep } from './ws';
+import { registerFeed, type FeedHandlers, type MarketFeed } from './feeds';
 
 export type Venue = 'spot' | 'perp';
 
@@ -165,16 +166,7 @@ export async function basisHist(pair: string, period = '1h', limit = 200) {
 
 // ───────────────────────────────── live feed ─────────────────────────────────
 
-export interface FeedHandlers {
-  onTrade: (t: Trade & { id: number }) => void;
-  onSnapshot: (s: DepthSnapshot) => void;
-  onDiff: (d: DepthDiff) => void;
-  onMark?: (m: { ts: number; mark: number; index: number; funding: number; nextFunding: number }) => void;
-  onLiquidation?: (l: { ts: number; side: 'buy' | 'sell'; price: number; size: number }) => void;
-  onStatus?: (s: string) => void;
-}
-
-export class BinanceFeed {
+export class BinanceFeed implements MarketFeed {
   private ws: ReconnectingWS | null = null;
   /** perps only: separate socket for market streams (trades, mark, liquidations) */
   private ws2: ReconnectingWS | null = null;
@@ -239,6 +231,10 @@ export class BinanceFeed {
       });
       this.ws2.connect();
     }
+  }
+
+  backfill(first: Trade & { id?: number | string }, since: number, onProgress?: (n: number, oldest: number) => void) {
+    return backfillTrades(this.id, Number(first.id), since, 150, onProgress);
   }
 
   get socket() {
@@ -330,3 +326,6 @@ export function allLiquidations(onLiq: (l: { ts: number; symbol: string; side: '
   ws.connect();
   return () => ws.close();
 }
+
+registerFeed('BINANCE', (inst, h) => new BinanceFeed(inst.id, h));
+registerFeed('BINANCEF', (inst, h) => new BinanceFeed(inst.id, h));

@@ -8,7 +8,7 @@
  */
 import type { DepthDiff, DepthSnapshot, Trade } from '../core/types';
 
-export type RecEvent = { k: 't'; d: Trade & { id?: number } } | { k: 's'; d: DepthSnapshot } | { k: 'd'; d: DepthDiff };
+export type RecEvent = { k: 't'; d: Trade & { id?: number | string } } | { k: 's'; d: DepthSnapshot } | { k: 'd'; d: DepthDiff };
 
 export interface RecSession {
   id: string;
