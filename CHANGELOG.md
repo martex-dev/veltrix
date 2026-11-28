@@ -4,6 +4,11 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.6.0 (2026-11-29): Desktop app
+
+- Desktop app with Electron
+- News feeds shared by the dev server and the desktop app
+
 ## 0.5.0 (2026-11-29): Known orders, footprint colours, summary tape
 
 - Coinbase: fills of orders seen resting
