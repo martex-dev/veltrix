@@ -1,0 +1,272 @@
+/**
+ * Workspace state: multiple named workspaces, each a tree of splits whose
+ * leaves are tab stacks of panels. Panels belong to a colour LINK GROUP that
+ * synchronises instrument (and crosshair time) across panels — the
+ * Bloomberg Launchpad / MotiveWave linking model. Persisted to localStorage.
+ */
+import { create } from 'zustand';
+
+export type LinkGroup = 0 | 1 | 2 | 3 | 4;
+export const LINK_COLORS = ['#56606f', '#33e1c2', '#f5b544', '#8f7bff', '#ff6fa8'];
+
+export interface PanelState {
+  id: string;
+  type: string;
+  link: LinkGroup;
+  symbol: string;
+  settings: Record<string, any>;
+}
+
+export type LayoutNode = { kind: 'split'; id: string; dir: 'row' | 'col'; sizes: number[]; children: LayoutNode[] } | { kind: 'tabs'; id: string; panels: string[]; active: string };
+
+export interface Workspace {
+  id: string;
+  name: string;
+  root: LayoutNode;
+  panels: Record<string, PanelState>;
+}
+
+let uid = Date.now() % 1e6;
+export const nid = (p = 'n') => `${p}${(uid++).toString(36)}`;
+
+export interface Crosshair {
+  t: number;
+  price: number;
+  src: string;
+}
+
+interface WSState {
+  workspaces: Workspace[];
+  active: string;
+  links: Record<number, string>;
+  crosshair: Record<number, Crosshair | null>;
+  recent: string[];
+  favorites: string[];
+  paletteOpen: boolean;
+  helpPanel: string | null;
+  setActive: (id: string) => void;
+  addWorkspace: (name: string, preset?: string) => void;
+  renameWorkspace: (id: string, name: string) => void;
+  removeWorkspace: (id: string) => void;
+  addPanel: (type: string, opts?: { symbol?: string; link?: LinkGroup; target?: string; settings?: any; dir?: 'row' | 'col' }) => string;
+  closePanel: (pid: string) => void;
+  updatePanel: (pid: string, patch: Partial<PanelState>) => void;
+  updateSettings: (pid: string, patch: Record<string, any>) => void;
+  activateTab: (tabsId: string, pid: string) => void;
+  movePanel: (pid: string, targetTabs: string, zone: 'center' | 'left' | 'right' | 'top' | 'bottom') => void;
+  resize: (splitId: string, sizes: number[]) => void;
+  setLink: (g: number, symbol: string) => void;
+  setCrosshair: (g: number, c: Crosshair | null) => void;
+  pushRecent: (cmd: string) => void;
+  toggleFavorite: (cmd: string) => void;
+  setPalette: (o: boolean) => void;
+  resetLayouts: () => void;
+  importWorkspace: (w: Workspace) => void;
+}
+
+const P = (type: string, link: LinkGroup = 1, settings: Record<string, any> = {}, symbol = 'BINANCEF:BTCUSDT'): PanelState => ({ id: nid('p'), type, link, symbol, settings });
+const tabs = (...ps: PanelState[]): LayoutNode => ({ kind: 'tabs', id: nid('t'), panels: ps.map((p) => p.id), active: ps[0].id });
+const split = (dir: 'row' | 'col', sizes: number[], ...children: LayoutNode[]): LayoutNode => ({ kind: 'split', id: nid('s'), dir, sizes, children });
+
+export function preset(name: string): Workspace {
+  const panels: PanelState[] = [];
+  const mk = (...a: Parameters<typeof P>) => {
+    const p = P(...a);
+    panels.push(p);
+    return p;
+  };
+  let root: LayoutNode;
+  if (name.toLowerCase().startsWith('blank')) return { id: nid('w'), name: 'Blank', root: { kind: 'tabs', id: nid('t'), panels: [], active: '' }, panels: {} };
+  switch (name) {
+    case 'Options':
+      root = split('row', [0.55, 0.45], split('col', [0.5, 0.5], tabs(mk('omon', 0, {}, 'BTC')), tabs(mk('ovdv', 0, {}, 'BTC'), mk('osb', 0, {}, 'BTC'))), split('col', [0.5, 0.5], tabs(mk('gex', 0, {}, 'BTC')), tabs(mk('oflow', 0, {}, 'BTC'))));
+      break;
+    case 'Quant':
+      root = split('row', [0.6, 0.4], tabs(mk('bt'), mk('quant'), mk('study')), split('col', [0.5, 0.5], tabs(mk('chart', 1, { interval: '1d' })), tabs(mk('corr', 0))));
+      break;
+    case 'Terminal':
+      root = split('row', [0.34, 0.66], split('col', [0.55, 0.45], tabs(mk('wei', 0)), tabs(mk('news', 0))), split('col', [0.55, 0.45], tabs(mk('chart', 1, { interval: '1h' })), split('row', [0.5, 0.5], tabs(mk('deriv', 1)), tabs(mk('scrn', 0)))));
+      break;
+    case 'Execution':
+      root = split('row', [0.5, 0.2, 0.3], tabs(mk('heatmap', 1)), tabs(mk('dom', 1)), split('col', [0.55, 0.45], tabs(mk('paper', 1)), tabs(mk('tape', 1))));
+      break;
+    default:
+      // Order Flow — the core workspace
+      root = split(
+        'row',
+        [0.42, 0.33, 0.25],
+        split('col', [0.62, 0.38], tabs(mk('heatmap', 1)), tabs(mk('chart', 1, { interval: '5m' }))),
+        split('col', [0.65, 0.35], tabs(mk('footprint', 1)), tabs(mk('ofstats', 1), mk('profile', 1))),
+        split('col', [0.6, 0.4], tabs(mk('dom', 1)), tabs(mk('tape', 1), mk('alerts', 0))),
+      );
+  }
+  return { id: nid('w'), name, root, panels: Object.fromEntries(panels.map((p) => [p.id, p])) };
+}
+
+export const PRESETS = ['Order Flow', 'Options', 'Quant', 'Terminal', 'Execution'];
+
+function findTabs(n: LayoutNode, pred: (t: Extract<LayoutNode, { kind: 'tabs' }>) => boolean): Extract<LayoutNode, { kind: 'tabs' }> | null {
+  if (n.kind === 'tabs') return pred(n) ? n : null;
+  for (const c of n.children) {
+    const r = findTabs(c, pred);
+    if (r) return r;
+  }
+  return null;
+}
+
+function mapNode(n: LayoutNode, f: (n: LayoutNode) => LayoutNode | null): LayoutNode | null {
+  const r = f(n);
+  if (r !== n) return r;
+  if (n.kind === 'split') {
+    const kids: LayoutNode[] = [];
+    const sizes: number[] = [];
+    n.children.forEach((c, i) => {
+      const m = mapNode(c, f);
+      if (m) {
+        kids.push(m);
+        sizes.push(n.sizes[i]);
+      }
+    });
+    if (!kids.length) return null;
+    if (kids.length === 1) return kids[0];
+    const tot = sizes.reduce((a, b) => a + b, 0);
+    return { ...n, children: kids, sizes: sizes.map((s) => s / tot) };
+  }
+  return n;
+}
+
+function removeFromTree(root: LayoutNode, pid: string): LayoutNode | null {
+  return mapNode(root, (n) => {
+    if (n.kind !== 'tabs' || !n.panels.includes(pid)) return n;
+    const panels = n.panels.filter((x) => x !== pid);
+    if (!panels.length) return null;
+    return { ...n, panels, active: n.active === pid ? panels[0] : n.active };
+  });
+}
+
+const LS = 'veltrix.workspaces.v1';
+
+function load(): Partial<WSState> | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(LS) ?? 'null');
+    if (j?.workspaces?.length) return j;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+const initial = load();
+const defaults = PRESETS.map(preset);
+
+export const useWS = create<WSState>((set, get) => {
+  const patchWs = (fn: (w: Workspace) => Workspace) => set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === s.active ? fn(w) : w)) }));
+  return {
+    workspaces: (initial?.workspaces as Workspace[]) ?? defaults,
+    active: initial?.active ?? defaults[0].id,
+    links: (initial?.links as any) ?? { 1: 'BINANCEF:BTCUSDT', 2: 'BINANCE:ETHUSDT', 3: 'BINANCEF:SOLUSDT', 4: 'BINANCE:BTCUSDT' },
+    crosshair: {},
+    recent: (initial?.recent as string[]) ?? [],
+    favorites: (initial?.favorites as string[]) ?? ['FP', 'HM', 'DOM', 'OMON', 'BT'],
+    paletteOpen: false,
+    helpPanel: null,
+    setActive: (id) => set({ active: id }),
+    addWorkspace: (name, p) => {
+      const w = preset(p ?? name);
+      w.name = name;
+      set((s) => ({ workspaces: [...s.workspaces, w], active: w.id }));
+    },
+    renameWorkspace: (id, name) => set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, name } : w)) })),
+    removeWorkspace: (id) =>
+      set((s) => {
+        const ws = s.workspaces.filter((w) => w.id !== id);
+        if (!ws.length) ws.push(preset('Order Flow'));
+        return { workspaces: ws, active: s.active === id ? ws[0].id : s.active };
+      }),
+    addPanel: (type, o = {}) => {
+      const p: PanelState = { id: nid('p'), type, link: o.link ?? 1, symbol: o.symbol ?? 'BINANCEF:BTCUSDT', settings: o.settings ?? {} };
+      patchWs((w) => {
+        const panels = { ...w.panels, [p.id]: p };
+        let root = w.root;
+        const target = o.target ? findTabs(root, (t) => t.id === o.target) : null;
+        if (target) {
+          root = mapNode(root, (n) => (n.id === target.id && n.kind === 'tabs' ? { ...n, panels: [...n.panels, p.id], active: p.id } : n))!;
+        } else {
+          // split the root: new panel on the right
+          root = { kind: 'split', id: nid('s'), dir: o.dir ?? 'row', sizes: [0.7, 0.3], children: [root, { kind: 'tabs', id: nid('t'), panels: [p.id], active: p.id }] };
+        }
+        return { ...w, root, panels };
+      });
+      return p.id;
+    },
+    closePanel: (pid) =>
+      patchWs((w) => {
+        const panels = { ...w.panels };
+        delete panels[pid];
+        const root = removeFromTree(w.root, pid) ?? { kind: 'tabs', id: nid('t'), panels: [], active: '' };
+        return { ...w, root, panels };
+      }),
+    updatePanel: (pid, patch) => patchWs((w) => ({ ...w, panels: { ...w.panels, [pid]: { ...w.panels[pid], ...patch } } })),
+    updateSettings: (pid, patch) => patchWs((w) => (w.panels[pid] ? { ...w, panels: { ...w.panels, [pid]: { ...w.panels[pid], settings: { ...w.panels[pid].settings, ...patch } } } } : w)),
+    activateTab: (tid, pid) => patchWs((w) => ({ ...w, root: mapNode(w.root, (n) => (n.id === tid && n.kind === 'tabs' ? { ...n, active: pid } : n))! })),
+    movePanel: (pid, targetTabs, zone) =>
+      patchWs((w) => {
+        const tgt = findTabs(w.root, (t) => t.id === targetTabs);
+        if (!tgt) return w;
+        if (zone === 'center' && tgt.panels.includes(pid)) return w;
+        if (zone !== 'center' && tgt.panels.length === 1 && tgt.panels[0] === pid) return w;
+        let root = removeFromTree(w.root, pid);
+        if (!root) return w;
+        const newTabs: LayoutNode = { kind: 'tabs', id: nid('t'), panels: [pid], active: pid };
+        root = mapNode(root, (n) => {
+          if (n.id !== targetTabs || n.kind !== 'tabs') return n;
+          if (zone === 'center') return { ...n, panels: [...n.panels, pid], active: pid };
+          const dir = zone === 'left' || zone === 'right' ? 'row' : 'col';
+          const first = zone === 'left' || zone === 'top';
+          return { kind: 'split', id: nid('s'), dir, sizes: [0.5, 0.5], children: first ? [newTabs, n] : [n, newTabs] };
+        });
+        return { ...w, root: root! };
+      }),
+    resize: (sid, sizes) => patchWs((w) => ({ ...w, root: mapNode(w.root, (n) => (n.id === sid && n.kind === 'split' ? { ...n, sizes } : n))! })),
+    setLink: (g, symbol) => set((s) => ({ links: { ...s.links, [g]: symbol } })),
+    setCrosshair: (g, c) => set((s) => ({ crosshair: { ...s.crosshair, [g]: c } })),
+    pushRecent: (cmd) => set((s) => ({ recent: [cmd, ...s.recent.filter((x) => x !== cmd)].slice(0, 20) })),
+    toggleFavorite: (cmd) => set((s) => ({ favorites: s.favorites.includes(cmd) ? s.favorites.filter((x) => x !== cmd) : [...s.favorites, cmd] })),
+    setPalette: (o) => set({ paletteOpen: o }),
+    resetLayouts: () => {
+      const d = PRESETS.map(preset);
+      set({ workspaces: d, active: d[0].id });
+    },
+    importWorkspace: (w) => set((s) => ({ workspaces: [...s.workspaces, { ...w, id: nid('w') }] })),
+  };
+});
+
+// persistence (debounced)
+let saveT: any;
+useWS.subscribe((s) => {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    try {
+      localStorage.setItem(LS, JSON.stringify({ workspaces: s.workspaces, active: s.active, links: s.links, recent: s.recent, favorites: s.favorites }));
+    } catch {
+      /* storage full / unavailable */
+    }
+  }, 400);
+});
+
+export function activeWorkspace() {
+  const s = useWS.getState();
+  return s.workspaces.find((w) => w.id === s.active)!;
+}
+
+/** symbol a panel should display (link group overrides own symbol) */
+export function useSymbol(p: PanelState): string {
+  const link = useWS((s) => (p.link ? s.links[p.link] : undefined));
+  return p.link ? link ?? p.symbol : p.symbol;
+}
+
+export function setPanelSymbol(p: PanelState, symbol: string) {
+  const s = useWS.getState();
+  if (p.link) s.setLink(p.link, symbol);
+  else s.updatePanel(p.id, { symbol });
+}
