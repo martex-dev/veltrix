@@ -1,0 +1,233 @@
+import { describe, it, expect } from 'vitest';
+import { DomEngine } from '../src/engines/dom';
+import { TapeEngine } from '../src/engines/tape';
+import { OrderBook } from '../src/engines/orderbook';
+import { HeatmapHistory } from '../src/engines/heatmap';
+import { orderBookImbalance, FlowDetector } from '../src/engines/orderflow';
+import { VwapCalc, tpoFromTrades, profileFromTrades } from '../src/engines/profile';
+import { TradeStore } from '../src/engines/tradeStore';
+import { PaperEngine } from '../src/paper/engine';
+
+describe('DomEngine', () => {
+  it('pulling/stacking is net of executions when compensation is on', () => {
+    const d = new DomEngine({ compensateTrades: true, pullStackWindowMs: 60_000 });
+    d.onTrade(1, 100, 3, -1); // sell aggressor consumes 3 from bid@100
+    d.onLevel({ side: 1, pi: 100, prev: 10, next: 5 }, 2); // displayed dropped 5: 3 traded + 2 pulled
+    expect(d.pullStackAt(100, 1)).toBe(-2);
+    d.onLevel({ side: 1, pi: 100, prev: 5, next: 9 }, 3); // stacking +4
+    expect(d.pullStackAt(100, 1)).toBe(2);
+  });
+  it('without compensation counts raw change', () => {
+    const d = new DomEngine({ compensateTrades: false });
+    d.onTrade(1, 100, 3, -1);
+    d.onLevel({ side: 1, pi: 100, prev: 10, next: 5 }, 2);
+    expect(d.pullStackAt(100, 1)).toBe(-5);
+  });
+  it('rolling window expiry', () => {
+    const d = new DomEngine({ pullStackWindowMs: 1000, recentTimeoutMs: 500 });
+    d.onLevel({ side: -1, pi: 101, prev: 0, next: 4 }, 0);
+    d.onTrade(100, 101, 1, 1);
+    d.expire(400);
+    expect(d.recentAsk.get(101)).toBe(1);
+    d.expire(700);
+    expect(d.recentAsk.get(101)).toBeUndefined();
+    expect(d.pullStackAt(101, -1)).toBe(4);
+    d.expire(1500);
+    expect(d.pullStackAt(101, -1)).toBe(0);
+  });
+  it('current traded resets when price returns to a level', () => {
+    const d = new DomEngine();
+    d.onTrade(1, 100, 2, 1);
+    d.onTrade(2, 100, 1, 1);
+    d.onTrade(3, 101, 1, 1);
+    d.onTrade(4, 100, 5, 1); // returned → fresh
+    expect(d.curAsk.get(100)).toBe(5);
+    expect(d.volAsk.get(100)).toBe(8); // session volume keeps accumulating
+  });
+});
+
+describe('TapeEngine', () => {
+  it('reconstructs a sweeping taker order sharing one timestamp', () => {
+    const t = new TapeEngine({ reconstruct: true, windowMs: 0 });
+    t.onTrade(1000, 100, 1, 'buy');
+    t.onTrade(1000, 100.5, 2, 'buy');
+    t.onTrade(1000, 101, 1, 'buy');
+    t.onTrade(1000, 101, 1, 'sell'); // other side → new print
+    t.onTrade(1001, 101, 1, 'sell'); // later ms → new print
+    t.flush();
+    expect(t.prints.length).toBe(3);
+    const p = t.prints[0];
+    expect(p.size).toBe(4);
+    expect(p.levels).toBe(3);
+    expect(p.price).toBeCloseTo((100 + 201 + 101) / 4, 12);
+    expect([p.pLo, p.pHi]).toEqual([100, 101]);
+  });
+  it('raw mode keeps every print', () => {
+    const t = new TapeEngine({ reconstruct: false });
+    t.onTrade(1, 1, 1, 'buy');
+    t.onTrade(1, 1, 1, 'buy');
+    expect(t.prints.length).toBe(2);
+  });
+  it('pace of tape and market balance', () => {
+    const t = new TapeEngine();
+    for (let i = 0; i < 40; i++) t.onTrade(i * 500, 100, 1, i < 30 ? 'buy' : 'sell');
+    const p = t.pace(20_000, 10_000, 20_000);
+    expect(p.rate).toBeCloseTo(2, 1);
+    expect(p.balance).toBeCloseTo((10 - 10) / 20, 1);
+  });
+});
+
+describe('Flow detectors', () => {
+  it('order-book imbalance', () => {
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[99, 30]], asks: [[100, 10]] });
+    expect(orderBookImbalance(b, 5)).toBeCloseTo(0.5, 12);
+  });
+  it('sweep and large trade are observed events; iceberg is heuristic', () => {
+    const fd = new FlowDetector({ largeTradeMin: 5, sweepLevels: 3, icebergMult: 2 });
+    fd.onPrint({ ts: 1, price: 100, size: 6, side: 'buy', fills: 3, pLo: 99, pHi: 101, levels: 3, notional: 600 }, Infinity);
+    expect(fd.events.map((e) => [e.kind, e.certainty])).toEqual([
+      ['large-trade', 'observed'],
+      ['sweep', 'observed'],
+    ]);
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[100, 2]], asks: [[101, 2]] });
+    // 8 units sold into a bid that keeps showing 2 (start visible counted as 2 shown + 2 just executed = 4; 2x → 8) → refilled hidden liquidity
+    for (let i = 0; i < 4; i++) fd.onTradeAtLevel(10 + i, 100, 100, 2, 'sell', b);
+    const ice = fd.events.find((e) => e.kind === 'iceberg');
+    expect(ice?.certainty).toBe('heuristic');
+  });
+});
+
+describe('Heatmap', () => {
+  it('samples book into buckets on interval', () => {
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[100, 1], [95, 2], [91, 3]], asks: [[101, 4], [109, 5]] });
+    const h = new HeatmapHistory({ intervalMs: 100, bucketTicks: 10, rangeFrac: 0.5 });
+    expect(h.maybeSample(b, 1000)).toBe(true);
+    expect(h.maybeSample(b, 1050)).toBe(false);
+    const c = h.col(0);
+    const m = new Map<number, [number, number]>();
+    c.rows.forEach((r, i) => m.set(r, [c.bid[i], c.ask[i]]));
+    expect(m.get(9)).toEqual([5, 0]); // 95(2)+91(3) → bucket 9 (90-99)
+    expect(m.get(10)).toEqual([1, 9]); // 100 bid; 101,109 asks
+  });
+  it('ring buffer keeps capacity', () => {
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[100, 1]], asks: [[101, 1]] });
+    const h = new HeatmapHistory({ intervalMs: 1, capacity: 3 });
+    for (let t = 0; t < 10; t++) h.sample(b, t);
+    expect(h.length).toBe(3);
+    expect([h.col(0).ts, h.col(2).ts]).toEqual([7, 9]);
+    expect(h.lowerBound(8)).toBe(1);
+  });
+});
+
+describe('VWAP / profiles', () => {
+  it('vwap and sd', () => {
+    const v = new VwapCalc();
+    v.add(10, 1);
+    v.add(20, 3);
+    expect(v.vwap).toBe(17.5);
+    expect(v.sd).toBeCloseTo(Math.sqrt((100 + 3 * 400) / 4 - 17.5 ** 2), 12);
+  });
+  it('TPO counts periods per price & initial balance', () => {
+    const s = new TradeStore(100);
+    const P = 30 * 60_000;
+    [
+      [0, 100],
+      [1, 101],
+      [P, 101],
+      [P + 1, 102],
+      [2 * P, 103],
+    ].forEach(([ts, p]) => s.push({ ts, price: p, size: 1, side: 'buy' }));
+    const t = tpoFromTrades(s, 0, 3 * P, 1, 1, P, 2);
+    expect(t.rows.get(101)).toEqual([0, 1]);
+    expect(t.periods).toBe(3);
+    expect([t.ibLow, t.ibHigh]).toEqual([100, 102]);
+    expect(t.singlePrints).toEqual([100, 102, 103]);
+    expect(t.poc).toBe(101);
+  });
+  it('volume profile from trades', () => {
+    const s = new TradeStore(10);
+    s.push({ ts: 1, price: 100, size: 2, side: 'buy' });
+    s.push({ ts: 2, price: 100, size: 1, side: 'sell' });
+    s.push({ ts: 3, price: 101, size: 1, side: 'sell' });
+    const p = profileFromTrades(s, 0, 10, 1, 1);
+    expect(p.poc).toBe(100);
+    expect(p.rows.get(100)).toEqual({ row: 100, vol: 3, buy: 2, sell: 1 });
+  });
+});
+
+describe('PaperEngine', () => {
+  const book = () => {
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[99, 2], [98, 5]], asks: [[100, 1], [101, 1], [102, 10]] });
+    return b;
+  };
+  const base = { symbol: 'X', reduceOnly: false, postOnly: false, tif: 'GTC' as const };
+
+  it('market order walks the book with taker fees', () => {
+    const p = new PaperEngine({ takerBps: 10, makerBps: 0, startBalance: 10_000 });
+    const o = p.place({ ...base, side: 'buy', type: 'market', qty: 1.5 }, book(), 1);
+    expect(o.status).toBe('filled');
+    expect(o.avgPx).toBeCloseTo((100 + 50.5) / 1.5, 10);
+    expect(p.pos('X').qty).toBe(1.5);
+    expect(p.balance).toBeCloseTo(10_000 - 150.5 * 0.001, 10);
+  });
+
+  it('limit order respects queue ahead', () => {
+    const p = new PaperEngine({ makerBps: 0 });
+    const b = book();
+    const o = p.place({ ...base, side: 'buy', type: 'limit', qty: 1, price: 99 }, b, 1);
+    expect(o.queueAhead).toBe(2);
+    p.onTrade('X', 2, 99, 1.5, 'sell', b); // consumes queue ahead only
+    expect(o.filled).toBe(0);
+    p.onTrade('X', 3, 99, 1, 'sell', b); // 0.5 queue + 0.5 to us
+    expect(o.filled).toBe(0.5);
+    p.onTrade('X', 4, 98, 0.1, 'sell', b); // trades through → fill rest
+    expect(o.status).toBe('filled');
+  });
+
+  it('post-only rejects crossing limit', () => {
+    const p = new PaperEngine();
+    const o = p.place({ ...base, side: 'buy', type: 'limit', qty: 1, price: 100, postOnly: true }, book(), 1);
+    expect(o.status).toBe('cancelled');
+  });
+
+  it('bracket activates OCO children and realised P&L', () => {
+    const p = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    p.place({ ...base, side: 'buy', type: 'market', qty: 1, bracket: { tp: 110, sl: 95 } }, b, 1);
+    const kids = p.orders.filter((o) => o.parentId);
+    expect(kids.length).toBe(2);
+    p.onTrade('X', 2, 111, 1, 'buy', b); // through TP
+    expect(kids.find((k) => k.type === 'limit')!.status).toBe('filled');
+    expect(kids.find((k) => k.type === 'stop')!.status).toBe('cancelled');
+    expect(p.pos('X').qty).toBe(0);
+    expect(p.pos('X').realized).toBeCloseTo(10, 10);
+  });
+
+  it('stop triggers and executes as market', () => {
+    const p = new PaperEngine({ takerBps: 0 });
+    const b = book();
+    p.place({ ...base, side: 'buy', type: 'market', qty: 1 }, b, 1);
+    const s = p.place({ ...base, side: 'sell', type: 'stop', qty: 1, stopPx: 99.5, reduceOnly: true }, b, 1);
+    expect(s.status).toBe('pending-trigger');
+    p.onTrade('X', 2, 99, 1, 'sell', b);
+    expect(s.status).toBe('filled');
+    expect(s.avgPx).toBe(99);
+  });
+
+  it('risk limits reject', () => {
+    const p = new PaperEngine({ limits: { maxOrderQty: 1, maxPositionNotional: 1e9, maxDailyLoss: 1e9 } });
+    expect(p.place({ ...base, side: 'buy', type: 'market', qty: 2 }, book(), 1).status).toBe('rejected');
+  });
+
+  it('funding charges longs on positive rate', () => {
+    const p = new PaperEngine({ takerBps: 0, startBalance: 1000 });
+    p.place({ ...base, side: 'buy', type: 'market', qty: 1 }, book(), 1);
+    p.applyFunding('X', 0.001, 100, 2);
+    expect(p.balance).toBeCloseTo(1000 - 0.1, 10);
+  });
+});
