@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, clear, xyChart } from '../canvas/draw';
-import { INTERVALS, INTERVAL_MS, klinesHistory, fundingHistory, parseId } from '../../data/binance';
+import { INTERVALS, INTERVAL_MS, klinesHistory as klinesRaw, fundingHistory, parseId } from '../../data/binance';
+import { klineSymbol } from '../../data/instruments';
+/** candles always from Binance (substituting the same base for other venues) */
+const klinesHistory = (id: string, i: string, n: number) => klinesRaw(klineSymbol(id).id, i, n);
 import * as St from '../../quant/stats';
 import { runBacktest, DEFAULT_BT, type BTConfig, type BTResult } from '../../quant/backtest';
 import { STRATEGIES, formulaStrategy } from '../../quant/strategies';
@@ -314,8 +317,8 @@ export function BacktestPanel({ p, update }: PanelProps) {
     }
   });
   const { data: candles, err, loading } = useAsync(() => klinesHistory(symbol, interval, bars), [symbol, interval, bars]);
-  const { v } = parseId(symbol);
-  const funding = useAsync(async () => (v === 'perp' ? fundingHistory(parseId(symbol).symbol, 1000, candles?.[0]?.t).catch(() => []) : []), [symbol, candles?.[0]?.t]);
+  const { v } = parseId(klineSymbol(symbol).id);
+  const funding = useAsync(async () => (v === 'perp' ? fundingHistory(parseId(klineSymbol(symbol).id).symbol, 1000, candles?.[0]?.t).catch(() => []) : []), [symbol, candles?.[0]?.t]);
   const mk = () => (strat === 'formula' ? formulaStrategy(f.le, f.lx, f.se, f.sx) : STRATEGIES[strat]());
   const defParams = strat === 'formula' ? {} : STRATEGIES[strat]().params;
   const P = { ...defParams, ...params };

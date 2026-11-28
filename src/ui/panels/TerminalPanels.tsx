@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting, useSession, useVersion } from '../hooks';
 import { C, MONO, clear, xyChart } from '../canvas/draw';
-import { ticker24h, premiumIndex, fundingHistory, openInterestHist, longShortRatio, takerRatio, basisHist, allLiquidations, getInstrument, parseId } from '../../data/binance';
+import { ticker24h, premiumIndex, fundingHistory, openInterestHist, longShortRatio, takerRatio, basisHist, allLiquidations, parseId } from '../../data/binance';
+import { getInstrument, klineSymbol } from '../../data/instruments';
 import { perpComparison } from '../../data/crossex';
 import { fetchNews, FEEDS, type NewsItem } from '../../data/news';
 import { fmtDate, fmtNum, fmtPct, fmtTime, fmtUsd, fmtSize } from '../../core/format';
@@ -274,8 +275,9 @@ export function NewsPanel({ p, update }: PanelProps) {
 // ─────────────────────────────── DERIV ───────────────────────────────
 export function DerivativesPanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
-  const { v, symbol: sym } = parseId(symbol);
-  const perpSym = v === 'perp' ? sym : sym;
+  const ks = klineSymbol(symbol);
+  const { v, symbol: sym } = parseId(ks.substituted ? ks.id.replace('BINANCE:', 'BINANCEF:') : symbol);
+  const perpSym = sym;
   const base = perpSym.replace(/USDT$|USDC$|FDUSD$/, '');
   const [period, setPeriod] = useSetting(p.settings, update, 'period', '1h');
   const [view, setView] = useSetting<'charts' | 'xex' | 'liq'>(p.settings, update, 'view', 'charts');
@@ -322,7 +324,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
         <Seg value={view} options={['charts', 'xex', 'liq']} onChange={setView} labels={{ charts: 'Positioning', xex: 'Cross-exchange', liq: 'Liquidations' }} />
         {view === 'charts' && <Seg value={period} options={['5m', '15m', '1h', '4h', '1d']} onChange={setPeriod} />}
         <Badge kind="historical" title="Binance futures/data endpoints: last 30 days only" />
-        {v !== 'perp' && <span className="warn-t">showing {perpSym} perpetual data</span>}
+        {(v !== 'perp' || ks.substituted) && <span className="warn-t">showing Binance {perpSym} perpetual data (positioning history is Binance-only)</span>}
       </div>
       {view === 'charts' && (
         <div className="canvas-host">

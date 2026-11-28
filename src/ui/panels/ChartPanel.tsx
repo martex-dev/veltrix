@@ -5,6 +5,7 @@ import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, tic
 import { STUDIES, heikinAshi } from '../../engines/indicators';
 import { compile, validate } from '../../engines/formula';
 import { INTERVALS, INTERVAL_MS, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
+import { klineSymbol } from '../../data/instruments';
 import { ReconnectingWS } from '../../data/ws';
 import { provenance } from '../../data/provenance';
 import type { Candle } from '../../core/types';
@@ -26,7 +27,9 @@ type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko';
 const AXIS_W = 70;
 
 export default function ChartPanel({ p, update }: PanelProps) {
-  const symbol = useSymbol(p);
+  const chosen = useSymbol(p);
+  const ks = klineSymbol(chosen);
+  const symbol = ks.id;
   const st = p.settings;
   const [interval, setIntervalV] = useSetting(st, update, 'interval', '5m');
   const [ctype, setCtype] = useSetting<ChartType>(st, update, 'ctype', 'candles');
@@ -525,8 +528,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
   return (
     <>
       <div className="ptools">
-        <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
+        <SymbolPicker value={chosen} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="live" />
+        {ks.substituted && <span className="warn-t" title="Candles with taker-buy volume come from Binance">candles: {symbol}</span>}
         <select value={interval} onChange={(e) => setIntervalV(e.target.value)}>
           {INTERVALS.map((i) => (
             <option key={i}>{i}</option>

@@ -21,8 +21,9 @@ export default function TapePanel({ p, update }: PanelProps) {
   useVersion(() => (paused ? -1 : s?.version ?? 0), 150);
   if (!s) return <div className="empty">{err || 'Connecting…'}</div>;
   const tick = s.inst.tickSize;
+  const multi = s.id.startsWith('AGG:');
   let src: Print[];
-  if (recon) src = s.tape.prints;
+  if (recon || multi) src = s.tape.prints;
   else {
     src = [];
     const n = Math.min(4000, s.store.length);
@@ -77,6 +78,7 @@ export default function TapePanel({ p, update }: PanelProps) {
               <th>Size</th>
               {notional && <th>Notional</th>}
               <th>Side</th>
+              {multi && <th>Venue</th>}
               {recon && <th title="fills merged">Fills</th>}
               {recon && <th title="price levels swept">Lvls</th>}
             </tr>
@@ -92,6 +94,7 @@ export default function TapePanel({ p, update }: PanelProps) {
                   <td style={{ color: col }}>{r.size < 1 ? r.size.toFixed(4) : r.size.toFixed(3)}</td>
                   {notional && <td>{fmtUsd(r.notional, 1)}</td>}
                   <td style={{ color: col }}>{r.side === 'buy' ? 'BUY' : 'SELL'}</td>
+                  {multi && <td className="dim">{r.venue}</td>}
                   {recon && <td className="dim">{r.fills > 1 ? r.fills : ''}</td>}
                   {recon && <td style={{ color: r.levels >= 3 ? 'var(--acc2)' : undefined }}>{r.levels > 1 ? r.levels : ''}</td>}
                 </tr>
