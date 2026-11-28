@@ -1,0 +1,496 @@
+import { useMemo, useRef, useState } from 'react';
+import type { PanelProps } from './registry';
+import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
+import { buildPalette, type PaletteName } from '../../engines/heatmap';
+import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
+import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
+
+const AXIS_W = 66;
+const COB_W = 70;
+const VOL_H = 46;
+const TIME_H = 18;
+
+export default function HeatmapPanel({ p, update }: PanelProps) {
+  const symbol = useSymbol(p);
+  const { s, err } = useSession(symbol);
+  const st = p.settings;
+  const [palette, setPalette] = useSetting<PaletteName>(st, update, 'palette', 'veltrix');
+  const [cut, setCut] = useSetting(st, update, 'cutoff', 0.97);
+  const [gamma, setGamma] = useSetting(st, update, 'gamma', 0.6);
+  const [showTrades, setShowTrades] = useSetting(st, update, 'trades', true);
+  const [minTrade, setMinTrade] = useSetting(st, update, 'minTrade', 0);
+  const [bubble, setBubble] = useSetting(st, update, 'bubble', 1);
+  const [showCob, setShowCob] = useSetting(st, update, 'cob', true);
+  const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
+  const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
+  const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none'>(st, update, 'cluster', 'smart');
+  const lut = useMemo(() => buildPalette(palette), [palette]);
+  useVersion(() => Math.floor((s?.heat.length ?? 0) / 20), 1000);
+  const view = useRef({ follow: true, end: 0, center: NaN, ppt: NaN as number, drag: null as null | { x: number; y: number; end: number; center: number; mode: 'pan' | 'price' } });
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const img = useRef<ImageData | null>(null);
+  const [hover, setHover] = useState<string>('');
+  const linkG = p.link;
+  const setCross = useWS((x) => x.setCrosshair);
+
+  const canvas = useCanvas(() => poke());
+  let lastV = -1;
+  const poke = useRaf(
+    () => draw(),
+    () => {
+      const v = (s?.version ?? 0) + (s?.heat.version ?? 0);
+      if (v !== lastV) {
+        lastV = v;
+        return true;
+      }
+      return false;
+    },
+    30,
+  );
+
+  function draw() {
+    const ci = canvas.get();
+    if (!ci) return;
+    const { ctx, w, h } = ci;
+    clear(ctx, w, h);
+    if (!s) return;
+    const tick = s.inst.tickSize;
+    const plotW = Math.max(10, w - AXIS_W - (showCob ? COB_W : 0));
+    const plotH = Math.max(10, h - VOL_H - TIME_H);
+    const V = view.current;
+    const now = s.now();
+    if (V.follow) V.end = now + span * 0.06;
+    const t1 = V.end,
+      t0 = t1 - span;
+    // price viewport (in raw ticks)
+    const midPi = s.book.ready ? s.book.midPi() : s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] / tick : NaN;
+    if (!isFinite(midPi)) {
+      ctx.fillStyle = C.tx3;
+      ctx.font = `12px ${SANS}`;
+      ctx.fillText('Waiting for order book…', 20, 30);
+      return;
+    }
+    if (!isFinite(V.ppt)) V.ppt = Math.max(0.5, plotH / ((midPi * 0.004) || 200)); // ±0.2% initially
+    if (V.follow || !isFinite(V.center)) {
+      // auto-recentre when price leaves the middle 60% (Bookmap BBO re-centring with tolerance)
+      if (!isFinite(V.center) || Math.abs(midPi - V.center) * V.ppt > plotH * 0.3) V.center = midPi;
+    }
+    const piTop = V.center + plotH / 2 / V.ppt;
+    const Y = (pi: number) => (piTop - pi) * V.ppt;
+    const X = (t: number) => ((t - t0) / span) * plotW;
+    const PI = (y: number) => piTop - y / V.ppt;
+
+    // ── heatmap image ──
+    const hm = s.heat;
+    const bt = hm.opts.bucketTicks;
+    if (!img.current || img.current.width !== Math.ceil(plotW * ci.dpr) || img.current.height !== Math.ceil(plotH * ci.dpr)) img.current = ctx.createImageData(Math.ceil(plotW * ci.dpr), Math.ceil(plotH * ci.dpr));
+    const im = img.current;
+    const IW = im.width,
+      IH = im.height,
+      dpr = ci.dpr;
+    const buf = new Float32Array(IW * IH);
+    const i0 = Math.max(0, hm.lowerBound(t0) - 1),
+      i1 = hm.lowerBound(t1);
+    const firstTs = hm.length ? hm.col(0).ts : Infinity;
+    for (let i = i0; i < i1 && i < hm.length; i++) {
+      const c = hm.col(i);
+      const nextTs = i + 1 < hm.length ? hm.col(i + 1).ts : now;
+      let xa = Math.floor(X(c.ts) * dpr),
+        xb = Math.ceil(X(nextTs) * dpr);
+      if (xb <= 0 || xa >= IW) continue;
+      xa = Math.max(0, xa);
+      xb = Math.min(IW, Math.max(xb, xa + 1));
+      for (let j = 0; j < c.rows.length; j++) {
+        const v = c.bid[j] + c.ask[j];
+        if (v <= 0) continue;
+        const r = c.rows[j];
+        let ya = Math.floor(Y((r + 1) * bt) * dpr),
+          yb = Math.ceil(Y(r * bt) * dpr);
+        if (yb <= 0 || ya >= IH) continue;
+        ya = Math.max(0, ya);
+        yb = Math.min(IH, Math.max(yb, ya + 1));
+        const per = (yb - ya) > 1 ? v : v; // liquidity per row bucket
+        for (let y = ya; y < yb; y++) {
+          const o = y * IW;
+          for (let x = xa; x < xb; x++) if (buf[o + x] < per) buf[o + x] = per;
+        }
+      }
+    }
+    // adaptive upper cut-off from the visible distribution
+    const sample: number[] = [];
+    const stride = Math.max(1, Math.floor(buf.length / 40000));
+    for (let k = 0; k < buf.length; k += stride) if (buf[k] > 0) sample.push(buf[k]);
+    sample.sort((a, b) => a - b);
+    const cap = sample.length ? sample[Math.min(sample.length - 1, Math.floor(cut * sample.length))] : 1;
+    const out = new Uint32Array(im.data.buffer);
+    const bg = lut[0];
+    for (let k = 0; k < buf.length; k++) {
+      const v = buf[k];
+      out[k] = v > 0 ? lut[Math.min(255, Math.floor(Math.pow(Math.min(1, v / cap), gamma) * 255))] : bg;
+    }
+    ctx.putImageData(im, 0, 0);
+
+    // region with no recorded order book (honest gap)
+    const xNo = Math.min(plotW, X(firstTs));
+    if (xNo > 0) {
+      ctx.save();
+      ctx.fillStyle = '#0a0d12';
+      ctx.fillRect(0, 0, xNo, plotH);
+      ctx.strokeStyle = '#151b24';
+      for (let k = -plotH; k < xNo; k += 10) {
+        ctx.beginPath();
+        ctx.moveTo(k, plotH);
+        ctx.lineTo(k + plotH, 0);
+        ctx.stroke();
+      }
+      if (xNo > 120) {
+        ctx.fillStyle = C.tx3;
+        ctx.font = `10.5px ${SANS}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('NO ORDER-BOOK HISTORY', xNo / 2, plotH / 2 - 7);
+        ctx.fillText('(not recorded — exchanges provide none)', xNo / 2, plotH / 2 + 8);
+      }
+      ctx.restore();
+    }
+
+    // grid
+    const pt = ticks(PI(plotH) * tick, PI(0) * tick, plotH / 60);
+    for (const v of pt.ticks) hline(ctx, Y(v / tick), 0, plotW, 'rgba(255,255,255,0.035)');
+    const tt = timeTicks(t0, t1, plotW / 110);
+    for (const t of tt.ticks) vline(ctx, X(t), 0, plotH, 'rgba(255,255,255,0.035)');
+
+    // BBO lines from sampled columns
+    ctx.lineWidth = 1.2;
+    for (const side of [1, -1]) {
+      ctx.strokeStyle = side > 0 ? C.buy : C.sell;
+      ctx.beginPath();
+      let pen = false;
+      for (let i = i0; i < i1 && i < hm.length; i++) {
+        const c = hm.col(i);
+        const pi = side > 0 ? c.bestBid : c.bestAsk;
+        if (!isFinite(pi)) continue;
+        const x = X(c.ts),
+          y = Y(pi + (side > 0 ? 0.5 : -0.5) * 0) + (side > 0 ? 0 : 0);
+        if (!pen) {
+          ctx.moveTo(x, y);
+          pen = true;
+        } else ctx.lineTo(x, y);
+      }
+      if (pen && s.book.ready) ctx.lineTo(X(now), Y(side > 0 ? s.book.bestBid : s.book.bestAsk));
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+
+    // ── trades: volume bubbles (Bookmap volume dots) + bottom volume bars ──
+    const st0 = s.store;
+    const k0 = st0.lowerBound(t0);
+    const colPx = 3; // time aggregation per bubble column (pixel slice)
+    const volBuy = new Float64Array(Math.ceil(plotW / colPx) + 1),
+      volSell = new Float64Array(volBuy.length);
+    type Bub = { x: number; pi: number; buy: number; sell: number; pv: number; v: number };
+    const bubs = new Map<string, Bub>();
+    let totV = 0,
+      nT = 0;
+    for (let k = k0; k < st0.length; k++) {
+      const i = st0.idx(k);
+      const ts = st0.ts[i];
+      if (ts > t1) break;
+      const sz = st0.size[i];
+      const xb = Math.floor(X(ts) / colPx);
+      if (st0.side[i] > 0) volBuy[xb] += sz;
+      else volSell[xb] += sz;
+      if (!showTrades || sz < minTrade) continue;
+      const pi = st0.price[i] / tick;
+      const pr = cluster === 'none' ? `${k}` : cluster === 'price' ? `${xb}|${Math.round(pi)}` : `${xb}|${Math.round((pi * V.ppt) / 4)}`;
+      let b = bubs.get(pr);
+      if (!b) bubs.set(pr, (b = { x: xb * colPx + colPx / 2, pi: 0, buy: 0, sell: 0, pv: 0, v: 0 }));
+      if (st0.side[i] > 0) b.buy += sz;
+      else b.sell += sz;
+      b.pv += pi * sz;
+      b.v += sz;
+      totV += sz;
+      nT++;
+    }
+    if (showTrades && bubs.size) {
+      const avg = totV / Math.max(1, bubs.size);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      const arr = [...bubs.values()].sort((a, b) => a.v - b.v);
+      for (const b of arr) {
+        const r = Math.min(40, Math.max(1.5, Math.sqrt(b.v / avg) * 3.2 * bubble));
+        const y = Y(b.pv / b.v);
+        const fb = b.buy / b.v;
+        // gradient colour by aggressor mix
+        const rr = Math.round(255 * (1 - fb) + 47 * fb),
+          gg = Math.round(84 * (1 - fb) + 214 * fb),
+          bb = Math.round(112 * (1 - fb) + 160 * fb);
+        ctx.fillStyle = `rgba(${rr},${gg},${bb},0.55)`;
+        ctx.strokeStyle = `rgba(${rr},${gg},${bb},0.95)`;
+        ctx.beginPath();
+        ctx.arc(b.x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        if (r > 3) ctx.stroke();
+        if (r > 13) {
+          ctx.fillStyle = '#000';
+          ctx.font = `bold 9.5px ${MONO}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fmtSize(b.v, 1), b.x, y);
+        }
+      }
+      ctx.restore();
+    }
+    // bottom volume strip
+    const vy = plotH + 2;
+    ctx.fillStyle = C.bg2;
+    ctx.fillRect(0, vy, plotW, VOL_H - 4);
+    let vmax = 0;
+    for (let k = 0; k < volBuy.length; k++) vmax = Math.max(vmax, volBuy[k] + volSell[k]);
+    if (vmax > 0)
+      for (let k = 0; k < volBuy.length; k++) {
+        const tot = volBuy[k] + volSell[k];
+        if (!tot) continue;
+        const hh = (tot / vmax) * (VOL_H - 6);
+        const hb = (volBuy[k] / tot) * hh;
+        ctx.fillStyle = C.buyA(0.8);
+        ctx.fillRect(k * colPx, vy + VOL_H - 4 - hb, colPx - 0.5, hb);
+        ctx.fillStyle = C.sellA(0.8);
+        ctx.fillRect(k * colPx, vy + VOL_H - 4 - hh, colPx - 0.5, hh - hb);
+      }
+
+    // flow events (observed + heuristic) markers
+    if (showEvents) {
+      ctx.font = `9px ${MONO}`;
+      for (const e of s.flow.events) {
+        if (e.ts < t0 || e.ts > t1) continue;
+        const x = X(e.ts),
+          y = Y(e.price / tick);
+        if (y < 0 || y > plotH) continue;
+        if (e.kind === 'iceberg') {
+          ctx.strokeStyle = C.acc2;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 6);
+          ctx.lineTo(x + 5, y);
+          ctx.lineTo(x, y + 6);
+          ctx.lineTo(x - 5, y);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (e.kind === 'liquidity-pulled') {
+          ctx.strokeStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(x - 4, y - 4);
+          ctx.lineTo(x + 4, y + 4);
+          ctx.moveTo(x + 4, y - 4);
+          ctx.lineTo(x - 4, y + 4);
+          ctx.stroke();
+        } else if (e.kind === 'sweep') {
+          ctx.fillStyle = e.side === 'buy' ? C.buy : C.sell;
+          ctx.beginPath();
+          const d = e.side === 'buy' ? -1 : 1;
+          ctx.moveTo(x - 5, y - 4 * d);
+          ctx.lineTo(x + 5, y - 4 * d);
+          ctx.lineTo(x, y + 5 * d);
+          ctx.fill();
+        }
+      }
+    }
+
+    // last price
+    const lastPx = st0.length ? st0.price[st0.idx(st0.length - 1)] : NaN;
+
+    // ── COB column (current order book) ──
+    const cobX = plotW;
+    if (showCob && s.book.ready) {
+      ctx.fillStyle = C.bg2;
+      ctx.fillRect(cobX, 0, COB_W, plotH);
+      const rowsPx = new Map<number, [number, number]>();
+      const lo = Math.floor(PI(plotH)),
+        hi = Math.ceil(PI(0));
+      for (const [pi, q] of s.book.bids) if (pi >= lo && pi <= hi) {
+        const y = Math.floor(Y(pi));
+        const a = rowsPx.get(y) ?? [0, 0];
+        a[0] += q;
+        rowsPx.set(y, a);
+      }
+      for (const [pi, q] of s.book.asks) if (pi >= lo && pi <= hi) {
+        const y = Math.floor(Y(pi));
+        const a = rowsPx.get(y) ?? [0, 0];
+        a[1] += q;
+        rowsPx.set(y, a);
+      }
+      // aggregate into 2px rows to keep bars readable
+      let mx = 0;
+      for (const [, [b, a]] of rowsPx) mx = Math.max(mx, b, a);
+      const rh = Math.max(1, V.ppt - 0.5);
+      for (const [y, [b, a]] of rowsPx) {
+        if (b > 0) {
+          ctx.fillStyle = C.buyA(0.75);
+          ctx.fillRect(cobX, y - rh / 2, (b / mx) * (COB_W - 4), Math.max(1, rh));
+        }
+        if (a > 0) {
+          ctx.fillStyle = C.sellA(0.75);
+          ctx.fillRect(cobX, y - rh / 2, (a / mx) * (COB_W - 4), Math.max(1, rh));
+        }
+      }
+    }
+    // ── price axis ──
+    const ax = w - AXIS_W;
+    ctx.fillStyle = C.axisBg;
+    ctx.fillRect(ax, 0, AXIS_W, h);
+    vline(ctx, ax, 0, h, C.line);
+    ctx.font = `10px ${MONO}`;
+    ctx.fillStyle = C.tx3;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (const v of pt.ticks) ctx.fillText(fmtPrice(v, pt.step < tick ? tick : Math.min(tick * 10, pt.step) || tick), ax + 5, Y(v / tick));
+    if (isFinite(lastPx)) axisLabel(ctx, ax + 1, Y(lastPx / tick), fmtPrice(lastPx, tick), C.acc, '#000', AXIS_W - 2);
+    if (s.book.ready) {
+      axisLabel(ctx, ax + 1, Y(s.book.bestBid) + 15, fmtPrice(s.book.toPrice(s.book.bestBid), tick), C.buyA(0.3), C.buy, AXIS_W - 2);
+      axisLabel(ctx, ax + 1, Y(s.book.bestAsk) - 15, fmtPrice(s.book.toPrice(s.book.bestAsk), tick), C.sellA(0.3), C.sell, AXIS_W - 2);
+    }
+    // ── time axis ──
+    const ty = plotH + VOL_H;
+    ctx.fillStyle = C.axisBg;
+    ctx.fillRect(0, ty, ax, TIME_H);
+    ctx.fillStyle = C.tx3;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const t of tt.ticks) ctx.fillText(fmtTimeTick(t, tt.step), X(t), ty + 3);
+    if (X(now) < plotW) vline(ctx, X(now), 0, plotH, 'rgba(51,225,194,0.25)', [2, 3]);
+
+    // ── crosshair & tooltip ──
+    const m = mouse.current;
+    if (m && m.x < plotW && m.y < plotH) {
+      vline(ctx, m.x, 0, plotH + VOL_H, 'rgba(255,255,255,0.35)', [3, 3]);
+      hline(ctx, m.y, 0, ax, 'rgba(255,255,255,0.35)', [3, 3]);
+      const pi = Math.round(PI(m.y));
+      const t = t0 + (m.x / plotW) * span;
+      axisLabel(ctx, ax + 1, m.y, fmtPrice(pi * tick, tick), '#3a4556', '#fff', AXIS_W - 2);
+      // liquidity at cursor from the nearest column
+      const ci2 = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t) - 1));
+      let liq = 0,
+        side = '';
+      if (hm.length && hm.col(ci2).ts <= t + hm.opts.intervalMs) {
+        const c = hm.col(ci2);
+        const r = Math.floor(pi / bt);
+        for (let j = 0; j < c.rows.length; j++)
+          if (c.rows[j] === r) {
+            liq = c.bid[j] + c.ask[j];
+            side = c.bid[j] > 0 ? 'bid' : 'ask';
+          }
+      }
+      const txt = `${fmtTime(t, true)}  ${fmtPrice(pi * tick, tick)}  ${liq > 0 ? `resting ${fmtSize(liq)} (${side}${bt > 1 ? `, ${bt}-tick bucket` : ''})` : t < firstTs ? 'no book recorded' : ''}`;
+      if (txt !== hover) setHover(txt);
+      if (linkG) setCross(linkG, { t, price: pi * tick, src: p.id });
+    }
+    // sync crosshair from linked panels
+    const xc = linkG ? useWS.getState().crosshair[linkG] : null;
+    if (xc && xc.src !== p.id && (!m || m.x > plotW)) {
+      const x = X(xc.t);
+      if (x >= 0 && x <= plotW) vline(ctx, x, 0, plotH, 'rgba(245,181,68,0.5)', [2, 3]);
+    }
+  }
+
+  const onWheel = (e: React.WheelEvent) => {
+    const V = view.current;
+    const ci = canvas.get();
+    if (!ci || !s) return;
+    const plotW = ci.w - AXIS_W - (showCob ? COB_W : 0);
+    const priceAxis = e.nativeEvent.offsetX > plotW || e.shiftKey;
+    const f = e.deltaY > 0 ? 1.15 : 1 / 1.15;
+    if (priceAxis) V.ppt = Math.min(60, Math.max(0.002, V.ppt / f));
+    else setSpan(Math.min(4 * 3600_000, Math.max(10_000, span * f)));
+    poke();
+  };
+  const onDown = (e: React.MouseEvent) => {
+    const V = view.current;
+    const ci = canvas.get();
+    if (!ci) return;
+    const plotW = ci.w - AXIS_W - (showCob ? COB_W : 0);
+    V.drag = { x: e.clientX, y: e.clientY, end: V.end, center: V.center, mode: e.nativeEvent.offsetX > plotW ? 'price' : 'pan' };
+  };
+  const onMove = (e: React.MouseEvent) => {
+    mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
+    const V = view.current;
+    const ci = canvas.get();
+    if (V.drag && ci) {
+      const dx = e.clientX - V.drag.x,
+        dy = e.clientY - V.drag.y;
+      if (V.drag.mode === 'price') {
+        V.ppt = Math.min(60, Math.max(0.002, V.ppt * Math.exp(-dy / 150)));
+      } else {
+        if (Math.abs(dx) > 2) V.follow = false;
+        const plotW = ci.w - AXIS_W - (showCob ? COB_W : 0);
+        V.end = V.drag.end - (dx / plotW) * span;
+        V.center = V.drag.center + dy / V.ppt;
+      }
+    }
+    poke();
+  };
+  const onUp = () => {
+    view.current.drag = null;
+  };
+
+  const kind = s?.kind === 'replay' ? 'replay' : 'live';
+  return (
+    <>
+      <div className="ptools">
+        <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
+        <Badge kind={kind} />
+        <span className="dim mono" title="Book history columns recorded since connect">
+          {s ? `${s.heat.length} cols · ${s.heat.opts.bucketTicks}×tick` : ''}
+        </span>
+        <span className="sep" />
+        <select value={palette} onChange={(e) => setPalette(e.target.value as PaletteName)} title="Colour map">
+          <option value="veltrix">Veltrix</option>
+          <option value="thermal">Thermal</option>
+          <option value="ocean">Ocean</option>
+          <option value="greyscale">Greyscale</option>
+        </select>
+        <label title="Upper cut-off percentile (sizes above saturate)">
+          cut <Num value={cut} step={0.01} min={0.5} max={1} w={52} onChange={setCut} />
+        </label>
+        <label title="Contrast curve (gamma)">
+          γ <Num value={gamma} step={0.05} min={0.1} max={2} w={48} onChange={setGamma} />
+        </label>
+        <span className="sep" />
+        <Check v={showTrades} set={setShowTrades} label="trades" />
+        <label title="Minimum trade size for bubbles">
+          ≥ <Num value={minTrade} step={0.01} min={0} w={56} onChange={setMinTrade} />
+        </label>
+        <select value={cluster} onChange={(e) => setCluster(e.target.value as any)} title="Volume-dot clustering">
+          <option value="smart">smart</option>
+          <option value="price">by price</option>
+          <option value="none">none</option>
+        </select>
+        <label title="Bubble scale">
+          size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
+        </label>
+        <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
+        <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕" />
+        <span className="grow" />
+        <button
+          className={view.current.follow ? 'on' : ''}
+          onClick={() => {
+            view.current.follow = true;
+            view.current.center = NaN;
+            poke();
+          }}
+          title="Follow live / recenter (double-click chart)"
+        >
+          ⟳ follow
+        </button>
+      </div>
+      <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} />
+        {hover && <div className="legend">{hover}</div>}
+        {err && <div className="overlay-msg err">{err}</div>}
+        {!s && !err && <div className="overlay-msg">Connecting…</div>}
+      </div>
+    </>
+  );
+}
