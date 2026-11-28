@@ -1,0 +1,712 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PanelProps } from './registry';
+import { useCanvas, useRaf, useSession, useSetting, useVersion, useAsync } from '../hooks';
+import { C, clear, xyChart } from '../canvas/draw';
+import { paper, markOf } from '../../paper/instance';
+import type { OrderType, OrdSide } from '../../paper/engine';
+import { useAlerts, type AlertKind } from '../../alerts/alerts';
+import { listSessions, deleteSession, type RecSession } from '../../data/recorder';
+import { replayFromRecording, replayFromHistory, type ReplayController } from '../../data/replay';
+import { provenance } from '../../data/provenance';
+import { sessions } from '../../data/session';
+import { fmtDateTime, fmtDuration, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
+import { Badge, Check, Num, Seg, SymbolPicker, useToasts } from '../components/common';
+import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
+import { FEATURES, STATUS_ORDER, type FeatureStatus } from '../../registry/features';
+import { COMMANDS } from '../../workspace/commands';
+
+// ─────────────────────────────── PAPER ───────────────────────────────
+export function PaperPanel({ p, update }: PanelProps) {
+  const symbol = useSymbol(p);
+  const { s } = useSession(symbol);
+  useVersion(() => paper.version + (s ? Math.floor(s.version / 20) : 0), 300);
+  const [side, setSide] = useState<OrdSide>('buy');
+  const [type, setType] = useSetting<OrderType>(p.settings, update, 'type', 'limit');
+  const [qty, setQty] = useSetting(p.settings, update, 'qty', 0.01);
+  const [px, setPx] = useState(0);
+  const [stopPx, setStopPx] = useState(0);
+  const [tp, setTp] = useState(0);
+  const [sl, setSl] = useState(0);
+  const [tif, setTif] = useState<'GTC' | 'IOC' | 'FOK'>('GTC');
+  const [post, setPost] = useState(false);
+  const [ro, setRo] = useState(false);
+  const [tab, setTab] = useSetting<'pos' | 'orders' | 'fills' | 'log' | 'perf' | 'cfg'>(p.settings, update, 'tab', 'pos');
+  const last = s && s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : NaN;
+  useEffect(() => {
+    if (isFinite(last) && !px) setPx(+last.toFixed(6));
+  }, [last]);
+  const marks = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const pos of paper.positions.values()) m[pos.symbol] = markOf(pos.symbol);
+    return m;
+  }, [paper.version, s?.version]);
+  const eq = paper.equity(marks);
+  const submit = () => {
+    if (!s) return;
+    const o = paper.place({ symbol: s.id, side, type, qty, price: type === 'limit' || type === 'stop-limit' ? px : undefined, stopPx: type === 'stop' || type === 'stop-limit' ? stopPx : undefined, reduceOnly: ro, postOnly: post, tif, bracket: tp || sl ? { tp: tp || undefined, sl: sl || undefined } : undefined }, s.book, s.now());
+    useToasts.getState().push(`SIM ${o.status.toUpperCase()} #${o.id} ${side} ${qty} ${s.inst.symbol}${o.reason ? ' — ' + o.reason : ''}`, o.status === 'rejected' ? 'var(--sell)' : 'var(--acc)');
+  };
+  const canvas = useCanvas(() => poke());
+  const poke = useRaf(
+    () => {
+      const ci = canvas.get();
+      if (!ci) return;
+      clear(ci.ctx, ci.w, ci.h);
+      const c = paper.equityCurve;
+      xyChart(ci.ctx, { x: 0, y: 0, w: ci.w, h: ci.h }, [{ xs: c.map((x) => x.ts), ys: c.map((x) => x.eq), color: C.acc, fill: true }], { xFmt: (t) => fmtTime(t).slice(0, 5), yFmt: (v) => fmtUsd(v, 1), title: 'Simulated equity' });
+    },
+    () => tab === 'perf',
+    1,
+  );
+  const open = paper.orders.filter((o) => ['working', 'partial', 'pending-trigger'].includes(o.status));
+  const realized = [...paper.positions.values()].reduce((a, x) => a + x.realized, 0);
+  const fees = [...paper.positions.values()].reduce((a, x) => a + x.fees, 0);
+  const fundingPaid = [...paper.positions.values()].reduce((a, x) => a + x.funding, 0);
+  return (
+    <>
+      <div className="ptools">
+        <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
+        <Badge kind="simulated" title="Paper trading — no order ever reaches an exchange" />
+        <span className="mono">
+          equity <b style={{ color: '#fff' }}>{fmtUsd(eq)}</b>
+        </span>
+        <span className="mono dim">bal {fmtUsd(paper.balance)}</span>
+        <span className={'mono ' + (eq - paper.cfg.startBalance >= 0 ? 'buy-t' : 'sell-t')}>P&L {fmtUsd(eq - paper.cfg.startBalance)}</span>
+        <span className="grow" />
+        <button onClick={() => s && paper.flatten(s.id, s.book, s.now())}>Flatten</button>
+        <button onClick={() => paper.cancelAll(Date.now())}>Cancel all</button>
+      </div>
+      <div className="ptools">
+        <Seg value={side} options={['buy', 'sell']} onChange={setSide} labels={{ buy: 'BUY', sell: 'SELL' }} />
+        <select value={type} onChange={(e) => setType(e.target.value as OrderType)}>
+          <option value="market">Market</option>
+          <option value="limit">Limit</option>
+          <option value="stop">Stop market</option>
+          <option value="stop-limit">Stop limit</option>
+        </select>
+        <label>
+          qty <Num value={qty} step={0.001} min={0} w={70} onChange={setQty} />
+        </label>
+        {(type === 'limit' || type === 'stop-limit') && (
+          <label>
+            px <Num value={px} step={s?.inst.tickSize ?? 0.1} w={86} onChange={setPx} />
+          </label>
+        )}
+        {(type === 'stop' || type === 'stop-limit') && (
+          <label>
+            stop <Num value={stopPx} step={s?.inst.tickSize ?? 0.1} w={86} onChange={setStopPx} />
+          </label>
+        )}
+        <label title="Bracket take-profit (OCO)">
+          TP <Num value={tp} step={s?.inst.tickSize ?? 0.1} w={80} onChange={setTp} />
+        </label>
+        <label title="Bracket stop-loss (OCO)">
+          SL <Num value={sl} step={s?.inst.tickSize ?? 0.1} w={80} onChange={setSl} />
+        </label>
+        <select value={tif} onChange={(e) => setTif(e.target.value as any)}>
+          <option>GTC</option>
+          <option>IOC</option>
+          <option>FOK</option>
+        </select>
+        <Check v={post} set={setPost} label="post" />
+        <Check v={ro} set={setRo} label="reduce" />
+        <button className={side} onClick={submit} disabled={!s}>
+          {side === 'buy' ? 'BUY' : 'SELL'} {qty} {s?.inst.base}
+        </button>
+        {s?.book.ready && (
+          <span className="mono dim" title="Estimated market impact from the live book">
+            est. mkt fill {fmtNum(s.book.simulateMarket(side, qty).vwap, 2)}
+          </span>
+        )}
+      </div>
+      <div className="ptools">
+        <Seg value={tab} options={['pos', 'orders', 'fills', 'log', 'perf', 'cfg']} onChange={setTab} labels={{ pos: 'Positions', orders: `Orders (${open.length})`, fills: 'Fills', log: 'Execution log', perf: 'Performance', cfg: 'Account' }} />
+      </div>
+      <div className="grow scroll">
+        {tab === 'pos' && (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Qty</th>
+                <th>Avg</th>
+                <th>Mark</th>
+                <th>uPnL</th>
+                <th>Realized</th>
+                <th>Fees</th>
+                <th>Funding</th>
+                <th>Liq. est.</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {[...paper.positions.values()].filter((x) => x.qty !== 0 || x.realized !== 0).map((x) => {
+                const m = marks[x.symbol];
+                const u = x.qty * (m - x.avgPx);
+                return (
+                  <tr key={x.symbol}>
+                    <td>{x.symbol}</td>
+                    <td className={x.qty > 0 ? 'buy-t' : x.qty < 0 ? 'sell-t' : ''}>{x.qty.toFixed(4)}</td>
+                    <td>{x.qty ? fmtNum(x.avgPx, 2) : '—'}</td>
+                    <td>{isFinite(m) ? fmtNum(m, 2) : '—'}</td>
+                    <td className={u >= 0 ? 'buy-t' : 'sell-t'}>{x.qty && isFinite(u) ? fmtNum(u, 2) : ''}</td>
+                    <td className={x.realized >= 0 ? 'buy-t' : 'sell-t'}>{fmtNum(x.realized, 2)}</td>
+                    <td className="dim">{fmtNum(x.fees, 2)}</td>
+                    <td className="dim">{fmtNum(x.funding, 2)}</td>
+                    <td className="dim">{x.qty ? fmtNum(paper.liquidationPx(x.symbol), 1) : ''}</td>
+                    <td>{x.qty !== 0 && <button className="ghost" onClick={() => paper.flatten(x.symbol, sessions.get(x.symbol)?.book ?? null, Date.now())}>close</button>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {tab === 'orders' && (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Time</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Type</th>
+                <th>Qty</th>
+                <th>Filled</th>
+                <th>Price</th>
+                <th>Stop</th>
+                <th>Queue ahead</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {[...paper.orders].reverse().slice(0, 300).map((o) => (
+                <tr key={o.id} style={{ opacity: ['working', 'partial', 'pending-trigger'].includes(o.status) ? 1 : 0.55 }}>
+                  <td>{o.id}</td>
+                  <td className="dim">{fmtTime(o.ts)}</td>
+                  <td>{o.symbol.split(':')[1]}</td>
+                  <td className={o.side === 'buy' ? 'buy-t' : 'sell-t'}>{o.side}</td>
+                  <td>
+                    {o.type}
+                    {o.parentId ? ` (bracket of #${o.parentId})` : ''}
+                  </td>
+                  <td>{o.qty}</td>
+                  <td>{o.filled ? `${o.filled.toFixed(4)} @ ${fmtNum(o.avgPx, 2)}` : ''}</td>
+                  <td>{o.price ?? ''}</td>
+                  <td>{o.stopPx ?? ''}</td>
+                  <td className="dim">{o.queueAhead !== undefined && o.type === 'limit' ? o.queueAhead.toFixed(3) : ''}</td>
+                  <td title={o.reason}>{o.status}</td>
+                  <td>{['working', 'partial', 'pending-trigger'].includes(o.status) && <button className="ghost" onClick={() => paper.cancel(o.id, Date.now())}>✕</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {tab === 'fills' && (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Order</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Qty</th>
+                <th>Price</th>
+                <th>Liq.</th>
+                <th>Fee</th>
+                <th>Realized</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...paper.fills].reverse().slice(0, 500).map((f) => (
+                <tr key={f.id}>
+                  <td className="dim">{fmtDateTime(f.ts)}</td>
+                  <td>#{f.orderId}</td>
+                  <td>{f.symbol.split(':')[1]}</td>
+                  <td className={f.side === 'buy' ? 'buy-t' : 'sell-t'}>{f.side}</td>
+                  <td>{f.qty.toFixed(4)}</td>
+                  <td>{fmtNum(f.price, 2)}</td>
+                  <td className="dim">{f.liquidity}</td>
+                  <td className="dim">{f.fee.toFixed(4)}</td>
+                  <td className={f.realized >= 0 ? 'buy-t' : 'sell-t'}>{f.realized ? fmtNum(f.realized, 2) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {tab === 'log' && (
+          <div className="mono pad" style={{ fontSize: 11 }}>
+            {[...paper.log].reverse().map((l, i) => (
+              <div key={i} className={l.level === 'warn' ? 'warn-t' : l.level === 'error' ? 'err' : 'dim2'}>
+                {fmtTime(l.ts, true)} {l.msg}
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'perf' && (
+          <div className="col" style={{ height: '100%' }}>
+            <div className="kv card" style={{ margin: 6 }}>
+              <span>Realized P&L</span>
+              <span>{fmtUsd(realized)}</span>
+              <span>Fees paid</span>
+              <span>{fmtUsd(fees)}</span>
+              <span>Funding paid (+)/received (−)</span>
+              <span>{fmtUsd(fundingPaid)}</span>
+              <span>Fills</span>
+              <span>{paper.fills.length}</span>
+              <span>Return on start balance</span>
+              <span>{fmtPct(eq / paper.cfg.startBalance - 1)}</span>
+            </div>
+            <div className="canvas-host" style={{ minHeight: 160 }}>
+              <canvas ref={canvas.ref} />
+            </div>
+          </div>
+        )}
+        {tab === 'cfg' && (
+          <div className="pad col" style={{ maxWidth: 420 }}>
+            <div className="kv card">
+              <span>Start balance</span>
+              <span>
+                <Num value={paper.cfg.startBalance} step={1000} w={90} onChange={(v) => (paper.cfg.startBalance = v)} />
+              </span>
+              <span>Leverage (margin calc)</span>
+              <span>
+                <Num value={paper.cfg.leverage} step={1} w={60} onChange={(v) => (paper.cfg.leverage = v)} />
+              </span>
+              <span>Maker fee bps</span>
+              <span>
+                <Num value={paper.cfg.makerBps} step={0.5} w={60} onChange={(v) => (paper.cfg.makerBps = v)} />
+              </span>
+              <span>Taker fee bps</span>
+              <span>
+                <Num value={paper.cfg.takerBps} step={0.5} w={60} onChange={(v) => (paper.cfg.takerBps = v)} />
+              </span>
+              <span>Max order qty</span>
+              <span>
+                <Num value={paper.cfg.limits.maxOrderQty} w={70} onChange={(v) => (paper.cfg.limits.maxOrderQty = v)} />
+              </span>
+              <span>Max position notional $</span>
+              <span>
+                <Num value={paper.cfg.limits.maxPositionNotional} step={10000} w={100} onChange={(v) => (paper.cfg.limits.maxPositionNotional = v)} />
+              </span>
+              <span>Max daily loss $</span>
+              <span>
+                <Num value={paper.cfg.limits.maxDailyLoss} step={500} w={90} onChange={(v) => (paper.cfg.limits.maxDailyLoss = v)} />
+              </span>
+            </div>
+            <button onClick={() => confirm('Reset the simulated account? All simulated orders, fills and positions are cleared.') && paper.reset()}>Reset simulated account</button>
+            <div className="note">Fill model: market orders walk the live L2 book; limit orders queue behind displayed size and fill on prints at/through price; stops trigger on last trade. Funding is applied at the exchange's funding timestamps using the live rate.</div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+// ─────────────────────────────── ALRT ───────────────────────────────
+export function AlertsPanel({ p }: PanelProps) {
+  const { rules, hits, add, remove, toggle, clearHits } = useAlerts();
+  const [symbol, setSymbol] = useState(useWS.getState().links[1] ?? 'BINANCEF:BTCUSDT');
+  const [kind, setKind] = useState<AlertKind>('price-above');
+  const [value, setValue] = useState(0);
+  const [formula, setFormula] = useState('crossover(ema(close,9), ema(close,21))');
+  const [interval, setInterval_] = useState('5m');
+  const [flowKind, setFlowKind] = useState<any>('large-trade');
+  const [minSize, setMinSize] = useState(0);
+  const [repeat, setRepeat] = useState(false);
+  void p;
+  return (
+    <>
+      <div className="ptools">
+        <SymbolPicker value={symbol} onChange={setSymbol} />
+        <select value={kind} onChange={(e) => setKind(e.target.value as AlertKind)}>
+          <option value="price-above">Price crosses above</option>
+          <option value="price-below">Price crosses below</option>
+          <option value="formula">Formula (VFL) on bar close</option>
+          <option value="flow">Order-flow event</option>
+          <option value="funding-above">Funding ≥ %</option>
+          <option value="funding-below">Funding ≤ %</option>
+        </select>
+        {(kind.startsWith('price') || kind.startsWith('funding')) && <Num value={value} step={kind.startsWith('funding') ? 0.001 : 1} w={90} onChange={setValue} />}
+        {kind === 'formula' && (
+          <>
+            <input value={formula} onChange={(e) => setFormula(e.target.value)} style={{ width: 230, fontFamily: 'var(--mono)' }} />
+            <select value={interval} onChange={(e) => setInterval_(e.target.value)}>
+              {['1m', '5m', '15m', '1h', '4h', '1d'].map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </select>
+          </>
+        )}
+        {kind === 'flow' && (
+          <>
+            <select value={flowKind} onChange={(e) => setFlowKind(e.target.value)}>
+              {['large-trade', 'sweep', 'iceberg', 'liquidity-pulled', 'liquidity-added'].map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <label>
+              size≥ <Num value={minSize} step={0.1} w={60} onChange={setMinSize} />
+            </label>
+          </>
+        )}
+        <Check v={repeat} set={setRepeat} label="repeat" />
+        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat, sound: true })}>
+          + Add alert
+        </button>
+        <span className="grow" />
+        {typeof Notification !== 'undefined' && Notification.permission === 'default' && <button onClick={() => Notification.requestPermission()}>enable desktop notifications</button>}
+      </div>
+      <div className="row grow" style={{ minHeight: 0, alignItems: 'stretch' }}>
+        <div className="grow scroll">
+          <table className="t">
+            <thead>
+              <tr>
+                <th>On</th>
+                <th>Symbol</th>
+                <th>Condition</th>
+                <th>Last fired</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <input type="checkbox" checked={r.enabled} onChange={() => toggle(r.id)} />
+                  </td>
+                  <td>{r.symbol.split(':')[1]}</td>
+                  <td>
+                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : `${r.kind} ${r.value}`}
+                    {r.repeat ? ' ↻' : ''}
+                  </td>
+                  <td className="dim">{r.lastFired ? fmtTime(r.lastFired) : '—'}</td>
+                  <td>
+                    <button className="ghost" onClick={() => remove(r.id)}>
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!rules.length && <div className="pad dim">No alerts. Alerts watch symbols that have an open session (any panel showing them).</div>}
+        </div>
+        <div className="scroll" style={{ width: '45%', borderLeft: '1px solid var(--line)' }}>
+          <div className="row pad">
+            <b>Alert log</b>
+            <span className="grow" />
+            <button className="ghost" onClick={clearHits}>
+              clear
+            </button>
+          </div>
+          {[...hits].reverse().map((h) => (
+            <div key={h.id} style={{ padding: '3px 8px', borderBottom: '1px solid var(--line)', fontSize: 11 }}>
+              <span className="mono dim">{fmtDateTime(h.ts)}</span> <span className="acc-t">{h.symbol.split(':')[1]}</span> {h.text}
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ─────────────────────────────── REPLAY ───────────────────────────────
+let activeReplay: ReplayController | null = null;
+export function ReplayPanel({ p }: PanelProps) {
+  const symbol = useWS((s) => s.links[1] ?? 'BINANCEF:BTCUSDT');
+  const [recs, setRecs] = useState<RecSession[]>([]);
+  const [busy, setBusy] = useState('');
+  const [ctl, setCtl] = useState<ReplayController | null>(activeReplay);
+  const [histStart, setHistStart] = useState(() => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 16));
+  const [histMin, setHistMin] = useState(30);
+  const live = sessions.get(symbol);
+  useVersion(() => (ctl?.version ?? 0) + (live?.recorder?.meta.events ?? 0), 200);
+  const refresh = () => listSessions().then(setRecs).catch((e) => setBusy(String(e)));
+  useEffect(() => {
+    refresh();
+  }, []);
+  const load = async (fn: () => Promise<ReplayController>) => {
+    setBusy('loading…');
+    try {
+      activeReplay?.dispose();
+      const c = await fn();
+      activeReplay = c;
+      setCtl(c);
+      // point link group 4 at the replay so the workspace can watch it
+      useWS.getState().setLink(4, c.session.id);
+      setBusy('');
+      useToasts.getState().push(`Replay loaded: ${c.meta.label}. Panels on link group 4 (pink) now show ${c.session.id}.`, '#ff6fa8');
+    } catch (e: any) {
+      setBusy('error: ' + e.message);
+    }
+  };
+  void p;
+  return (
+    <>
+      <div className="ptools">
+        <span className="dim">Record live:</span>
+        <span className="mono">{symbol.split(':')[1]}</span>
+        {live?.recorder ? (
+          <>
+            <Badge kind="live" />
+            <span className="mono warn-t">● REC {live.recorder.meta.events.toLocaleString()} ev · {fmtDuration(Date.now() - live.recorder.meta.start)}</span>
+            <button onClick={async () => (await live.stopRecording(), refresh())}>■ stop</button>
+          </>
+        ) : (
+          <button disabled={!live} onClick={() => live?.startRecording()} title={live ? 'Record trades + full order book to IndexedDB' : 'Open a panel showing this symbol first'}>
+            ● record
+          </button>
+        )}
+        <span className="sep" />
+        <span className="dim">Historical trades:</span>
+        <input type="datetime-local" value={histStart} onChange={(e) => setHistStart(e.target.value)} />
+        <label>
+          <Num value={histMin} min={5} max={360} w={50} onChange={setHistMin} />
+          min
+        </label>
+        <button onClick={() => load(() => replayFromHistory(symbol, new Date(histStart).getTime(), new Date(histStart).getTime() + histMin * 60_000, (n) => setBusy(`downloading ${n.toLocaleString()} trades…`)))}>load</button>
+        {busy && <span className="warn-t">{busy}</span>}
+      </div>
+      {ctl && (
+        <div className="ptools">
+          <Badge kind="replay" />
+          <span className="mono">{ctl.meta.label}</span>
+          {!ctl.hasBook && <span className="warn-t">trades only — no order-book history</span>}
+          <span className="sep" />
+          <button onClick={() => ctl.seek(ctl.t0)} title="Rewind">⏮</button>
+          <button onClick={() => ctl.step('trade')} title="Step one trade">⏵|</button>
+          <button onClick={() => ctl.step(60_000)} title="Step one minute">+1m</button>
+          {ctl.playing ? <button onClick={() => ctl.pause()}>❚❚</button> : <button className="on" onClick={() => ctl.play()}>▶</button>}
+          <Seg value={ctl.speed} options={[0.25, 1, 4, 16, 64, 256]} onChange={(v) => ctl.setSpeed(v)} labels={{ '0.25': '¼×', '1': '1×', '4': '4×', '16': '16×', '64': '64×', '256': '256×' }} />
+          <input type="range" min={0} max={1000} value={Math.round(ctl.progress * 1000)} onChange={(e) => ctl.seek(ctl.t0 + (+e.target.value / 1000) * (ctl.t1 - ctl.t0))} style={{ width: 200 }} />
+          <span className="mono">{fmtDateTime(ctl.time)}</span>
+          <span className="dim mono">
+            {ctl.idx.toLocaleString()}/{ctl.events.length.toLocaleString()} ev
+          </span>
+        </div>
+      )}
+      <div className="grow scroll">
+        <table className="t">
+          <thead>
+            <tr>
+              <th>Recording</th>
+              <th>Start</th>
+              <th>Duration</th>
+              <th>Events</th>
+              <th>Trades</th>
+              <th>Book</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {recs.map((r) => (
+              <tr key={r.id}>
+                <td>{r.instrument}</td>
+                <td>{fmtDateTime(r.start)}</td>
+                <td>{fmtDuration(r.end - r.start)}</td>
+                <td>{r.events.toLocaleString()}</td>
+                <td>{r.trades.toLocaleString()}</td>
+                <td>{r.hasBook ? '✓ L2' : '—'}</td>
+                <td>
+                  <button onClick={() => load(() => replayFromRecording(r))}>replay</button>{' '}
+                  <button className="ghost" onClick={async () => (await deleteSession(r.id), refresh())}>
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {!recs.length && <div className="pad dim">No recordings yet. Press ● record to capture the live trade + order-book stream; replays are deterministic and drive every panel linked to group 4.</div>}
+      </div>
+    </>
+  );
+}
+
+// ─────────────────────────────── DIAG ───────────────────────────────
+export function DiagnosticsPanel() {
+  useVersion(() => provenance.version + Math.floor(Date.now() / 1000), 1000);
+  const mem = (performance as any).memory;
+  const ss = sessions.all();
+  return (
+    <div className="grow scroll">
+      <div className="row pad wrap" style={{ gap: 8 }}>
+        {ss.map((s) => (
+          <div key={s.id} className="card mono" style={{ fontSize: 11 }}>
+            <div style={{ color: '#fff' }}>{s.id}</div>
+            <div className="dim">
+              {s.kind} · refs {s.refs} · ws {s.status} · {s.feed?.socket ? `${s.feed.socket.messages.toLocaleString()} msgs, latency ~${isFinite(s.feed.socket.latency) ? s.feed.socket.latency.toFixed(0) : '—'}ms, reconnects ${s.feed.socket.reconnects}` : ''}
+            </div>
+            <div className="dim">
+              trades {s.store.length.toLocaleString()} · book {s.book.bids.size}/{s.book.asks.size} lvls · heat cols {s.heat.length} · backfill {s.backfill.state} {s.backfill.count ? `(${s.backfill.count.toLocaleString()})` : ''}
+            </div>
+          </div>
+        ))}
+        {mem && <div className="card mono">JS heap {(mem.usedJSHeapSize / 1e6).toFixed(0)} / {(mem.jsHeapSizeLimit / 1e6).toFixed(0)} MB</div>}
+      </div>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>Stream</th>
+            <th>Kind</th>
+            <th>Status</th>
+            <th>Exchange</th>
+            <th>Data type</th>
+            <th>Source</th>
+            <th>Precision</th>
+            <th>Update</th>
+            <th>Coverage</th>
+            <th>Msgs</th>
+            <th>Gaps</th>
+            <th>Last</th>
+            <th style={{ textAlign: 'left' }}>Known limitations</th>
+          </tr>
+        </thead>
+        <tbody>
+          {provenance.all().map((x) => (
+            <tr key={x.key}>
+              <td>{x.key}</td>
+              <td>
+                <Badge kind={x.kind} />
+              </td>
+              <td className={x.status === 'ok' ? 'buy-t' : x.status === 'down' ? 'sell-t' : 'warn-t'}>{x.status}</td>
+              <td>{x.exchange}</td>
+              <td>{x.dataType}</td>
+              <td className="dim">{x.source}</td>
+              <td>{x.tsPrecision}</td>
+              <td className="dim">{x.updateFrequency}</td>
+              <td className="dim">{x.coverage}</td>
+              <td>{(x.messages ?? 0).toLocaleString()}</td>
+              <td className={x.gaps ? 'warn-t' : ''}>{x.gaps ?? 0}</td>
+              <td className="dim">{x.lastUpdate ? fmtTime(x.lastUpdate) : '—'}</td>
+              <td style={{ textAlign: 'left', whiteSpace: 'normal', color: 'var(--tx2)' }}>{x.limitations.join(' · ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ─────────────────────────────── HELP / FEAT ───────────────────────────────
+export function FeatureRegistryPanel({ p, update }: PanelProps) {
+  const [q, setQ] = useState('');
+  const [plat, setPlat] = useSetting(p.settings, update, 'plat', '');
+  const [status, setStatus] = useSetting<FeatureStatus | ''>(p.settings, update, 'status', '');
+  const [tab, setTab] = useSetting<'features' | 'commands'>(p.settings, update, 'tab', 'features');
+  const list = FEATURES.filter((f) => (!plat || f.platforms.includes(plat)) && (!status || f.status === status) && (!q || (f.name + f.desc + f.category + (f.notes ?? '')).toLowerCase().includes(q.toLowerCase())));
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const f of FEATURES) c[f.status] = (c[f.status] ?? 0) + 1;
+    return c;
+  }, []);
+  const plats = ['Bookmap', 'Sierra Chart', 'Jigsaw', 'MotiveWave', 'DeepCharts', 'Bloomberg'];
+  return (
+    <>
+      <div className="ptools">
+        <Seg value={tab} options={['features', 'commands']} onChange={setTab} labels={{ features: 'Feature parity matrix', commands: 'Commands & shortcuts' }} />
+        <input placeholder="search" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 150 }} />
+        {tab === 'features' && (
+          <>
+            <select value={plat} onChange={(e) => setPlat(e.target.value)}>
+              <option value="">all platforms</option>
+              {plats.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            <select value={status} onChange={(e) => setStatus(e.target.value as any)}>
+              <option value="">any status</option>
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {s} ({counts[s] ?? 0})
+                </option>
+              ))}
+            </select>
+            <span className="dim mono">
+              {list.length}/{FEATURES.length}
+            </span>
+          </>
+        )}
+      </div>
+      <div className="grow scroll">
+        {tab === 'features' ? (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th style={{ textAlign: 'left' }}>Category</th>
+                <th style={{ textAlign: 'left' }}>Reference platforms</th>
+                <th style={{ textAlign: 'left' }}>Status</th>
+                <th style={{ textAlign: 'left' }}>Where / how</th>
+                <th style={{ textAlign: 'left' }}>Limitations</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.id} title={f.desc}>
+                  <td style={{ color: '#fff', whiteSpace: 'normal', minWidth: 160 }}>{f.name}</td>
+                  <td style={{ textAlign: 'left' }} className="dim">
+                    {f.category}
+                  </td>
+                  <td style={{ textAlign: 'left' }} className="dim">
+                    {f.platforms.join(', ')}
+                  </td>
+                  <td style={{ textAlign: 'left' }} className={f.status === 'Tested' || f.status === 'Verified' ? 'buy-t' : f.status === 'Implemented' ? 'acc-t' : f.status.startsWith('Blocked') ? 'sell-t' : 'warn-t'}>
+                    {f.status}
+                  </td>
+                  <td style={{ textAlign: 'left', whiteSpace: 'normal' }}>{f.where}</td>
+                  <td style={{ textAlign: 'left', whiteSpace: 'normal' }} className="dim">
+                    {f.limits ?? ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="t">
+            <thead>
+              <tr>
+                <th>Command</th>
+                <th style={{ textAlign: 'left' }}>Opens</th>
+                <th style={{ textAlign: 'left' }}>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              {COMMANDS.filter((c) => !q || (c.key + c.title + c.desc).toLowerCase().includes(q.toLowerCase())).map((c) => (
+                <tr key={c.key}>
+                  <td className="acc-t">{c.key}</td>
+                  <td style={{ textAlign: 'left' }}>{c.title}</td>
+                  <td style={{ textAlign: 'left', whiteSpace: 'normal' }} className="dim">
+                    {c.desc}
+                  </td>
+                </tr>
+              ))}
+              {[
+                ['Ctrl+K / F1', 'Command palette', 'Search commands, panels, instruments and workspaces'],
+                ['<SYMBOL> <FN>', 'e.g. "ETHUSDT FP"', 'Command line: instrument followed by a function opens it on that symbol'],
+                ['Esc', 'Close palette/menus', ''],
+                ['Alt+1…9', 'Switch workspace', ''],
+                ['Double-click chart', 'Follow live / auto-scale', ''],
+                ['Wheel / Shift+wheel', 'Zoom time / price', 'On the price axis: zoom price'],
+                ['Drag tab onto panel edge', 'Dock / split', 'Drop in the centre to add as a tab'],
+                ['Colour square on tab', 'Link group', 'Cycle link group; linked panels share symbol & crosshair'],
+              ].map(([k, t, d]) => (
+                <tr key={k}>
+                  <td className="acc-t">{k}</td>
+                  <td style={{ textAlign: 'left' }}>{t}</td>
+                  <td style={{ textAlign: 'left' }} className="dim">
+                    {d}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}
+
+void useRef;
+void useAsync;
