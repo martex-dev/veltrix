@@ -1,0 +1,451 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PanelProps } from './registry';
+import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
+import { FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
+import { fmtDuration, fmtPrice } from '../../core/format';
+import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { setPanelSymbol, useSymbol } from '../../workspace/store';
+
+type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
+const AXIS_W = 66;
+const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'Trades', 'Duration'];
+
+function fq(v: number) {
+  const a = Math.abs(v);
+  if (a === 0) return '';
+  if (a >= 10000) return (v / 1000).toFixed(0) + 'K';
+  if (a >= 1000) return (v / 1000).toFixed(1) + 'K';
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1);
+  if (a >= 1) return v.toFixed(2);
+  return v.toFixed(3).replace(/^(-?)0\./, '$1.');
+}
+
+export default function FootprintPanel({ p, update }: PanelProps) {
+  const symbol = useSymbol(p);
+  const { s, err } = useSession(symbol);
+  const st = p.settings;
+  const [barType, setBarType] = useSetting<BarType>(st, update, 'barType', 'time');
+  const [barVal, setBarVal] = useSetting(st, update, 'barVal', 60_000);
+  const [group, setGroup] = useSetting(st, update, 'group', 0); // 0 = auto
+  const [mode, setMode] = useSetting<Mode>(st, update, 'mode', 'bidask');
+  const [imbRatio, setImbRatio] = useSetting(st, update, 'imbRatio', 3);
+  const [imbMin, setImbMin] = useSetting(st, update, 'imbMin', 0);
+  const [diag, setDiag] = useSetting(st, update, 'diag', true);
+  const [stackN, setStackN] = useSetting(st, update, 'stackN', 3);
+  const [showStats, setShowStats] = useSetting(st, update, 'stats', true);
+  const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
+  const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
+  const [showVA, setShowVA] = useSetting(st, update, 'va', true);
+  const [minSize, setMinSize] = useSetting(st, update, 'minSize', 0);
+  const eng = useRef<FootprintEngine | null>(null);
+  const [effGroup, setEffGroup] = useState(1);
+  const view = useRef({ barW: 92, rowH: 15, offset: 0, center: NaN, follow: true, drag: null as null | { x: number; y: number; off: number; center: number; mode: string } });
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+
+  // re-render when the first price becomes known and when the backfill completes (auto grouping + rebuild)
+  useVersion(() => (s ? (s.store.length > 0 ? 1 : 0) + (s.backfill.state === 'done' ? 2 : 0) : -1), 400);
+  const priceKnown = !!s && s.store.length > 0;
+  // (re)build engine on parameter change
+  useEffect(() => {
+    if (s && !s.store.length) return;
+    if (!s) return;
+    const tick = s.inst.tickSize;
+    let g = group;
+    if (!g) {
+      // auto grouping: ≈ 0.01% of price per row
+      const last = s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : s.book.ready ? s.book.mid() : 0;
+      g = last ? Math.max(1, Math.round((last * 0.0001) / tick)) : 1;
+      const nice = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];
+      g = nice.find((n) => n >= g) ?? g;
+    }
+    setEffGroup(g);
+    const e = new FootprintEngine({ spec: { type: barType, value: barVal }, tick, group: g, maxBars: 1500, minSize, cvdResetMs: 86400_000 });
+    e.rebuild(s.store);
+    eng.current = e;
+    const off1 = s.on('trade', (t) => e.onTrade(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1));
+    const off2 = s.on('reset', () => e.rebuild(s.store));
+    poke();
+    return () => {
+      off1();
+      off2();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, barType, barVal, group, minSize, priceKnown, s?.backfill.state === 'done']);
+
+  const canvas = useCanvas(() => poke());
+  let lastV = -1;
+  const poke = useRaf(
+    () => draw(),
+    () => {
+      const v = eng.current?.version ?? 0;
+      if (v !== lastV) {
+        lastV = v;
+        return true;
+      }
+      return false;
+    },
+    20,
+  );
+
+  function draw() {
+    const ci = canvas.get();
+    if (!ci) return;
+    const { ctx, w, h } = ci;
+    clear(ctx, w, h);
+    const e = eng.current;
+    if (!s || !e || !e.bars.length) {
+      ctx.fillStyle = C.tx3;
+      ctx.font = `12px Inter`;
+      ctx.fillText(s?.backfill.state === 'running' ? `Backfilling trades… ${s.backfill.count.toLocaleString()}` : 'Waiting for trades…', 20, 30);
+      return;
+    }
+    const V = view.current;
+    const tick = s.inst.tickSize;
+    const g = effGroup;
+    const statsH = showStats ? STATS_ROWS.length * 13 + 6 : 0;
+    const timeH = 16;
+    const plotW = w - AXIS_W;
+    const plotH = h - statsH - timeH;
+    const bars = e.bars;
+    const nVis = Math.ceil(plotW / V.barW) + 1;
+    const lastIdx = bars.length - 1 - Math.round(V.offset);
+    const firstIdx = Math.max(0, lastIdx - nVis + 1);
+    const last = bars[bars.length - 1];
+    if (V.follow) {
+      V.offset = 0;
+      if (!isFinite(V.center) || Math.abs(last.c - V.center) / g * V.rowH > plotH * 0.35) V.center = last.c;
+    } else if (!isFinite(V.center)) V.center = last.c;
+    const rowTop = V.center + ((plotH / 2) / V.rowH) * g;
+    const Y = (pi: number) => ((rowTop - pi) / g) * V.rowH; // top edge of the row containing pi when pi is a row key
+    const xOf = (i: number) => plotW - (lastIdx - i + 1) * V.barW;
+    const rowH = V.rowH;
+    const fs = Math.max(7, Math.min(12, rowH - 3));
+    const showText = rowH >= 9;
+    const imbOpts = { ratio: imbRatio, minVol: imbMin, zerosAsOnes: false, step: g };
+
+    // global max for intensity scaling across visible bars
+    let maxLv = 0,
+      maxD = 0;
+    for (let i = firstIdx; i <= lastIdx && i < bars.length; i++)
+      for (const l of bars[i].levels.values()) {
+        maxLv = Math.max(maxLv, l.bid + l.ask);
+        maxD = Math.max(maxD, Math.abs(l.ask - l.bid));
+      }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, plotH);
+    ctx.clip();
+    // horizontal grid on rows
+    if (rowH >= 6) {
+      const r0 = Math.floor(rowTop / g) * g;
+      for (let r = r0, y = Y(r); y < plotH; r -= g, y += rowH) hline(ctx, y + rowH, 0, plotW, C.grid);
+    }
+    const zones: { x: number; side: 'buy' | 'sell'; from: number; to: number }[] = [];
+    for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
+      const b = bars[i];
+      const x = xOf(i);
+      const cw = 5; // candle width
+      const tx = x + cw + 3;
+      const tw = V.barW - cw - 6;
+      vline(ctx, x + V.barW - 0.5, 0, plotH, C.grid2);
+      // candle (wick + body)
+      const up = b.c >= b.o;
+      ctx.fillStyle = up ? C.buy : C.sell;
+      const yh = Y(Math.floor(b.h / g) * g),
+        yl = Y(Math.floor(b.l / g) * g) + rowH;
+      ctx.fillRect(x + 2, yh, 1, yl - yh);
+      const yo = Y(Math.floor(b.o / g) * g) + rowH / 2,
+        yc = Y(Math.floor(b.c / g) * g) + rowH / 2;
+      ctx.fillRect(x, Math.min(yo, yc) - 1, cw, Math.max(2, Math.abs(yc - yo) + 2));
+      // value area band per bar
+      const vols = new Map<number, number>();
+      for (const [r, l] of b.levels) vols.set(r, l.bid + l.ask);
+      const va = showVA ? valueArea(vols, 0.7, g) : null;
+      const poc = pocRow(b.levels);
+      const imbs = (diag ? diagonalImbalances : horizontalImbalances)(b, imbOpts);
+      const imbSet = new Map(imbs.map((m) => [`${m.row}|${m.side}`, m]));
+      const ua = unfinishedAuction(b, g);
+      for (const [r, l] of b.levels) {
+        const y = Y(r);
+        if (y + rowH < 0 || y > plotH) continue;
+        const tot = l.bid + l.ask;
+        const d = l.ask - l.bid;
+        // background
+        if (mode === 'delta') {
+          const a = maxD ? Math.min(1, Math.abs(d) / maxD) : 0;
+          ctx.fillStyle = d >= 0 ? C.buyA(0.08 + a * 0.55) : C.sellA(0.08 + a * 0.55);
+          ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
+        } else if (mode === 'volume' || mode === 'bidask') {
+          const a = maxLv ? tot / maxLv : 0;
+          ctx.fillStyle = `rgba(90,169,255,${0.04 + a * 0.32})`;
+          ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
+        } else if (mode === 'profile') {
+          const a = maxLv ? tot / maxLv : 0;
+          ctx.fillStyle = r === poc ? 'rgba(245,181,68,0.55)' : va && r <= va.vah && r >= va.val ? 'rgba(90,169,255,0.45)' : 'rgba(90,169,255,0.22)';
+          ctx.fillRect(tx, y + 1, a * tw, rowH - 2);
+        } else if (mode === 'split') {
+          const half = tw / 2;
+          ctx.fillStyle = C.sellA(0.6);
+          const wb = maxLv ? (l.bid / maxLv) * half : 0;
+          ctx.fillRect(tx + half - wb, y + 1, wb, rowH - 2);
+          ctx.fillStyle = C.buyA(0.6);
+          ctx.fillRect(tx + half, y + 1, maxLv ? (l.ask / maxLv) * half : 0, rowH - 2);
+        }
+        // POC outline
+        if (r === poc) {
+          ctx.strokeStyle = C.acc2;
+          ctx.strokeRect(tx + 0.5, y + 0.5, tw - 1, rowH - 1);
+        }
+        if (!showText) continue;
+        ctx.font = `${fs}px ${MONO}`;
+        ctx.textBaseline = 'middle';
+        const cy = y + rowH / 2;
+        const bi = imbSet.get(`${r}|sell`),
+          ai = imbSet.get(`${r}|buy`);
+        if (mode === 'bidask') {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = bi ? C.sell : C.tx2;
+          if (bi) ctx.font = `bold ${fs}px ${MONO}`;
+          ctx.fillText(fq(l.bid) || '0', tx + tw / 2 - 4, cy);
+          ctx.font = `${fs}px ${MONO}`;
+          ctx.fillStyle = '#3a4352';
+          ctx.textAlign = 'center';
+          ctx.fillText('×', tx + tw / 2, cy);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = ai ? C.buy : C.tx2;
+          if (ai) ctx.font = `bold ${fs}px ${MONO}`;
+          ctx.fillText(fq(l.ask) || '0', tx + tw / 2 + 4, cy);
+        } else if (mode === 'delta') {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = d >= 0 ? '#c8ffe9' : '#ffd0d8';
+          ctx.fillText((d > 0 ? '+' : '') + fq(d), tx + tw / 2, cy);
+        } else if (mode === 'volume') {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = C.tx;
+          ctx.fillText(fq(tot), tx + tw / 2, cy);
+        } else if (mode === 'split') {
+          ctx.textAlign = 'right';
+          ctx.fillStyle = bi ? '#fff' : C.tx2;
+          ctx.fillText(fq(l.bid), tx + tw / 2 - 3, cy);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = ai ? '#fff' : C.tx2;
+          ctx.fillText(fq(l.ask), tx + tw / 2 + 3, cy);
+        }
+      }
+      // imbalance markers (left/right edge ticks)
+      for (const m of imbs) {
+        const y = Y(m.row);
+        ctx.fillStyle = m.side === 'buy' ? C.buy : C.sell;
+        ctx.fillRect(m.side === 'buy' ? tx + tw - 2 : tx, y + 1, 2, rowH - 2);
+      }
+      // stacked imbalances → zones extended to the right
+      for (const z of stackedImbalances(imbs, stackN, g)) zones.push({ x: tx, side: z.side, from: z.from, to: z.to });
+      // unfinished auctions
+      if (ua.high || ua.low) {
+        ctx.fillStyle = C.acc2;
+        ctx.font = `bold 9px ${MONO}`;
+        ctx.textAlign = 'center';
+        if (ua.high) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.h / g) * g) - 5);
+        if (ua.low) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.l / g) * g) + rowH + 6);
+      }
+      // heuristic signals
+      if (showSignals && b.closed) {
+        for (const sg of flowSignals(b, { group: g, absorbMult: 3, exhaustMax: 0, closeFrac: 0.3 })) {
+          const y = Y(sg.row) + rowH / 2;
+          ctx.font = `bold 9px ${MONO}`;
+          ctx.textAlign = 'right';
+          ctx.fillStyle = sg.kind === 'absorption' ? C.acc : sg.kind === 'exhaustion' ? C.acc2 : C.vio;
+          ctx.fillText(sg.kind === 'absorption' ? 'ABS' : sg.kind === 'exhaustion' ? 'EXH' : 'ΔDIV', x + V.barW - 3, sg.kind === 'delta-divergence' ? 9 : y);
+        }
+      }
+    }
+    // zones
+    for (const z of zones) {
+      const y0 = Y(z.to),
+        y1 = Y(z.from) + rowH;
+      ctx.fillStyle = z.side === 'buy' ? C.buyA(0.08) : C.sellA(0.08);
+      ctx.fillRect(z.x, y0, plotW - z.x, y1 - y0);
+      ctx.strokeStyle = z.side === 'buy' ? C.buyA(0.5) : C.sellA(0.5);
+      ctx.strokeRect(z.x + 0.5, y0 + 0.5, plotW - z.x, y1 - y0 - 1);
+    }
+    // naked POCs
+    if (showNaked) {
+      for (const n of nakedPocs(bars)) {
+        if (n.barIndex > lastIdx) continue;
+        const x = Math.max(0, xOf(n.barIndex) + V.barW / 2);
+        const y = Y(n.row) + rowH / 2;
+        if (y < 0 || y > plotH) continue;
+        hline(ctx, y, x, plotW, 'rgba(245,181,68,0.65)', [3, 3]);
+      }
+    }
+    ctx.restore();
+
+    // stats rows (Sierra "Numbers Bars Calculated Values")
+    if (showStats) {
+      const sy = plotH + timeH;
+      ctx.fillStyle = C.bg2;
+      ctx.fillRect(0, sy, plotW, statsH);
+      ctx.font = `9.5px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      let maxVol = 0,
+        maxAbsD = 0;
+      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
+        maxVol = Math.max(maxVol, bars[i].vol);
+        maxAbsD = Math.max(maxAbsD, Math.abs(bars[i].delta));
+      }
+      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
+        const b = bars[i];
+        const x = xOf(i);
+        const vals = [fq(b.vol), fq(b.delta), ((b.delta / (b.vol || 1)) * 100).toFixed(1) + '%', fq(b.cvd), fq(b.maxDelta), fq(b.minDelta), String(b.trades), fmtDuration(b.t1 - b.t0)];
+        vals.forEach((v, k) => {
+          const y = sy + 4 + k * 13 + 6;
+          if (k === 0) {
+            ctx.fillStyle = `rgba(90,169,255,${0.1 + (b.vol / maxVol) * 0.4})`;
+            ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
+          }
+          if (k === 1) {
+            const a = maxAbsD ? Math.abs(b.delta) / maxAbsD : 0;
+            ctx.fillStyle = b.delta >= 0 ? C.buyA(0.1 + a * 0.5) : C.sellA(0.1 + a * 0.5);
+            ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
+          }
+          ctx.fillStyle = k === 1 || k === 3 || k === 2 ? (parseFloat(v) >= 0 ? C.buy : C.sell) : C.tx2;
+          ctx.textAlign = 'center';
+          ctx.fillText(v, x + V.barW / 2, y);
+        });
+      }
+      // labels on axis side
+      ctx.fillStyle = C.axisBg;
+      ctx.fillRect(plotW, sy, AXIS_W, statsH);
+      ctx.fillStyle = C.tx3;
+      ctx.textAlign = 'left';
+      STATS_ROWS.forEach((l, k) => ctx.fillText(l, plotW + 5, sy + 4 + k * 13 + 6));
+    }
+    // time labels
+    ctx.fillStyle = C.axisBg;
+    ctx.fillRect(0, plotH, plotW, timeH);
+    ctx.font = `9.5px ${MONO}`;
+    ctx.fillStyle = C.tx3;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const every = Math.max(1, Math.ceil(80 / V.barW));
+    for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) if ((bars.length - 1 - i) % every === 0) ctx.fillText(fmtTimeTick(bars[i].t0, barType === 'time' && barVal >= 86400e3 ? 86400e3 : 1e3), xOf(i) + V.barW / 2, plotH + timeH / 2);
+    // price axis
+    ctx.fillStyle = C.axisBg;
+    ctx.fillRect(plotW, 0, AXIS_W, plotH + timeH);
+    vline(ctx, plotW, 0, h, C.line);
+    ctx.font = `10px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const labelEvery = Math.max(1, Math.ceil(16 / rowH));
+    for (let r = Math.floor(rowTop / g) * g, k = 0, y = Y(r); y < plotH; r -= g, y += rowH, k++) {
+      if (Math.round(r / g) % labelEvery !== 0) continue;
+      ctx.fillStyle = C.tx3;
+      ctx.fillText(fmtPrice(r * tick, tick), plotW + 5, y + rowH / 2);
+    }
+    axisLabel(ctx, plotW + 1, Y(Math.floor(last.c / g) * g) + rowH / 2, fmtPrice(last.c * tick, tick), C.acc, '#000', AXIS_W - 2);
+    // crosshair
+    const m = mouse.current;
+    if (m && m.x < plotW && m.y < plotH) {
+      hline(ctx, m.y, 0, plotW, 'rgba(255,255,255,0.3)', [3, 3]);
+      const r = Math.floor((rowTop - (m.y / rowH) * g) / g) * g + g;
+      axisLabel(ctx, plotW + 1, m.y, fmtPrice(r * tick, tick), '#3a4556', '#fff', AXIS_W - 2);
+    }
+  }
+
+  const onWheel = (e: React.WheelEvent) => {
+    const V = view.current;
+    if (e.ctrlKey || e.shiftKey || e.nativeEvent.offsetX > (canvas.get()?.w ?? 0) - AXIS_W) V.rowH = Math.max(3, Math.min(30, V.rowH * (e.deltaY > 0 ? 0.9 : 1.1)));
+    else V.barW = Math.max(14, Math.min(260, V.barW * (e.deltaY > 0 ? 0.9 : 1.1)));
+    poke();
+  };
+  const onDown = (e: React.MouseEvent) => {
+    const V = view.current;
+    V.drag = { x: e.clientX, y: e.clientY, off: V.offset, center: V.center, mode: e.nativeEvent.offsetX > (canvas.get()?.w ?? 0) - AXIS_W ? 'price' : 'pan' };
+  };
+  const onMove = (e: React.MouseEvent) => {
+    mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
+    const V = view.current;
+    if (V.drag) {
+      const dx = e.clientX - V.drag.x,
+        dy = e.clientY - V.drag.y;
+      if (V.drag.mode === 'price') V.rowH = Math.max(3, Math.min(30, V.rowH * Math.exp(-dy / 200)));
+      else {
+        if (Math.abs(dx) + Math.abs(dy) > 3) V.follow = false;
+        V.offset = Math.max(0, V.drag.off + dx / V.barW);
+        V.center = V.drag.center + (dy / V.rowH) * effGroup;
+      }
+    }
+    poke();
+  };
+
+  const presets: Record<BarType, number[]> = { time: [15e3, 60e3, 300e3, 900e3, 3600e3], tick: [100, 250, 500, 1000, 2500], volume: [10, 50, 100, 500, 1000], range: [10, 25, 50, 100, 250], renko: [10, 25, 50, 100], delta: [10, 25, 50, 100, 250], reversal: [10, 25, 50, 100] };
+  const valLabel = (v: number) => (barType === 'time' ? (v >= 3600e3 ? v / 3600e3 + 'h' : v >= 60e3 ? v / 60e3 + 'm' : v / 1e3 + 's') : String(v));
+  return (
+    <>
+      <div className="ptools">
+        <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
+        <Badge kind={s?.kind === 'replay' ? 'replay' : 'live'} />
+        {s?.backfill.state === 'done' && <Badge kind="historical" title={`${s.backfill.count.toLocaleString()} trades backfilled via REST`} />}
+        <span className="sep" />
+        <select value={barType} onChange={(e) => (setBarType(e.target.value as BarType), setBarVal(presets[e.target.value as BarType][1]))} title="Bar type">
+          <option value="time">Time</option>
+          <option value="tick">Tick (trades)</option>
+          <option value="volume">Volume</option>
+          <option value="range">Range (ticks)</option>
+          <option value="renko">Renko (ticks)</option>
+          <option value="delta">Delta</option>
+          <option value="reversal">Reversal (ticks)</option>
+        </select>
+        <select value={barVal} onChange={(e) => setBarVal(+e.target.value)}>
+          {[...new Set([...presets[barType], barVal])].sort((a, b) => a - b).map((v) => (
+            <option key={v} value={v}>
+              {valLabel(v)}
+            </option>
+          ))}
+        </select>
+        <label title="Ticks per row (0 = auto)">
+          rows×tick <Num value={group} min={0} w={52} onChange={setGroup} />
+        </label>
+        <span className="dim mono">{effGroup}t={fmtPrice(effGroup * (s?.inst.tickSize ?? 0), s?.inst.tickSize ?? 1)}</span>
+        <span className="sep" />
+        <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} title="Display mode">
+          <option value="bidask">Bid × Ask</option>
+          <option value="delta">Delta</option>
+          <option value="volume">Volume</option>
+          <option value="split">Split profile</option>
+          <option value="profile">Profile</option>
+        </select>
+        <label title="Imbalance ratio">
+          imb <Num value={imbRatio} step={0.5} min={1} w={44} onChange={setImbRatio} />×
+        </label>
+        <label title="Minimum dominant volume for an imbalance">
+          min <Num value={imbMin} step={0.1} min={0} w={50} onChange={setImbMin} />
+        </label>
+        <Check v={diag} set={setDiag} label="diag" title="Diagonal (ask[p] vs bid[p−1]) vs horizontal comparison" />
+        <label title="Stacked imbalance count">
+          stack <Num value={stackN} min={2} max={10} w={40} onChange={setStackN} />
+        </label>
+        <label title="Trade-size filter (min)">
+          size≥ <Num value={minSize} step={0.01} min={0} w={50} onChange={setMinSize} />
+        </label>
+        <Check v={showVA} set={setShowVA} label="VA" />
+        <Check v={showNaked} set={setShowNaked} label="nPOC" title="Naked POC lines" />
+        <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
+        <Check v={showStats} set={setShowStats} label="stats" />
+        <span className="grow" />
+        <button className={view.current.follow ? 'on' : ''} onClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+          ⟳ follow
+        </button>
+      </div>
+      <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => (view.current.drag = null)} onMouseLeave={() => ((mouse.current = null), (view.current.drag = null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} />
+        {err && <div className="overlay-msg err">{err}</div>}
+      </div>
+    </>
+  );
+}
+
+export type { FPBar };
