@@ -1,0 +1,194 @@
+/**
+ * FEATURE REGISTRY — single source of truth for the competitive feature
+ * parity matrix. `npm run registry` regenerates FEATURE_REGISTRY.md and
+ * research/COMPETITIVE_FEATURE_MATRIX.md from this file.
+ *
+ * Status semantics (strict):
+ *   Tested    = engine logic covered by automated tests (tests/*.test.ts) and wired into the UI
+ *   Verified  = additionally exercised in the running app against live exchange data
+ *   Implemented = works in the UI; no dedicated automated test yet
+ *   Planned / Researched = not built yet
+ *   Blocked by external limitation = needs data that is not freely/publicly available
+ */
+export type FeatureStatus = 'Not researched' | 'Researched' | 'Specified' | 'Planned' | 'In development' | 'Implemented' | 'Tested' | 'Verified' | 'Blocked by external limitation';
+
+export const STATUS_ORDER: FeatureStatus[] = ['Verified', 'Tested', 'Implemented', 'In development', 'Planned', 'Specified', 'Researched', 'Not researched', 'Blocked by external limitation'];
+
+export interface Feature {
+  id: string;
+  name: string;
+  category: string;
+  platforms: string[];
+  desc: string;
+  data: string;
+  complexity: 'S' | 'M' | 'L' | 'XL';
+  status: FeatureStatus;
+  where: string;
+  tests?: string;
+  limits?: string;
+  notes?: string;
+}
+
+const B = 'Bookmap',
+  S = 'Sierra Chart',
+  J = 'Jigsaw',
+  M = 'MotiveWave',
+  D = 'DeepCharts',
+  BB = 'Bloomberg';
+
+let n = 0;
+const f = (category: string, name: string, platforms: string[], status: FeatureStatus, where: string, desc: string, data: string, complexity: Feature['complexity'] = 'M', extra: Partial<Feature> = {}): Feature => ({ id: `F${String(++n).padStart(3, '0')}`, category, name, platforms, status, where, desc, data, complexity, ...extra });
+
+export const FEATURES: Feature[] = [
+  // ─── order book / heatmap ───
+  f('Heatmap', 'Liquidity heatmap (order-book history)', [B, D, M, J], 'Verified', 'HM panel · engines/heatmap.ts', 'Resting L2 liquidity per price over time, sampled every 250 ms into a ring buffer (4 h at default).', 'L2 depth (live)', 'XL', { tests: 'engines.test.ts › Heatmap', limits: 'History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded".' }),
+  f('Heatmap', 'Upper/lower cut-off (percentile, adaptive)', [B], 'Implemented', 'HM › cut', 'Sizes above the visible-window percentile saturate.', 'calculated'),
+  f('Heatmap', 'Contrast / gamma control', [B], 'Implemented', 'HM › γ', 'Power-curve intensity mapping.', 'calculated', 'S'),
+  f('Heatmap', 'Colour maps (Veltrix, thermal, ocean, greyscale)', [B], 'Implemented', 'HM › palette', '256-entry LUTs.', 'calculated', 'S'),
+  f('Heatmap', 'Volume dots / bubbles with clustering', [B, D, M], 'Verified', 'HM › trades', 'Executed volume per pixel slice at VWAP; colour = aggressor mix; smart/price/none clustering; min size filter.', 'trades'),
+  f('Heatmap', 'Volume bars strip (buy/sell)', [B], 'Implemented', 'HM bottom strip', 'Aggressor-split volume per time slice.', 'trades', 'S'),
+  f('Heatmap', 'BBO lines', [B], 'Implemented', 'HM', 'Best bid / ask traced through history.', 'L2', 'S'),
+  f('Heatmap', 'Current order book (COB) column', [B, D], 'Implemented', 'HM › COB', 'Live resting size histogram beside the heatmap.', 'L2', 'S'),
+  f('Heatmap', 'Time & price zoom, pan, auto-recentre, follow', [B], 'Implemented', 'HM', 'Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live.', '—'),
+  f('Heatmap', 'Crosshair data tooltip (resting size at cursor)', [B], 'Implemented', 'HM', 'Time, price, resting size and bucket.', 'L2', 'S'),
+  f('Heatmap', 'Aggregated / cumulative depth view', [B], 'Planned', '—', 'Each level shows cumulative size to BBO.', 'L2', 'S'),
+  f('Heatmap', 'Multibook (cross-exchange aggregated book)', [B], 'Planned', '—', 'Synthetic book across Binance/Bybit/OKX.', 'L2 multi-venue', 'L'),
+  f('Heatmap', 'Large Lot Tracker (largest single order)', [B, D], 'Blocked by external limitation', '—', 'Needs MBO; an MBP heuristic is planned.', 'MBO', 'M', { limits: 'Binance/Bybit/OKX publish MBP only. Coinbase "full" channel is L3 — planned connector.' }),
+  // ─── footprint ───
+  f('Footprint', 'Bid × Ask footprint', [S, M, D, J], 'Verified', 'FP › Bid×Ask', 'Volume at bid (sell aggressors) × at ask (buy aggressors) per price row.', 'trades', 'L', { tests: 'footprint.test.ts' }),
+  f('Footprint', 'Delta, volume, split-profile and profile display modes', [S, M, D], 'Implemented', 'FP › mode', 'Five display modes with intensity backgrounds.', 'trades'),
+  f('Footprint', 'Bar types: time, tick, volume, range, renko, delta, reversal', [S, M, D], 'Tested', 'FP › bar type · engines/footprint.ts', 'Sierra-style bar construction from ticks.', 'trades', 'L', { tests: 'footprint.test.ts', limits: 'Renko is trade-anchored (brick opens at first trade after completion).' }),
+  f('Footprint', 'Price grouping (ticks per row, auto)', [S, M], 'Tested', 'FP › rows×tick', 'Row aggregation, automatic ≈0.01% of price.', 'trades', 'S'),
+  f('Footprint', 'Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones)', [S, M, D], 'Tested', 'FP › imb/diag/min', 'ask[p] vs bid[p−1]; bid[p] vs ask[p+1].', 'calculated', 'M', { tests: 'footprint.test.ts' }),
+  f('Footprint', 'Stacked imbalance zones', [S, M, D], 'Tested', 'FP › stack', 'N consecutive same-side imbalances, extended right.', 'calculated', 'S'),
+  f('Footprint', 'Unfinished auctions', [S, D], 'Tested', 'FP "UA"', 'Both sides traded at the bar extreme.', 'calculated', 'S'),
+  f('Footprint', 'POC per bar & value area', [S, M, D], 'Tested', 'FP', 'Max-volume row, 70% value area.', 'calculated', 'S'),
+  f('Footprint', 'Naked POC lines', [S, M, D], 'Tested', 'FP › nPOC', 'Bar POCs not revisited, extended until touched.', 'calculated', 'S'),
+  f('Footprint', 'Absorption / exhaustion / delta-divergence signals', [D, M, J], 'Tested', 'FP › signals', 'HEURISTIC labels from footprint structure.', 'estimated', 'M', { limits: 'Heuristics, not observations.' }),
+  f('Footprint', 'Per-bar statistics (volume, delta, delta%, CVD, max/min Δ, trades, duration)', [S, M], 'Tested', 'FP › stats', 'Sierra "Numbers Bars Calculated Values" subset.', 'calculated'),
+  f('Footprint', 'Trade-size filter', [S, M, D], 'Tested', 'FP › size≥', 'Exclude small trades from the footprint.', 'trades', 'S'),
+  f('Footprint', 'Historical footprint from backfilled trades', [S, M, D], 'Verified', 'session backfill', 'REST aggTrades backfill (default 20 min) before live.', 'historical trades'),
+  f('Footprint', 'Pullback columns / historical pullback delta', [S], 'Planned', '—', '', 'trades', 'M'),
+  f('Footprint', 'All 21 Sierra colouring methods', [S], 'Researched', 'research/SIERRA_CHART_RESEARCH.md', 'Currently: volume intensity, delta intensity, imbalance text, POC.', 'calculated', 'M'),
+  // ─── DOM ───
+  f('DOM', 'Price ladder with bid/ask depth & depth bars', [S, J, M, D], 'Verified', 'DOM', 'Live L2 ladder.', 'L2', 'L'),
+  f('DOM', 'Pulling / stacking (rolling window, net of executions)', [S, J, D], 'Tested', 'DOM › P/S', 'Δsize per level minus traded volume.', 'L2 + trades', 'M', { tests: 'engines.test.ts › DomEngine', limits: 'Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms.' }),
+  f('DOM', 'Current traded at bid/ask (since price arrived)', [J, S], 'Tested', 'DOM › CurB/CurA', 'Jigsaw "Current Trades".', 'trades', 'S'),
+  f('DOM', 'Recent traded volume (timeout)', [S], 'Tested', 'DOM › RecB/RecA', 'Sierra recent bid/ask volume.', 'trades', 'S'),
+  f('DOM', 'Session volume at price & delta column, VP column', [S, J, M], 'Implemented', 'DOM', '', 'trades', 'S'),
+  f('DOM', 'Configurable columns & ladder compression', [S, J, M], 'Implemented', 'DOM › columns / ×tick', '14 column types.', '—'),
+  f('DOM', 'Click-to-trade (limit/stop by side), cancel at price', [S, J, M, D], 'Implemented', 'DOM', 'Routes to SIMULATED paper engine.', 'simulated'),
+  f('DOM', 'Depth totals, spread, OBI, net pull/stack footer', [S], 'Implemented', 'DOM footer', '', 'calculated', 'S'),
+  f('DOM', 'Number of orders per level', [S, M], 'Blocked by external limitation', '—', 'Binance publishes no order counts; OKX does (connector planned).', 'order counts', 'S'),
+  f('DOM', 'Queue position estimate for working orders', [S, J], 'Tested', 'PAPER › Orders › queue ahead', 'Displayed size ahead at placement, reduced by prints at price.', 'simulated', 'M'),
+  // ─── tape ───
+  f('Tape', 'Time & sales with filters (size range, side)', [J, S, D, M, BB], 'Verified', 'QR', '', 'trades', 'S'),
+  f('Tape', 'Reconstructed tape (merge fills of one taker order)', [J], 'Tested', 'QR › reconstruct', 'Same ms & aggressor side → one print with VWAP, fills, levels.', 'reconstructed', 'M', { tests: 'engines.test.ts › TapeEngine' }),
+  f('Tape', 'Block / large trade highlight (auto percentile)', [J, D, M], 'Implemented', 'QR › block', '', 'trades', 'S'),
+  f('Tape', 'Pace of tape & market balance', [J, M, D], 'Tested', 'QR header · OF panel', 'Trades/s vs distribution; buy−sell balance.', 'calculated', 'M'),
+  f('Tape', 'Summary tape (one row per inside move)', [J], 'Planned', '—', '', 'trades + L1', 'S'),
+  // ─── analytics ───
+  f('Order-flow analytics', 'CVD (cumulative volume delta)', [B, S, M, D, J], 'Tested', 'OF · GP study · FP stats', 'Tick-level CVD; historical CVD from exchange taker-buy volume in klines.', 'trades / klines'),
+  f('Order-flow analytics', 'Order-book imbalance (distance-weighted)', [B, D], 'Tested', 'OF · DOM', 'Half-life weighting by level distance.', 'L2', 'S'),
+  f('Order-flow analytics', 'Near / far liquidity sentiment', [D], 'Implemented', 'OF', 'Transparent formula: (bid−ask)/(bid+ask) near vs far.', 'L2', 'S'),
+  f('Order-flow analytics', 'Volatility regime meter', [D], 'Implemented', 'OF', 'Percentile of 30-min RV among rolling windows.', 'trades', 'S'),
+  f('Order-flow analytics', 'Large trade & sweep detection', [B, D, M], 'Tested', 'OF events · HM markers · ALRT', 'Observed events from reconstructed prints.', 'trades'),
+  f('Order-flow analytics', 'Iceberg candidates (MBP heuristic)', [B, D, M, J], 'Tested', 'OF events · HM ◇', 'Executed ≫ visible at a standing level.', 'estimated', 'M', { limits: 'Heuristic; true iceberg detection needs MBO.' }),
+  f('Order-flow analytics', 'Liquidity pulled / added events', [B, D], 'Implemented', 'OF events · HM ✕', 'Large level removed without executions (observable cancellation; no intent claimed).', 'L2 + trades'),
+  f('Order-flow analytics', 'Stop-run detection', [B, D], 'Planned', '—', 'Sweep followed by continuation heuristic.', 'trades', 'M'),
+  // ─── profiles ───
+  f('Profiles', 'Volume profile with POC / VAH / VAL', [S, M, D, B, BB], 'Tested', 'VAP', '', 'trades', 'M', { tests: 'engines.test.ts' }),
+  f('Profiles', 'Delta profile', [D, M], 'Implemented', 'VAP › Delta', '', 'trades', 'S'),
+  f('Profiles', 'HVN / LVN (peaks & valleys)', [D], 'Implemented', 'VAP', 'Local extrema of smoothed profile.', 'calculated', 'S'),
+  f('Profiles', 'TPO market profile (letters, IB, single prints, VA by time)', [S, M, D, J], 'Tested', 'VAP › TPO', '', 'trades', 'M'),
+  f('Profiles', 'Session VWAP with σ bands; daily VWAP study', [S, M, D, BB], 'Tested', 'OF · GP VWAP', 'Exact trade-weighted & bar-typical-price variants.', 'calculated', 'S'),
+  f('Profiles', 'Anchored VWAP / anchored profile (click to anchor)', [D, M], 'Planned', '—', '', 'calculated', 'S'),
+  f('Profiles', 'Composite / split / merge profiles', [M, D], 'Planned', '—', '', 'calculated', 'M'),
+  // ─── charts ───
+  f('Charts', 'Candles / OHLC / line / area / Heikin-Ashi / close-Renko', [S, M, D, BB], 'Verified', 'GP', '', 'klines', 'M'),
+  f('Charts', '35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow)', [S, M, D], 'Tested', 'GP › + study · engines/indicators.ts', 'Reference-tested; causality-tested.', 'calculated', 'L', { tests: 'indicators.test.ts' }),
+  f('Charts', 'Custom studies via VFL formula language', [S, M], 'Tested', 'GP › + study › custom · STUDY', 'Safe vectorised expression language (no eval).', 'calculated', 'L', { tests: 'indicators.test.ts › formula language' }),
+  f('Charts', 'Drawing tools: horizontal, trend, rectangle, Fibonacci', [S, M, D, B], 'Implemented', 'GP toolbar', 'Persisted per panel.', '—'),
+  f('Charts', 'Log scale, auto/manual price scale, follow', [S, M], 'Implemented', 'GP', '', '—', 'S'),
+  f('Charts', 'Linked crosshair & symbol across panels', [M, BB, B], 'Implemented', 'link groups', 'Colour link groups sync instrument and crosshair time.', '—'),
+  f('Charts', 'Point & figure, Kagi, three-line break', [S, M], 'Planned', '—', '', 'klines', 'M'),
+  f('Charts', 'Elliott-wave auto analysis / harmonic scanner', [M], 'Researched', 'research/MOTIVEWAVE_RESEARCH.md', 'Zig-zag primitive exists (indicators.zigzag).', 'calculated', 'XL'),
+  // ─── options ───
+  f('Options', 'Options chain (OMON)', [BB], 'Verified', 'OMON', 'Deribit bid/ask/mark, IV, OI, volume per strike & expiry.', 'Deribit REST', 'M'),
+  f('Options', 'Greeks: delta, gamma, vega, theta, rho, vanna, charm', [BB], 'Tested', 'options/blackscholes.ts', 'Black-76; finite-difference & parity verified.', 'calculated', 'M', { tests: 'options.test.ts' }),
+  f('Options', 'Implied volatility solver', [BB], 'Tested', 'impliedVol()', 'Safeguarded Newton/bisection; rejects arbitrage-violating prices.', 'calculated', 'S'),
+  f('Options', 'Volatility smile, term structure, 25Δ RR/BF, surface', [BB, D], 'Tested', 'OVDV', '', 'calculated', 'M'),
+  f('Options', 'IV rank / percentile (DVOL)', [BB], 'Implemented', 'OVDV › DVOL', '1-year Deribit DVOL history.', 'Deribit DVOL', 'S'),
+  f('Options', 'Expected move', [BB], 'Tested', 'termStructure()', 'F·σ·√T per expiry.', 'calculated', 'S'),
+  f('Options', 'Max pain (descriptive)', [D], 'Tested', 'OMON header · GEX › OI', '', 'calculated', 'S'),
+  f('Options', 'Put/call OI & volume ratios', [BB, D], 'Tested', 'OMON header', '', 'calculated', 'S'),
+  f('Options', 'GEX / DEX / vanna / charm exposure by strike + gamma flip', [D], 'Tested', 'GEX', 'Three explicit dealer-positioning assumptions.', 'estimated', 'L', { limits: 'Dealer positions are not published — estimates only.' }),
+  f('Options', 'Options flow (live trades, premium, size/OI, block, unusual score)', [D, BB], 'Implemented', 'OFLOW', 'Taker direction exchange-reported; bull/bear is an estimate.', 'Deribit WS', 'M', { limits: 'Opening/closing unknown.' }),
+  f('Options', 'Strategy builder & payoff/scenario analysis', [BB], 'Tested', 'OSB', '10 templates, T+n and IV-shift scenarios, position Greeks.', 'calculated', 'M'),
+  f('Options', 'Historical options chains / historical flow', [BB, D], 'Blocked by external limitation', '—', 'No free historical chain data.', 'paid', 'M'),
+  // ─── derivatives ───
+  f('Derivatives', 'Funding rate history & cumulative funding', [BB], 'Implemented', 'DERIV', '', 'Binance REST', 'S'),
+  f('Derivatives', 'Open interest history', [BB], 'Implemented', 'DERIV', '30 days max (exchange limit).', 'Binance REST', 'S'),
+  f('Derivatives', 'Long/short ratios (accounts, top traders), taker ratio', [], 'Implemented', 'DERIV', '', 'Binance REST', 'S'),
+  f('Derivatives', 'Perp basis', [BB], 'Implemented', 'DERIV', '', 'Binance REST', 'S'),
+  f('Derivatives', 'Liquidations (per symbol & market-wide)', [], 'Implemented', 'DERIV › Liquidations', '', 'Binance WS', 'S', { limits: 'Exchange samples 1/s/symbol — lower bound.' }),
+  f('Derivatives', 'Cross-exchange funding / OI / basis (Binance, Bybit, OKX)', [BB], 'Implemented', 'DERIV › Cross-exchange · FUND', 'Annualised for differing intervals.', 'multi REST', 'M'),
+  f('Derivatives', 'Mark/index/funding live', [], 'Verified', 'DES · session', '', 'Binance WS', 'S'),
+  // ─── quant ───
+  f('Quant', 'Return distribution, moments, histogram vs normal', [BB, M], 'Tested', 'QNT', '', 'klines', 'M', { tests: 'quant.test.ts' }),
+  f('Quant', 'VaR / CVaR (historical & parametric)', [BB], 'Tested', 'QNT', '', 'calculated', 'S'),
+  f('Quant', 'Hurst exponent, autocorrelation (returns & |returns|)', [M], 'Tested', 'QNT', '', 'calculated', 'S'),
+  f('Quant', 'Realised vol estimators (close-close, Parkinson, Garman-Klass)', [], 'Tested', 'QNT', '', 'calculated', 'S'),
+  f('Quant', 'Correlation matrix, betas, rolling correlation, COMP', [BB, S], 'Tested', 'CORR', 'Inner-joined timestamps to avoid misalignment.', 'calculated', 'M'),
+  f('Quant', 'Data export (CSV)', [BB, S], 'Implemented', 'QNT › CSV', '', '—', 'S'),
+  f('Backtesting', 'Event-driven backtester (no look-ahead, next-open fills)', [M, S, D], 'Tested', 'BT · quant/backtest.ts', '', 'klines', 'XL', { tests: 'quant.test.ts › backtester' }),
+  f('Backtesting', 'Fees, slippage, historical funding, leverage', [M], 'Tested', 'BT', '', 'calculated', 'M'),
+  f('Backtesting', 'Stops/targets intrabar (stop-first conservative)', [M], 'Tested', 'BT', '', 'calculated', 'S'),
+  f('Backtesting', 'Position sizing: fixed fraction, volatility target', [], 'Tested', 'BT', '', 'calculated', 'S'),
+  f('Backtesting', 'Daily loss limit (risk limit)', [], 'Tested', 'BT', '', 'calculated', 'S'),
+  f('Backtesting', 'Exhaustive grid optimiser with heat map', [M], 'Tested', 'BT › Optimise', '', 'calculated', 'M'),
+  f('Backtesting', 'Genetic optimiser (seeded)', [M], 'Tested', 'BT › Genetic', '', 'calculated', 'M'),
+  f('Backtesting', 'Walk-forward analysis (rolling/anchored, OOS stitching, efficiency)', [M], 'Tested', 'BT › Walk-fwd', '', 'calculated', 'M'),
+  f('Backtesting', 'Monte Carlo trade bootstrap', [], 'Tested', 'BT › Monte Carlo', '', 'calculated', 'S'),
+  f('Backtesting', 'Benchmark comparison, full metric set, assumption disclosure', [M], 'Tested', 'BT', 'Sharpe, Sortino, Calmar, MDD, PF, win rate, expectancy, payoff, exposure, CVaR.', 'calculated', 'M'),
+  f('Backtesting', 'Strategy templates (5) + formula strategies', [M], 'Tested', 'BT', 'MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules.', 'calculated', 'M'),
+  f('Backtesting', 'Saved runs / strategy versioning & comparison', [M], 'Implemented', 'BT › Runs', '', '—', 'S'),
+  f('Backtesting', 'Tick-level / order-book backtesting on recordings', [M, D], 'Planned', '—', 'Replay engine provides deterministic event stream to build on.', 'recordings', 'XL'),
+  f('Backtesting', 'Portfolio-level (multi-asset) backtests', [M], 'Planned', '—', '', 'klines', 'L'),
+  // ─── replay ───
+  f('Replay', 'Record live trades + order book (IndexedDB)', [B, M, D], 'Implemented', 'REPLAY › record', '', 'recorded', 'M'),
+  f('Replay', 'Deterministic replay with speed, pause, step, seek', [B, M, D, J], 'Tested', 'REPLAY · data/replay.ts', 'Drives every panel on link group 4.', 'replay', 'L', { tests: 'replay.test.ts' }),
+  f('Replay', 'Historical trade-window replay (REST)', [M], 'Implemented', 'REPLAY › Historical trades', 'Flagged "trades only — no order-book history".', 'historical trades', 'M'),
+  // ─── paper ───
+  f('Paper trading', 'Simulated account, positions, P&L, fees', [J, S, M, D], 'Tested', 'PAPER · paper/engine.ts', '', 'simulated', 'L', { tests: 'engines.test.ts › PaperEngine' }),
+  f('Paper trading', 'Order types: market, limit, stop, stop-limit; GTC/IOC/FOK; post/reduce-only', [J, S, M], 'Tested', 'PAPER', '', 'simulated', 'M'),
+  f('Paper trading', 'Fills by walking live L2 book; queue model for limits', [J, S], 'Tested', 'PAPER', '', 'simulated', 'M'),
+  f('Paper trading', 'Brackets / OCO', [S, M, D], 'Tested', 'PAPER › TP/SL', '', 'simulated', 'M'),
+  f('Paper trading', 'Funding on perps at real funding times', [], 'Implemented', 'paper/instance.ts', '', 'simulated', 'S'),
+  f('Paper trading', 'Risk limits (order size, notional, daily loss, margin)', [J], 'Tested', 'PAPER › Account', '', 'simulated', 'S'),
+  f('Paper trading', 'Execution log & equity curve', [J], 'Implemented', 'PAPER', '', 'simulated', 'S'),
+  f('Paper trading', 'Real-money execution', [S, M, J, D, B], 'Planned', '—', 'Deliberately deprioritised behind analytics & simulation quality.', 'exchange API keys', 'XL'),
+  // ─── terminal ───
+  f('Terminal', 'Command line with mnemonics (FN, SYMBOL FN)', [BB], 'Tested', 'top bar · workspace/commands.ts', '', '—', 'M', { tests: 'commands.test.ts' }),
+  f('Terminal', 'Command palette (Ctrl+K) with recents & favourites', [BB], 'Implemented', 'Ctrl+K', '', '—', 'M'),
+  f('Terminal', 'Market monitor (WEI) & heat map (IMAP)', [BB], 'Verified', 'WEI', '', 'Binance REST', 'S'),
+  f('Terminal', 'Screener (MOST/EQS analogue)', [BB], 'Implemented', 'SCRN', '', 'Binance REST', 'M'),
+  f('Terminal', 'News aggregator with search & topic tags (N/TOP/NSE)', [BB, J], 'Implemented', 'N', '', 'public RSS (proxy)', 'M', { limits: 'Headlines/summaries only; needs dev/desktop proxy.' }),
+  f('Terminal', 'Instrument description (DES)', [BB], 'Implemented', 'DES', '', 'Binance exchangeInfo', 'S'),
+  f('Terminal', 'Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications', [BB, B, J, M], 'Implemented', 'ALRT', '', 'live', 'M'),
+  f('Terminal', 'Economic calendar (ECO)', [BB, J], 'Blocked by external limitation', '—', 'No free CORS-enabled macro calendar with consensus found.', 'paid', 'M'),
+  f('Terminal', 'Bloomberg proprietary news, research, chat, fundamentals', [BB], 'Blocked by external limitation', '—', 'Licensed content.', 'licensed', 'XL'),
+  // ─── workspace / UX ───
+  f('Workspace', 'Split/tab docking layout with drag-and-drop', [M, S, B, BB], 'Implemented', 'workspace', 'Drag tabs onto edges (split) or centre (tab).', '—', 'L'),
+  f('Workspace', 'Resizable panels', [M, S, BB], 'Implemented', 'gutters', '', '—', 'S'),
+  f('Workspace', 'Multiple named workspaces + 5 presets, persistence & restore', [M, S, BB], 'Implemented', 'workspace tabs', 'localStorage persistence.', '—', 'M'),
+  f('Workspace', 'Link groups (symbol & crosshair sync)', [M, BB, B], 'Implemented', 'tab colour squares', '', '—', 'M'),
+  f('Workspace', 'Pop-out window for multi-monitor', [M, S, BB, B], 'Implemented', 'tab menu › Pop out', 'Opens the panel standalone in a new window.', '—', 'M'),
+  f('Workspace', 'Workspace import/export (JSON)', [M], 'Implemented', 'workspace menu', '', '—', 'S'),
+  f('Data', 'Data provenance registry & diagnostics (DIAG)', [], 'Tested', 'DIAG · status bar · badges', 'Every stream labelled live/historical/reconstructed/calculated/estimated/simulated/replay/unavailable.', '—', 'M'),
+  f('Data', 'Binance depth sync with sequence-gap detection & resync', [], 'Tested', 'data/binance.ts · DepthSync', 'Documented snapshot+diff procedure (spot & futures variants).', 'L2', 'M', { tests: 'orderbook.test.ts' }),
+  f('Data', 'Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog', [], 'Implemented', 'data/ws.ts', '', '—', 'M'),
+  f('Data', 'REST rate limiting & retry (429/418)', [], 'Implemented', 'data/ws.ts', '', '—', 'S'),
+  f('Data', 'Bybit / OKX streaming connectors (trades, books)', [B], 'Planned', '—', 'REST snapshots already used for derivatives.', 'WS', 'L'),
+  f('Data', 'Coinbase L3 (market-by-order) connector', [B, D], 'Planned', '—', 'Would unblock MBO features.', 'L3', 'L'),
+];
