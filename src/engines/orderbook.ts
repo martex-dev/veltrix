@@ -17,6 +17,12 @@ export class OrderBook {
   readonly tick: number;
   bids = new Map<number, number>();
   asks = new Map<number, number>();
+  /** number of orders per level, when the venue publishes it (OKX) */
+  bidsN = new Map<number, number>();
+  asksN = new Map<number, number>();
+  hasCounts = false;
+  /** aggregated multi-venue books may legitimately cross — do not auto-clean them */
+  allowCross = false;
   bestBid = -Infinity; // pi
   bestAsk = Infinity; // pi
   ts = 0;
@@ -42,6 +48,8 @@ export class OrderBook {
   reset() {
     this.bids.clear();
     this.asks.clear();
+    this.bidsN.clear();
+    this.asksN.clear();
     this.bestBid = -Infinity;
     this.bestAsk = Infinity;
     this.ready = false;
@@ -51,8 +59,18 @@ export class OrderBook {
     // emit removals for levels that disappear vs. snapshot, so consumers stay in sync
     const nb = new Map<number, number>();
     const na = new Map<number, number>();
-    for (const [p, q] of s.bids) if (q > 0) nb.set(this.toPi(p), q);
-    for (const [p, q] of s.asks) if (q > 0) na.set(this.toPi(p), q);
+    this.bidsN.clear();
+    this.asksN.clear();
+    for (const [p, q, n] of s.bids)
+      if (q > 0) {
+        nb.set(this.toPi(p), q);
+        if (n !== undefined) (this.bidsN.set(this.toPi(p), n), (this.hasCounts = true));
+      }
+    for (const [p, q, n] of s.asks)
+      if (q > 0) {
+        na.set(this.toPi(p), q);
+        if (n !== undefined) (this.asksN.set(this.toPi(p), n), (this.hasCounts = true));
+      }
     if (onChange) {
       for (const [pi, q] of this.bids) if (!nb.has(pi)) onChange({ side: 1, pi, prev: q, next: 0 });
       for (const [pi, q] of this.asks) if (!na.has(pi)) onChange({ side: -1, pi, prev: q, next: 0 });
@@ -67,8 +85,13 @@ export class OrderBook {
     this.ready = true;
   }
 
-  private setLevel(side: 1 | -1, pi: number, q: number, onChange?: (c: LevelChange) => void) {
+  private setLevel(side: 1 | -1, pi: number, q: number, onChange?: (c: LevelChange) => void, n?: number) {
     const m = side === 1 ? this.bids : this.asks;
+    if (n !== undefined || q <= 0) {
+      const nm = side === 1 ? this.bidsN : this.asksN;
+      if (q <= 0) nm.delete(pi);
+      else (nm.set(pi, n!), (this.hasCounts = true));
+    }
     const prev = m.get(pi) ?? 0;
     if (prev === q) return;
     if (q <= 0) m.delete(pi);
@@ -84,12 +107,12 @@ export class OrderBook {
   }
 
   apply(d: { ts: number; bids: LevelUpdate[]; asks: LevelUpdate[] }, onChange?: (c: LevelChange) => void) {
-    for (const [p, q] of d.bids) this.setLevel(1, this.toPi(p), q, onChange);
-    for (const [p, q] of d.asks) this.setLevel(-1, this.toPi(p), q, onChange);
+    for (const [p, q, n] of d.bids) this.setLevel(1, this.toPi(p), q, onChange, n);
+    for (const [p, q, n] of d.asks) this.setLevel(-1, this.toPi(p), q, onChange, n);
     this.ts = d.ts;
     this.updates++;
-    // a crossed book after an update means a stale side; clean it (exchange books never stay crossed)
-    if (this.bestBid >= this.bestAsk && isFinite(this.bestBid) && isFinite(this.bestAsk)) this.uncross(onChange);
+    // a crossed book after an update means a stale side; clean it (single-venue books never stay crossed)
+    if (!this.allowCross && this.bestBid >= this.bestAsk && isFinite(this.bestBid) && isFinite(this.bestAsk)) this.uncross(onChange);
   }
 
   /** remove stale levels that cross the opposite best (can happen with out-of-range levels) */
@@ -131,6 +154,10 @@ export class OrderBook {
 
   size(side: 1 | -1, pi: number) {
     return (side === 1 ? this.bids : this.asks).get(pi) ?? 0;
+  }
+
+  count(side: 1 | -1, pi: number) {
+    return (side === 1 ? this.bidsN : this.asksN).get(pi);
   }
 
   /** top-N levels, sorted best first */

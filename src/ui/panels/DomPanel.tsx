@@ -23,6 +23,8 @@ export const DOM_COLUMNS: Record<string, { label: string; title: string; w: numb
   volAsk: { label: 'Bought', title: 'Session volume traded at ask (buy aggressors)', w: 50 },
   psAsk: { label: 'P/S', title: 'Ask pulling(−)/stacking(+) over the window, net of executions', w: 46 },
   delta: { label: 'Δ', title: 'Session ask − bid volume at price', w: 46 },
+  nOrd: { label: '#Ord', title: 'Number of resting orders at the level (OKX publishes it live; Coinbase via MBO snapshot)', w: 40 },
+  maxOrd: { label: 'MaxOrd', title: 'Largest single resting order at the level (Coinbase market-by-order snapshot)', w: 54 },
   profile: { label: 'VP', title: 'Session volume profile', w: 60 },
 };
 const DEFAULT_COLS = ['orders', 'psBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'psAsk', 'delta', 'profile'];
@@ -51,6 +53,7 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [qty, setQty] = useSetting(st, update, 'qty', 0.01);
   const [hl, setHl] = useSetting(st, update, 'hl', 0); // highlight depth ≥
   const [showCfg, setShowCfg] = useState(false);
+  const [mboOn, setMboOn] = useState(false);
   const view = useRef({ center: NaN, scroll: 0 });
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const layout = useRef<{ key: string; x: number; w: number }[]>([]);
@@ -152,6 +155,19 @@ export default function DomPanel({ p, update }: PanelProps) {
     for (const v of sesVol.values()) maxVol = Math.max(maxVol, v);
     for (const v of psB.values()) maxPs = Math.max(maxPs, Math.abs(v));
     for (const v of psA.values()) maxPs = Math.max(maxPs, Math.abs(v));
+    const counts = new Map<number, number>();
+    if (b.hasCounts) {
+      for (const [pi, n] of b.bidsN) if (pi >= lo && pi <= hi + group) counts.set(rowOf(pi), (counts.get(rowOf(pi)) ?? 0) + n);
+      for (const [pi, n] of b.asksN) if (pi >= lo && pi <= hi + group) counts.set(rowOf(pi), (counts.get(rowOf(pi)) ?? 0) + n);
+    }
+    const mboMax = new Map<number, number>();
+    if (s.mbo)
+      for (const [pi, l] of s.mbo.levels)
+        if (pi >= lo && pi <= hi + group) {
+          const r = rowOf(pi);
+          mboMax.set(r, Math.max(mboMax.get(r) ?? 0, l.max));
+          if (!b.hasCounts) counts.set(r, (counts.get(r) ?? 0) + l.count);
+        }
     const orders = paper.orders.filter((o) => o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status));
     const pos = paper.positions.get(s.id);
     const bestBidR = rowOf(b.bestBid),
@@ -254,6 +270,22 @@ export default function DomPanel({ p, update }: PanelProps) {
             if (Math.abs(v) > 1e-9) txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.buy : C.sell);
             break;
           }
+          case 'nOrd': {
+            const n = counts.get(r);
+            if (n) txt(String(n), C.tx2);
+            break;
+          }
+          case 'maxOrd': {
+            const v = mboMax.get(r);
+            if (v) {
+              const tot = (bid.get(r) ?? 0) + (ask.get(r) ?? 0);
+              const share = tot > 0 ? v / tot : 0;
+              ctx.fillStyle = share > 0.5 ? 'rgba(245,181,68,0.3)' : 'rgba(245,181,68,0.1)';
+              ctx.fillRect(cx + 1, y + 1, (cw - 2) * Math.min(1, share), rowH - 2);
+              txt(fq(v), share > 0.5 ? C.acc2 : C.tx2);
+            }
+            break;
+          }
           case 'profile': {
             const v = sesVol.get(r) ?? 0;
             if (v > 0) {
@@ -337,6 +369,7 @@ export default function DomPanel({ p, update }: PanelProps) {
 
   const onClick = (e: React.MouseEvent) => {
     if (!s) return;
+    if (s.id.startsWith('AGG:')) return; // Multibook is an analytical composite, not a tradable venue
     const r = rowAt(e.nativeEvent.offsetY);
     const c = colAt(e.nativeEvent.offsetX);
     if (r === null || !c) return;
@@ -380,6 +413,13 @@ export default function DomPanel({ p, update }: PanelProps) {
           qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
         </label>
         <Badge kind="simulated" title="Click-trading routes to the PAPER engine only" />
+        {s?.feed?.setMbo && (
+          <button className={mboOn ? 'on' : ''} onClick={() => (s.feed!.setMbo!(!mboOn), setMboOn(!mboOn))} title="Poll the Coinbase market-by-order book (every resting order) every 20 s for the #Ord and MaxOrd columns. About 6 MB per poll for BTC-USD.">
+            MBO {mboOn ? 'on' : 'off'}
+          </button>
+        )}
+        {s?.mbo && <span className="dim mono" title="market-by-order snapshot age">{s.mbo.orders.toLocaleString()} orders · {Math.round((Date.now() - s.mbo.ts) / 1000)}s ago</span>}
+        {s?.id.startsWith('AGG:') && <span className="warn-t" title="The Multibook aggregates several venues; place simulated orders on a single venue">not tradable</span>}
         <span className="grow" />
         <button onClick={() => setShowCfg(!showCfg)} className={showCfg ? 'on' : ''}>
           columns

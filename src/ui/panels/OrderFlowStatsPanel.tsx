@@ -103,6 +103,8 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
   const regimePct = rolls.length > 3 ? rolls.filter((r) => r <= curRoll).length / rolls.length : NaN;
   const sizes: number[] = s.tape.prints.slice(-2000).map((x) => x.size);
   const events = s.flow.events.slice(-60).reverse();
+  const share: { venue: string; bid: number; ask: number }[] = (s.feed as any)?.venueShare?.(0.005) ?? [];
+  const shareTot = share.reduce((a, x) => a + x.bid + x.ask, 0);
   return (
     <>
       <div className="ptools">
@@ -124,6 +126,20 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
           <Gauge label="Far liquidity" value={ls?.far ?? NaN} min={-1} max={1} fmt={(v) => `${(v * 100).toFixed(0)}%`} sub="0.1%–1% from inside" />
           <Gauge label="Vol regime" value={regimePct} min={0} max={1} fmt={(v) => `p${Math.round(v * 100)}`} color={regimePct > 0.8 ? 'var(--sell)' : regimePct < 0.2 ? 'var(--info)' : 'var(--acc)'} sub={`RV ${isFinite(rv) ? (rv * 100).toFixed(0) + '%' : '—'} ann. · 30m vs ${(closes.length / 60).toFixed(1)}h`} title="Percentile of 30-minute realised vol among rolling windows in loaded history" />
           <Gauge label="Median print" value={quantile(sizes, 0.5)} min={0} max={Math.max(1e-9, quantile(sizes, 0.99))} fmt={(v) => v.toFixed(4)} color="var(--info)" sub={`p99 ${quantile(sizes, 0.99).toFixed(3)} · mean ${mean(sizes).toFixed(3)}`} />
+          {share.length > 0 && (
+            <div className="card" title="Resting size within ±0.5% of each venue's mid">
+              <div className="gauge-label">Venue liquidity ±0.5%</div>
+              {share.map((x) => (
+                <div key={x.venue} className="row mono" style={{ fontSize: 10.5, gap: 4 }}>
+                  <span style={{ width: 62 }}>{x.venue.split(':')[0]}</span>
+                  <div style={{ flex: 1, height: 5, background: 'var(--bg)', borderRadius: 3 }}>
+                    <div style={{ width: `${((x.bid + x.ask) / shareTot) * 100}%`, height: 5, background: 'var(--info)', borderRadius: 3 }} />
+                  </div>
+                  <span>{(((x.bid + x.ask) / shareTot) * 100).toFixed(0)}%</span>
+                </div>
+              ))}
+            </div>
+          )}
           <Gauge label="Session VWAP" value={s.dayVwap.vwap} min={0} max={1} fmt={(v) => v.toFixed(s.inst.tickSize < 1 ? 2 : 0)} color="var(--acc2)" sub={`σ ${s.dayVwap.sd.toFixed(2)} · UTC day`} />
         </div>
         <div className="row grow" style={{ minHeight: 0, gap: 6, alignItems: 'stretch' }}>
