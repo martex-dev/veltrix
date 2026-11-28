@@ -260,3 +260,35 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
   ];
   return { equity, trades, metrics: perfMetrics(eqs.length > 1 ? eqs : [cfg.startBalance, cfg.startBalance], 365 * 24 * 360), stats, tradeStats: tradeStats(trades), assumptions, events: events.length, bars: fp.bars.length, fills: paper.fills.length, fees: totalFees };
 }
+
+export interface SweepCell {
+  params: Record<string, number>;
+  ret: number;
+  trades: number;
+  pf: number;
+  expectancy: number;
+}
+
+/**
+ * Grid sweep of two strategy parameters over the SAME event stream (each run
+ * is an independent deterministic replay). Intended for robustness inspection:
+ * look for broad plateaus, not the single best cell.
+ */
+export async function tickSweep(inst: Instrument, events: RecEvent[], strat: () => TickStrategy, cfg: Partial<TickBTConfig>, base: Record<string, number>, axes: { key: string; values: number[] }[], onProgress?: (done: number, total: number) => void): Promise<SweepCell[]> {
+  const [a, b] = axes;
+  const combos: Record<string, number>[] = [];
+  for (const va of a.values) for (const vb of b ? b.values : [NaN]) combos.push(b ? { ...base, [a.key]: va, [b.key]: vb } : { ...base, [a.key]: va });
+  const out: SweepCell[] = [];
+  for (let i = 0; i < combos.length; i++) {
+    const r = await runTickBacktest(inst, events, strat(), cfg, combos[i]);
+    out.push({ params: combos[i], ret: r.metrics.totalReturn, trades: r.tradeStats.count, pf: r.tradeStats.profitFactor, expectancy: r.tradeStats.expectancy });
+    onProgress?.(i + 1, combos.length);
+  }
+  return out;
+}
+
+/** five values around the current one: step is about 25% of the value (at least 1 for values >= 4) */
+export function sweepAxis(key: string, v: number): { key: string; values: number[] } {
+  const step = v >= 4 ? Math.max(1, Math.round(v * 0.25)) : v >= 1 ? 0.5 : Math.max(0.01, +(v * 0.25).toFixed(3));
+  return { key, values: [-2, -1, 0, 1, 2].map((k) => +(v + k * step).toFixed(6)).filter((x) => x > 0) };
+}

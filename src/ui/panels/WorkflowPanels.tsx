@@ -345,7 +345,7 @@ export function AlertsPanel({ p }: PanelProps) {
         {kind === 'flow' && (
           <>
             <select value={flowKind} onChange={(e) => setFlowKind(e.target.value)}>
-              {['large-trade', 'sweep', 'iceberg', 'liquidity-pulled', 'liquidity-added'].map((k) => (
+              {['large-trade', 'sweep', 'stop-run', 'iceberg', 'large-order-fill', 'liquidity-pulled', 'liquidity-added'].map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>

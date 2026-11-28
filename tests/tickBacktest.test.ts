@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runTickBacktest, TICK_STRATEGIES, type TickStrategy } from '../src/quant/tickBacktest';
+import { runTickBacktest, tickSweep, sweepAxis, TICK_STRATEGIES, type TickStrategy } from '../src/quant/tickBacktest';
 import type { RecEvent } from '../src/data/recorder';
 import type { Instrument } from '../src/core/types';
 import { rng } from '../src/quant/stats';
@@ -64,5 +64,15 @@ describe('tick-level backtester', () => {
       expect(r.bars).toBeGreaterThan(10);
       expect(isFinite(r.metrics.totalReturn)).toBe(true);
     }
+  });
+
+  it('sweeps a parameter grid deterministically over the same events', async () => {
+    const ev = trend(1500, false, 2);
+    const axes = [sweepAxis('tp', 40), sweepAxis('sl', 25)];
+    expect(axes[0].values).toEqual([20, 30, 40, 50, 60]);
+    const a = await tickSweep(inst, ev, TICK_STRATEGIES['stacked-imbalance'], { spec: { type: 'tick', value: 50 }, qty: 1, group: 1 }, TICK_STRATEGIES['stacked-imbalance']().params, axes);
+    const b = await tickSweep(inst, ev, TICK_STRATEGIES['stacked-imbalance'], { spec: { type: 'tick', value: 50 }, qty: 1, group: 1 }, TICK_STRATEGIES['stacked-imbalance']().params, axes);
+    expect(a.length).toBe(25);
+    expect(a.map((c) => c.ret)).toEqual(b.map((c) => c.ret));
   });
 });

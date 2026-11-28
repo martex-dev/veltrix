@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting } from '../hooks';
 import { C, clear, xyChart } from '../canvas/draw';
 import { listSessions, loadEvents, type RecEvent, type RecSession } from '../../data/recorder';
 import { historicalTrades } from '../../data/replay';
 import { getInstrument } from '../../data/instruments';
-import { runTickBacktest, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult } from '../../quant/tickBacktest';
+import { runTickBacktest, tickSweep, sweepAxis, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult, type SweepCell } from '../../quant/tickBacktest';
 import type { BarType } from '../../engines/footprint';
 import type { Instrument } from '../../core/types';
 import { fmtDateTime, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
@@ -31,17 +31,20 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
   const [recs, setRecs] = useState<RecSession[]>([]);
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState<TickBTResult | null>(null);
-  const [tab, setTab] = useState<'equity' | 'trades'>('equity');
+  const [tab, setTab] = useState<'equity' | 'trades' | 'sweep'>('equity');
+  const [sweep, setSweep] = useState<{ cells: SweepCell[]; keys: string[] } | null>(null);
+  const loaded = useRef<{ key: string; inst: Instrument; events: RecEvent[] } | null>(null);
   useEffect(() => {
     listSessions().then(setRecs).catch(() => {});
   }, []);
   const def = TICK_STRATEGIES[strat]();
   const P = { ...def.params, ...params };
 
-  const run = async () => {
-    setRes(null);
-    try {
-      let inst: Instrument, events: RecEvent[];
+  const srcKey = source === 'recording' ? `rec:${recId}` : `hist:${symbol}:${histStart}:${histMin}`;
+  const load = async (): Promise<{ key: string; inst: Instrument; events: RecEvent[] }> => {
+    if (loaded.current?.key === srcKey) return loaded.current;
+    let inst: Instrument, events: RecEvent[];
+    {
       if (source === 'recording') {
         const meta = recs.find((r) => r.id === recId);
         if (!meta) throw new Error('choose a recording');
@@ -53,8 +56,31 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         const t0 = new Date(histStart).getTime();
         events = (await historicalTrades(symbol, t0, t0 + histMin * 60_000, 2_000_000, (n) => setBusy(`downloading trades… ${n.toLocaleString()}`))).map((d) => ({ k: 't' as const, d }));
       }
+    }
+    loaded.current = { key: srcKey, inst, events };
+    return loaded.current;
+  };
+  const cfgNow = () => ({ spec: { type: barType, value: barVal }, qty, latencyMs: lat, takerBps: fee, slipTicks: slip, maxHoldBars: hold });
+  const runSweep = async () => {
+    try {
+      const { inst, events } = await load();
+      const keys = Object.keys(P).slice(0, 2);
+      const cells = await tickSweep(inst, events, () => TICK_STRATEGIES[strat](), cfgNow(), P, keys.map((k) => sweepAxis(k, P[k])), (d, t) => setBusy(`sweeping ${d}/${t}…`));
+      setSweep({ cells, keys });
+      setTab('sweep');
+      setBusy('');
+    } catch (e: any) {
+      setBusy('error: ' + (e?.message ?? e));
+    }
+  };
+  const run = async () => {
+    setRes(null);
+    try {
+      const { inst, events } = await load();
+      {
       if (def.needsBook && !events.some((e) => e.k === 's')) setBusy('note: this strategy needs a recorded order book — running without book signals');
-      const r = await runTickBacktest(inst, events, def, { spec: { type: barType, value: barVal }, qty, latencyMs: lat, takerBps: fee, slipTicks: slip, maxHoldBars: hold }, P, (f) => setBusy(`replaying… ${(f * 100).toFixed(0)}%`));
+      }
+      const r = await runTickBacktest(inst, events, def, cfgNow(), P, (f) => setBusy(`replaying… ${(f * 100).toFixed(0)}%`));
       setRes(r);
       setBusy('');
     } catch (e: any) {
@@ -143,9 +169,12 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         <button className="on" onClick={run} disabled={busy.startsWith('downloading') || busy.startsWith('replaying')}>
           ▶ Run
         </button>
+        <button onClick={runSweep} disabled={busy.startsWith('downloading') || busy.startsWith('replaying') || busy.startsWith('sweeping')} title="Grid of the first two strategy parameters (five values each), same events">
+          Sweep
+        </button>
         {busy && <span className={busy.startsWith('error') ? 'err' : 'warn-t'}>{busy}</span>}
         <span className="grow" />
-        <Seg value={tab} options={['equity', 'trades']} onChange={setTab} />
+        <Seg value={tab} options={['equity', 'trades', 'sweep']} onChange={setTab} />
       </div>
       <div className="note" style={{ margin: 4 }}>
         {def.desc}
@@ -173,7 +202,9 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
           ))}
         </div>
       )}
-      {tab === 'trades' && res ? (
+      {tab === 'sweep' && sweep ? (
+        <SweepTable sweep={sweep} />
+      ) : tab === 'trades' && res ? (
         <div className="grow scroll">
           <table className="t">
             <thead>
@@ -223,5 +254,49 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         </details>
       )}
     </>
+  );
+}
+
+function SweepTable({ sweep }: { sweep: { cells: SweepCell[]; keys: string[] } }) {
+  const [ka, kb] = sweep.keys;
+  const xs = [...new Set(sweep.cells.map((c) => c.params[ka]))].sort((a, b) => a - b);
+  const ys = kb ? [...new Set(sweep.cells.map((c) => c.params[kb]))].sort((a, b) => a - b) : [NaN];
+  const rets = sweep.cells.map((c) => c.ret).filter(isFinite);
+  const lo = Math.min(...rets, 0),
+    hi = Math.max(...rets, 0);
+  const cell = (x: number, y: number) => sweep.cells.find((c) => c.params[ka] === x && (!kb || c.params[kb] === y));
+  return (
+    <div className="grow scroll pad">
+      <div className="dim" style={{ marginBottom: 6 }}>
+        Total return by {ka} (columns){kb ? ` × ${kb} (rows)` : ''}, trade count in brackets. Prefer broad positive regions over a single best cell.
+      </div>
+      <table className="t" style={{ width: 'auto' }}>
+        <thead>
+          <tr>
+            <th>{kb ?? ''}</th>
+            {xs.map((x) => (
+              <th key={x}>{x}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ys.map((y) => (
+            <tr key={String(y)}>
+              <td className="dim">{isFinite(y) ? y : ''}</td>
+              {xs.map((x) => {
+                const c = cell(x, y);
+                const v = c?.ret ?? NaN;
+                const a = v >= 0 ? (hi ? v / hi : 0) : lo ? v / lo : 0;
+                return (
+                  <td key={x} style={{ background: v >= 0 ? `rgba(47,214,160,${0.08 + a * 0.5})` : `rgba(255,84,112,${0.08 + a * 0.5})`, textAlign: 'center' }}>
+                    {isFinite(v) ? fmtPct(v, 3) : '—'} <span className="dim">({c?.trades ?? 0})</span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
