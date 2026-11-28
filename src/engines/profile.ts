@@ -1,0 +1,214 @@
+/**
+ * Volume profile (VbP / VAP), Market Profile (TPO) and VWAP family.
+ */
+import { valueArea, type FPBar } from './footprint';
+import type { TradeStore } from './tradeStore';
+
+export interface ProfileRow {
+  row: number;
+  vol: number;
+  buy: number;
+  sell: number;
+}
+
+export interface VolumeProfile {
+  rows: Map<number, ProfileRow>;
+  total: number;
+  poc: number;
+  vah: number;
+  val: number;
+  maxVol: number;
+  /** high/low volume nodes (local maxima/minima after smoothing) */
+  hvn: number[];
+  lvn: number[];
+  step: number;
+}
+
+export function profileFromTrades(store: TradeStore, t0: number, t1: number, tick: number, step: number, vaPct = 0.7): VolumeProfile {
+  const rows = new Map<number, ProfileRow>();
+  const k0 = store.lowerBound(t0);
+  for (let k = k0; k < store.length; k++) {
+    const i = store.idx(k);
+    const ts = store.ts[i];
+    if (ts > t1) break;
+    const pi = Math.round(store.price[i] / tick);
+    const r = Math.floor(pi / step) * step;
+    let pr = rows.get(r);
+    if (!pr) rows.set(r, (pr = { row: r, vol: 0, buy: 0, sell: 0 }));
+    const s = store.size[i];
+    pr.vol += s;
+    if (store.side[i] > 0) pr.buy += s;
+    else pr.sell += s;
+  }
+  return finalizeProfile(rows, step, vaPct);
+}
+
+export function profileFromBars(bars: FPBar[], step: number, vaPct = 0.7): VolumeProfile {
+  const rows = new Map<number, ProfileRow>();
+  for (const b of bars)
+    for (const [r0, l] of b.levels) {
+      const r = Math.floor(r0 / step) * step;
+      let pr = rows.get(r);
+      if (!pr) rows.set(r, (pr = { row: r, vol: 0, buy: 0, sell: 0 }));
+      pr.vol += l.bid + l.ask;
+      pr.buy += l.ask;
+      pr.sell += l.bid;
+    }
+  return finalizeProfile(rows, step, vaPct);
+}
+
+export function finalizeProfile(rows: Map<number, ProfileRow>, step: number, vaPct: number): VolumeProfile {
+  const vols = new Map<number, number>();
+  let total = 0,
+    maxVol = 0;
+  for (const [r, p] of rows) {
+    vols.set(r, p.vol);
+    total += p.vol;
+    if (p.vol > maxVol) maxVol = p.vol;
+  }
+  const va = valueArea(vols, vaPct, step);
+  const { hvn, lvn } = nodes(rows, step);
+  return { rows, total, maxVol, step, ...va, hvn, lvn };
+}
+
+/** HVN/LVN: local extrema of a 5-row smoothed profile, filtered by prominence */
+function nodes(rows: Map<number, ProfileRow>, step: number) {
+  const keys = [...rows.keys()].sort((a, b) => a - b);
+  if (keys.length < 7) return { hvn: [], lvn: [] };
+  const lo = keys[0],
+    hi = keys[keys.length - 1];
+  const n = Math.round((hi - lo) / step) + 1;
+  const v = new Float64Array(n);
+  for (const [r, p] of rows) v[Math.round((r - lo) / step)] = p.vol;
+  const sm = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0,
+      c = 0;
+    for (let j = -2; j <= 2; j++) if (i + j >= 0 && i + j < n) (s += v[i + j]), c++;
+    sm[i] = s / c;
+  }
+  let mx = 0;
+  for (const x of sm) if (x > mx) mx = x;
+  const hvn: number[] = [],
+    lvn: number[] = [];
+  for (let i = 2; i < n - 2; i++) {
+    if (sm[i] > sm[i - 1] && sm[i] >= sm[i + 1] && sm[i] > sm[i - 2] && sm[i] >= sm[i + 2] && sm[i] > 0.35 * mx) hvn.push(lo + i * step);
+    if (sm[i] < sm[i - 1] && sm[i] <= sm[i + 1] && sm[i] < sm[i - 2] && sm[i] <= sm[i + 2] && sm[i] < 0.6 * mx) lvn.push(lo + i * step);
+  }
+  return { hvn, lvn };
+}
+
+// ─────────────────────────── TPO / Market Profile ───────────────────────────
+
+export interface TPOProfile {
+  /** row -> list of period indices (letters) that traded there */
+  rows: Map<number, number[]>;
+  periods: number;
+  periodMs: number;
+  t0: number;
+  poc: number; // by TPO count
+  vah: number;
+  val: number;
+  ibHigh: number; // initial balance = first `ibPeriods` periods
+  ibLow: number;
+  singlePrints: number[];
+  open: number;
+  close: number;
+  step: number;
+}
+
+export const TPO_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXabcdefghijklmnopqrstuvwx';
+
+export function tpoFromTrades(store: TradeStore, t0: number, t1: number, tick: number, step: number, periodMs = 30 * 60_000, ibPeriods = 2, vaPct = 0.7): TPOProfile {
+  const rows = new Map<number, number[]>();
+  const k0 = store.lowerBound(t0);
+  let open = NaN,
+    close = NaN,
+    ibH = -Infinity,
+    ibL = Infinity,
+    periods = 0;
+  for (let k = k0; k < store.length; k++) {
+    const i = store.idx(k);
+    const ts = store.ts[i];
+    if (ts > t1) break;
+    const pi = Math.round(store.price[i] / tick);
+    const r = Math.floor(pi / step) * step;
+    const p = Math.floor((ts - t0) / periodMs);
+    periods = Math.max(periods, p + 1);
+    if (isNaN(open)) open = r;
+    close = r;
+    let arr = rows.get(r);
+    if (!arr) rows.set(r, (arr = []));
+    if (arr[arr.length - 1] !== p) arr.push(p);
+    if (p < ibPeriods) {
+      if (r > ibH) ibH = r;
+      if (r < ibL) ibL = r;
+    }
+  }
+  const counts = new Map<number, number>();
+  for (const [r, a] of rows) counts.set(r, a.length);
+  const va = valueArea(counts, vaPct, step);
+  const singlePrints = [...rows.entries()].filter(([, a]) => a.length === 1).map(([r]) => r).sort((a, b) => a - b);
+  return { rows, periods, periodMs, t0, ...va, ibHigh: ibH, ibLow: ibL, singlePrints, open, close, step };
+}
+
+// ───────────────────────────────── VWAP ─────────────────────────────────
+
+export interface VwapPoint {
+  t: number;
+  vwap: number;
+  sd: number;
+}
+
+/**
+ * Session or anchored VWAP with volume-weighted standard deviation bands:
+ *   vwap = Σpv / Σv ;  var = Σ(p²v)/Σv − vwap²
+ * Computed incrementally over trades (exact, not bar-approximated).
+ */
+export class VwapCalc {
+  pv = 0;
+  v = 0;
+  p2v = 0;
+  add(price: number, size: number) {
+    this.pv += price * size;
+    this.v += size;
+    this.p2v += price * price * size;
+  }
+  get vwap() {
+    return this.v > 0 ? this.pv / this.v : NaN;
+  }
+  get sd() {
+    if (this.v <= 0) return NaN;
+    const m = this.pv / this.v;
+    return Math.sqrt(Math.max(0, this.p2v / this.v - m * m));
+  }
+  reset() {
+    this.pv = this.v = this.p2v = 0;
+  }
+}
+
+/** VWAP series over candles (typical price weighting) with anchor & reset period */
+export function vwapSeries(t: number[], h: number[], l: number[], c: number[], v: number[], opts: { anchor?: number; resetMs?: number } = {}): { vwap: number[]; sd: number[] } {
+  const out: number[] = [],
+    sdo: number[] = [];
+  const calc = new VwapCalc();
+  let period = -1;
+  for (let i = 0; i < c.length; i++) {
+    if (opts.anchor !== undefined && t[i] < opts.anchor) {
+      out.push(NaN);
+      sdo.push(NaN);
+      continue;
+    }
+    if (opts.resetMs) {
+      const p = Math.floor(t[i] / opts.resetMs);
+      if (p !== period) {
+        period = p;
+        calc.reset();
+      }
+    }
+    calc.add((h[i] + l[i] + c[i]) / 3, v[i]);
+    out.push(calc.vwap);
+    sdo.push(calc.sd);
+  }
+  return { vwap: out, sd: sdo };
+}
