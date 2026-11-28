@@ -52,8 +52,8 @@ export const FEATURES: Feature[] = [
   f('Heatmap', 'Time & price zoom, pan, auto-recentre, follow', [B], 'Implemented', 'HM', 'Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live.', '—'),
   f('Heatmap', 'Crosshair data tooltip (resting size at cursor)', [B], 'Implemented', 'HM', 'Time, price, resting size and bucket.', 'L2', 'S'),
   f('Heatmap', 'Aggregated / cumulative depth view', [B], 'Planned', '—', 'Each level shows cumulative size to BBO.', 'L2', 'S'),
-  f('Heatmap', 'Multibook (cross-exchange aggregated book)', [B], 'Planned', '—', 'Synthetic book across Binance/Bybit/OKX.', 'L2 multi-venue', 'L'),
-  f('Heatmap', 'Large Lot Tracker (largest single order)', [B, D], 'Blocked by external limitation', '—', 'Needs MBO; an MBP heuristic is planned.', 'MBO', 'M', { limits: 'Binance/Bybit/OKX publish MBP only. Coinbase "full" channel is L3 — planned connector.' }),
+  f('Heatmap', 'Multibook (cross-exchange aggregated book)', [B], 'Verified', 'AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts', 'Synthetic book across Binance/Bybit/OKX.', 'L2 multi-venue', 'L'),
+  f('Heatmap', 'Large Lot Tracker (largest single order)', [B, D], 'Verified', 'DOM › MaxOrd (Coinbase MBO snapshot)', 'Needs MBO; an MBP heuristic is planned.', 'MBO', 'M', { limits: 'Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only.' }),
   // ─── footprint ───
   f('Footprint', 'Bid × Ask footprint', [S, M, D, J], 'Verified', 'FP › Bid×Ask', 'Volume at bid (sell aggressors) × at ask (buy aggressors) per price row.', 'trades', 'L', { tests: 'footprint.test.ts' }),
   f('Footprint', 'Delta, volume, split-profile and profile display modes', [S, M, D], 'Implemented', 'FP › mode', 'Five display modes with intensity backgrounds.', 'trades'),
@@ -79,7 +79,7 @@ export const FEATURES: Feature[] = [
   f('DOM', 'Configurable columns & ladder compression', [S, J, M], 'Implemented', 'DOM › columns / ×tick', '14 column types.', '—'),
   f('DOM', 'Click-to-trade (limit/stop by side), cancel at price', [S, J, M, D], 'Implemented', 'DOM', 'Routes to SIMULATED paper engine.', 'simulated'),
   f('DOM', 'Depth totals, spread, OBI, net pull/stack footer', [S], 'Implemented', 'DOM footer', '', 'calculated', 'S'),
-  f('DOM', 'Number of orders per level', [S, M], 'Blocked by external limitation', '—', 'Binance publishes no order counts; OKX does (connector planned).', 'order counts', 'S'),
+  f('DOM', 'Number of orders per level', [S, M], 'Verified', 'DOM › #Ord (OKX live; Coinbase MBO snapshot)', 'Binance publishes no order counts; OKX does (connector planned).', 'order counts', 'S'),
   f('DOM', 'Queue position estimate for working orders', [S, J], 'Tested', 'PAPER › Orders › queue ahead', 'Displayed size ahead at placement, reduced by prints at price.', 'simulated', 'M'),
   // ─── tape ───
   f('Tape', 'Time & sales with filters (size range, side)', [J, S, D, M, BB], 'Verified', 'QR', '', 'trades', 'S'),
@@ -153,7 +153,7 @@ export const FEATURES: Feature[] = [
   f('Backtesting', 'Benchmark comparison, full metric set, assumption disclosure', [M], 'Verified', 'BT', 'Sharpe, Sortino, Calmar, MDD, PF, win rate, expectancy, payoff, exposure, CVaR.', 'calculated', 'M'),
   f('Backtesting', 'Strategy templates (5) + formula strategies', [M], 'Verified', 'BT', 'MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules.', 'calculated', 'M'),
   f('Backtesting', 'Saved runs / strategy versioning & comparison', [M], 'Implemented', 'BT › Runs', '', '—', 'S'),
-  f('Backtesting', 'Tick-level / order-book backtesting on recordings', [M, D], 'Planned', '—', 'Replay engine provides deterministic event stream to build on.', 'recordings', 'XL'),
+  f('Backtesting', 'Tick-level / order-book backtesting on recordings', [M, D], 'Verified', 'TBT · quant/tickBacktest.ts', 'Replay engine provides deterministic event stream to build on.', 'recordings', 'XL'),
   f('Backtesting', 'Portfolio-level (multi-asset) backtests', [M], 'Planned', '—', '', 'klines', 'L'),
   // ─── replay ───
   f('Replay', 'Record live trades + order book (IndexedDB)', [B, M, D], 'Implemented', 'REPLAY › record', '', 'recorded', 'M'),
@@ -189,6 +189,10 @@ export const FEATURES: Feature[] = [
   f('Data', 'Binance depth sync with sequence-gap detection & resync', [], 'Verified', 'data/binance.ts · DepthSync', 'Documented snapshot+diff procedure (spot & futures variants).', 'L2', 'M', { tests: 'orderbook.test.ts' }),
   f('Data', 'Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog', [], 'Implemented', 'data/ws.ts', '', '—', 'M'),
   f('Data', 'REST rate limiting & retry (429/418)', [], 'Implemented', 'data/ws.ts', '', '—', 'S'),
-  f('Data', 'Bybit / OKX streaming connectors (trades, books)', [B], 'Planned', '—', 'REST snapshots already used for derivatives.', 'WS', 'L'),
-  f('Data', 'Coinbase L3 (market-by-order) connector', [B, D], 'Planned', '—', 'Would unblock MBO features.', 'L3', 'L'),
+  f('Data', 'Bybit / OKX streaming connectors (trades, books)', [B], 'Verified', 'data/venues.ts (BYBIT:, OKX:)', 'Bybit orderbook.200 + publicTrade + tickers + liquidations; OKX books (with order counts) + trades + mark/funding; sequence-gap detection with resubscribe.', 'WS', 'L', { tests: 'venues.test.ts' }),
+  f('Data', 'Coinbase L2 + matches stream; L3 snapshot polling', [B, D], 'Verified', 'data/venues.ts (COINBASE:) · DOM › MBO', 'Top-50 L2 + matches (maker side inverted to aggressor); every resting order via polled REST level-3 snapshot.', 'L2 + L3 snapshots', 'L', { tests: 'venues.test.ts', limits: 'L3 WebSocket requires auth; snapshots are polled (orders between polls not observed).' }),
+  f('Data', 'Generic feed interface & multi-venue instrument registry', [B], 'Tested', 'data/feeds.ts · data/instruments.ts', 'Venue-agnostic sessions: BINANCE, BINANCEF, BYBIT, OKX, COINBASE, AGG ids; sizes normalised to base units.', '—', 'M', { tests: 'venues.test.ts' }),
+  f('Order-flow analytics', 'Venue liquidity share (Multibook)', [B], 'Implemented', 'OF dashboard on AGG:', 'Resting size within ±0.5% per venue.', 'L2 multi-venue', 'S'),
+  f('Tape', 'Venue-tagged multi-venue tape', [B], 'Verified', 'QR on AGG:', 'Prints from different venues are never merged.', 'trades', 'S'),
+  f('Backtesting', 'Tick strategies: stacked-imbalance, absorption fade, sweep+OBI', [M, D], 'Tested', 'TBT', 'Strategies on closed footprint bars and live flow events with decision latency.', 'recordings / historical trades', 'M', { tests: 'tickBacktest.test.ts' }),
 ];

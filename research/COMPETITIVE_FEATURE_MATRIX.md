@@ -15,8 +15,8 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Time & price zoom, pan, auto-recentre, follow | ● |  |  |  |  |  | Implemented | Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live. | — |  |
 | Crosshair data tooltip (resting size at cursor) | ● |  |  |  |  |  | Implemented | Time, price, resting size and bucket. | L2 |  |
 | Aggregated / cumulative depth view | ● |  |  |  |  |  | Planned | Each level shows cumulative size to BBO. | L2 |  |
-| Multibook (cross-exchange aggregated book) | ● |  |  |  |  |  | Planned | Synthetic book across Binance/Bybit/OKX. | L2 multi-venue |  |
-| Large Lot Tracker (largest single order) | ● |  |  |  | ● |  | Blocked by external limitation | Needs MBO; an MBP heuristic is planned. | MBO | Binance/Bybit/OKX publish MBP only. Coinbase "full" channel is L3 — planned connector. |
+| Multibook (cross-exchange aggregated book) | ● |  |  |  |  |  | Verified | Synthetic book across Binance/Bybit/OKX. | L2 multi-venue |  |
+| Large Lot Tracker (largest single order) | ● |  |  |  | ● |  | Verified | Needs MBO; an MBP heuristic is planned. | MBO | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | Bid × Ask footprint |  | ● | ● | ● | ● |  | Verified | Volume at bid (sell aggressors) × at ask (buy aggressors) per price row. | trades |  |
 | Delta, volume, split-profile and profile display modes |  | ● |  | ● | ● |  | Implemented | Five display modes with intensity backgrounds. | trades |  |
 | Bar types: time, tick, volume, range, renko, delta, reversal |  | ● |  | ● | ● |  | Tested | Sierra-style bar construction from ticks. | trades | Renko is trade-anchored (brick opens at first trade after completion). |
@@ -40,7 +40,7 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Configurable columns & ladder compression |  | ● | ● | ● |  |  | Implemented | 14 column types. | — |  |
 | Click-to-trade (limit/stop by side), cancel at price |  | ● | ● | ● | ● |  | Implemented | Routes to SIMULATED paper engine. | simulated |  |
 | Depth totals, spread, OBI, net pull/stack footer |  | ● |  |  |  |  | Implemented |  | calculated |  |
-| Number of orders per level |  | ● |  | ● |  |  | Blocked by external limitation | Binance publishes no order counts; OKX does (connector planned). | order counts |  |
+| Number of orders per level |  | ● |  | ● |  |  | Verified | Binance publishes no order counts; OKX does (connector planned). | order counts |  |
 | Queue position estimate for working orders |  | ● | ● |  |  |  | Tested | Displayed size ahead at placement, reduced by prints at price. | simulated |  |
 | Time & sales with filters (size range, side) |  | ● | ● | ● | ● | ● | Verified |  | trades |  |
 | Reconstructed tape (merge fills of one taker order) |  |  | ● |  |  |  | Verified | Same ms & aggressor side → one print with VWAP, fills, levels. | reconstructed |  |
@@ -107,7 +107,7 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Benchmark comparison, full metric set, assumption disclosure |  |  |  | ● |  |  | Verified | Sharpe, Sortino, Calmar, MDD, PF, win rate, expectancy, payoff, exposure, CVaR. | calculated |  |
 | Strategy templates (5) + formula strategies |  |  |  | ● |  |  | Verified | MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules. | calculated |  |
 | Saved runs / strategy versioning & comparison |  |  |  | ● |  |  | Implemented |  | — |  |
-| Tick-level / order-book backtesting on recordings |  |  |  | ● | ● |  | Planned | Replay engine provides deterministic event stream to build on. | recordings |  |
+| Tick-level / order-book backtesting on recordings |  |  |  | ● | ● |  | Verified | Replay engine provides deterministic event stream to build on. | recordings |  |
 | Portfolio-level (multi-asset) backtests |  |  |  | ● |  |  | Planned |  | klines |  |
 | Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Implemented |  | recorded |  |
 | Deterministic replay with speed, pause, step, seek | ● |  | ● | ● | ● |  | Verified | Drives every panel on link group 4. | replay |  |
@@ -139,18 +139,22 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Binance depth sync with sequence-gap detection & resync |  |  |  |  |  |  | Verified | Documented snapshot+diff procedure (spot & futures variants). | L2 |  |
 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog |  |  |  |  |  |  | Implemented |  | — |  |
 | REST rate limiting & retry (429/418) |  |  |  |  |  |  | Implemented |  | — |  |
-| Bybit / OKX streaming connectors (trades, books) | ● |  |  |  |  |  | Planned | REST snapshots already used for derivatives. | WS |  |
-| Coinbase L3 (market-by-order) connector | ● |  |  |  | ● |  | Planned | Would unblock MBO features. | L3 |  |
+| Bybit / OKX streaming connectors (trades, books) | ● |  |  |  |  |  | Verified | Bybit orderbook.200 + publicTrade + tickers + liquidations; OKX books (with order counts) + trades + mark/funding; sequence-gap detection with resubscribe. | WS |  |
+| Coinbase L2 + matches stream; L3 snapshot polling | ● |  |  |  | ● |  | Verified | Top-50 L2 + matches (maker side inverted to aggressor); every resting order via polled REST level-3 snapshot. | L2 + L3 snapshots | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
+| Generic feed interface & multi-venue instrument registry | ● |  |  |  |  |  | Tested | Venue-agnostic sessions: BINANCE, BINANCEF, BYBIT, OKX, COINBASE, AGG ids; sizes normalised to base units. | — |  |
+| Venue liquidity share (Multibook) | ● |  |  |  |  |  | Implemented | Resting size within ±0.5% per venue. | L2 multi-venue |  |
+| Venue-tagged multi-venue tape | ● |  |  |  |  |  | Verified | Prints from different venues are never merged. | trades |  |
+| Tick strategies: stacked-imbalance, absorption fade, sweep+OBI |  |  |  | ● | ● |  | Tested | Strategies on closed footprint bars and live flow events with decision latency. | recordings / historical trades |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 31 | 24 | 1 |
-| Sierra Chart | 47 | 42 | 1 |
+| Bookmap | 34 | 31 | 0 |
+| Sierra Chart | 47 | 43 | 0 |
 | Jigsaw | 28 | 25 | 1 |
-| MotiveWave | 66 | 58 | 1 |
-| DeepCharts | 53 | 45 | 2 |
+| MotiveWave | 67 | 61 | 0 |
+| DeepCharts | 54 | 49 | 1 |
 | Bloomberg | 37 | 34 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

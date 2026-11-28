@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 38 |
-| Tested | 39 |
-| Implemented | 40 |
-| Planned | 13 |
+| Verified | 45 |
+| Tested | 41 |
+| Implemented | 41 |
+| Planned | 9 |
 | Researched | 2 |
-| Blocked by external limitation | 5 |
-| **Total** | **137** |
+| Blocked by external limitation | 3 |
+| **Total** | **141** |
 
 ## Heatmap
 
@@ -29,8 +29,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F009 | Time & price zoom, pan, auto-recentre, follow | Implemented | HM | — | M |  |  |
 | F010 | Crosshair data tooltip (resting size at cursor) | Implemented | HM | L2 | S |  |  |
 | F011 | Aggregated / cumulative depth view | Planned | — | L2 | S |  |  |
-| F012 | Multibook (cross-exchange aggregated book) | Planned | — | L2 multi-venue | L |  |  |
-| F013 | Large Lot Tracker (largest single order) | Blocked by external limitation | — | MBO | M |  | Binance/Bybit/OKX publish MBP only. Coinbase "full" channel is L3 — planned connector. |
+| F012 | Multibook (cross-exchange aggregated book) | Verified | AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts | L2 multi-venue | L |  |  |
+| F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 
 ## Footprint
 
@@ -64,7 +64,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F034 | Configurable columns & ladder compression | Implemented | DOM › columns / ×tick | — | M |  |  |
 | F035 | Click-to-trade (limit/stop by side), cancel at price | Implemented | DOM | simulated | M |  |  |
 | F036 | Depth totals, spread, OBI, net pull/stack footer | Implemented | DOM footer | calculated | S |  |  |
-| F037 | Number of orders per level | Blocked by external limitation | — | order counts | S |  |  |
+| F037 | Number of orders per level | Verified | DOM › #Ord (OKX live; Coinbase MBO snapshot) | order counts | S |  |  |
 | F038 | Queue position estimate for working orders | Tested | PAPER › Orders › queue ahead | simulated | M |  |  |
 
 ## Tape
@@ -76,6 +76,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F041 | Block / large trade highlight (auto percentile) | Implemented | QR › block | trades | S |  |  |
 | F042 | Pace of tape & market balance | Verified | QR header · OF panel | calculated | M |  |  |
 | F043 | Summary tape (one row per inside move) | Planned | — | trades + L1 | S |  |  |
+| F140 | Venue-tagged multi-venue tape | Verified | QR on AGG: | trades | S |  |  |
 
 ## Order-flow analytics
 
@@ -89,6 +90,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F049 | Iceberg candidates (MBP heuristic) | Tested | OF events · HM ◇ | estimated | M |  | Heuristic; true iceberg detection needs MBO. |
 | F050 | Liquidity pulled / added events | Implemented | OF events · HM ✕ | L2 + trades | M |  |  |
 | F051 | Stop-run detection | Planned | — | trades | M |  |  |
+| F139 | Venue liquidity share (Multibook) | Implemented | OF dashboard on AGG: | L2 multi-venue | S |  |  |
 
 ## Profiles
 
@@ -171,8 +173,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F101 | Benchmark comparison, full metric set, assumption disclosure | Verified | BT | calculated | M |  |  |
 | F102 | Strategy templates (5) + formula strategies | Verified | BT | calculated | M |  |  |
 | F103 | Saved runs / strategy versioning & comparison | Implemented | BT › Runs | — | S |  |  |
-| F104 | Tick-level / order-book backtesting on recordings | Planned | — | recordings | XL |  |  |
+| F104 | Tick-level / order-book backtesting on recordings | Verified | TBT · quant/tickBacktest.ts | recordings | XL |  |  |
 | F105 | Portfolio-level (multi-asset) backtests | Planned | — | klines | L |  |  |
+| F141 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI | Tested | TBT | recordings / historical trades | M | tickBacktest.test.ts |  |
 
 ## Replay
 
@@ -228,6 +231,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F133 | Binance depth sync with sequence-gap detection & resync | Verified | data/binance.ts · DepthSync | L2 | M | orderbook.test.ts |  |
 | F134 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog | Implemented | data/ws.ts | — | M |  |  |
 | F135 | REST rate limiting & retry (429/418) | Implemented | data/ws.ts | — | S |  |  |
-| F136 | Bybit / OKX streaming connectors (trades, books) | Planned | — | WS | L |  |  |
-| F137 | Coinbase L3 (market-by-order) connector | Planned | — | L3 | L |  |  |
+| F136 | Bybit / OKX streaming connectors (trades, books) | Verified | data/venues.ts (BYBIT:, OKX:) | WS | L | venues.test.ts |  |
+| F137 | Coinbase L2 + matches stream; L3 snapshot polling | Verified | data/venues.ts (COINBASE:) · DOM › MBO | L2 + L3 snapshots | L | venues.test.ts | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
+| F138 | Generic feed interface & multi-venue instrument registry | Tested | data/feeds.ts · data/instruments.ts | — | M | venues.test.ts |  |
 
