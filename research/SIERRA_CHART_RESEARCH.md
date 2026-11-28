@@ -1,0 +1,45 @@
+# Sierra Chart — Research Dossier
+
+Research date: 2026-11-28. Sources: sierrachart.com docs — NumbersBars.php (partly verbatim, partly via summary), StudiesReference.php (full), ChartSettings.php (bar period section), ChartTrading.html, GlobalTradeSettings.html, Contents.php. ChartTradingDOM.php / SierraChartTradingDOM.php → 404.
+
+## 1. Numbers Bars (footprint)
+Sierra Chart's footprint. Needs intraday 1-tick data, does **not** need depth. Up to **3 numbers columns** per bar + up to 3 pullback columns.
+
+### 1.1 Text types per column
+No Text · Bid Vol x Ask Vol (delimiters: x, |, space, double space) · Ask Vol Bid Vol Difference (delta per price) · Ask Vol Bid Vol Difference **Diagonal** (+ Bid Side / Ask Side / Dominant Side variants) · Volume · Trades · Dominant Side Volume Percent · Price.
+
+**Diagonal comparison** (key definition): Bid at price P vs Ask at P+1 tick; Ask at P vs Bid at P−1 tick. This is the standard "diagonal imbalance" used across all platforms.
+
+### 1.2 Background types
+Full · Dominant side (+outline) · Volume Profile (+outline, right aligned) · Ask-Bid difference profile · Ask/Bid split profile · Volume profile across all columns · split profile across bid & ask.
+
+### 1.3 Colouring methods (21 background / 20 text)
+Volume %, Trades %, AskVol/BidVol %, dominant-vs-volume-at-price %, above/at-or-below last, dominant side %, diagonal dominant %, diagonal difference (actual), diagonal difference % of bar range, volume actual, trades actual, dominant actual, difference actual, separate ask/bid actual, separate diagonal %, separate %, dominant total volume actual, difference % of max dominant side, diagonal dominant actual.
+Each column: 4 Up + 4 Down colour ranges (Range 0–3), **Percent compare thresholds** (default .25/.50/.75; diagonal ratio examples 1.5/2/3) and **Actual volume thresholds** (e.g. 100/200/300).
+
+### 1.4 Other inputs
+Bold threshold · text threshold · minimum volume compare threshold · "Enable diagonal compare with no data at high/low" · "Bid/Ask ratios with zeros as ones" · highlight max/min (based on total/bid/ask/delta/trades/price) from bar or daily data · POC highlight (none / column N / all / with extension line until future intersection = **naked POC**) · highlight equal bid & ask · **highlight nonzero bid&ask at high/low** (= unfinished auction detection) · open/close markers (arrows, bars, boxes, candle body) · last trade highlight · font size auto min/max · large number formatting · volume multiplier · pullback columns (live developing high/low pullback delta) · volume filtering (filter trade completely or not).
+
+### 1.5 Numbers Bars Calculated Values (per-bar statistics) — ~69 values
+Delta, total, delta change, positive/negative delta totals, ask total, bid total, max/min delta within bar, cumulative delta (day / all), delta %, number of trades, total volume, volume per trade, volume per price, ask %, bid %, POC volume, POC price, CVD high/low, delta to max/min, tick delta, cumulative tick delta, finish delta, volume/sec, high/low pullback delta, CD minus delta, cumulative volume, range, diagonal positive/negative delta sums, low bid %, high ask %, up/down tick volume and difference, average bid/ask trade size, bid/ask volume per second, median ask/bid volume, dominant %, average nonzero ask/bid, delta per tick, **sum bid pull/stack, sum ask pull/stack**, pull/stack sum diff, volume above/below POC, time since touched high/low, average ask/bid volume per price, bar duration, daily/weekly range.
+
+## 2. Trading DOM
+Columns (verbatim names): Price · Buy Order · Sell Order · Last Size · Cumulative Last Size · Combined Bid/Ask Size · Bid Size · Ask Size · Bid Size/Buy · Ask Size/Sell · Profit & Loss · Recent Bid Volume · Recent Ask Volume · Current Traded Bid Volume · Current Traded Ask Volume · Current Traded Total Volume · Current Traded Ask Minus Bid Volume · Current Traded Diagonal Ask Minus Bid · **Bid/Ask/Combined Market Depth Pulling/Stacking** · Label · Bid/Ask Number of Orders · Bid/Ask/Combined Market Orders · General Purpose 1/2.
+Column options: title, alignment, auto sizing, show volume bars, size suffix, reorder, vertical lines, **combining price levels** (ladder aggregation).
+Settings: depth totals, spread, depth %, clear current volume on new position, recent bid/ask timeout ms, reset recent volume on bid/ask change, max pulling/stacking levels, limit pull/stack to current depth, add trade volume to pull/stack, recenter.
+Pulling/Stacking definition: change in displayed size at a price since a reference (e.g. since last time price was at level) — net of trades if "Add trade volume" is on (so that consumption by trades is not counted as pulling). Veltrix implements this precisely: `pullStack = Δsize + tradedVolumeAtLevel` (when compensation is on).
+Trading features: chart trading (right-click entry), stop-limit, OCO, attached orders (brackets), drag-to-modify, estimated position in queue, P&L open/daily/closed, daily volume profile on DOM, market-depth historical graph.
+
+## 3. Bar period types (intraday)
+Days-Mins-Secs (incl. seconds & ms) · Volume per bar · Number of trades per bar · Range: Standard / New Bar on Range Met / True / Fill Gaps / Open=Close / New Bar on Range Met & Open=Close · Reversal (amount-minLength) · Renko · Aligned Renko · Flex Renko (+ inverse) · **Delta volume per bar** · **Price change bar** · Monthly · Point & Figure (box-reversal) · Gap fill options. Historical: weekly, monthly, quarterly, yearly, days per bar.
+Additional chart styles via studies: Heikin-Ashi (+smoothed), Kagi, Three Line Break, P&F, Renko enhanced, Value Chart, candles without tails.
+
+## 4. Studies (≈500 entries, alphabetical on the reference page)
+Categories (Veltrix grouping): order flow/tick (Ask/Bid volume, cumulative delta bars by volume/trades/up-down tick, large volume trade indicator, number of trades bid/ask, volume by price, VbP threshold alerts, market depth historical graph, bid ask depth bars), volume-based oscillators (CMF, Chaikin, OBV, PVT, MFI, Force, Klinger, NVI/PVI, A/D, EOM), ~25 moving averages (SMA, EMA, WMA, DEMA, TEMA, Hull, ALMA, KAMA/adaptive, VIDYA, ZLEMA, T3, Wilder, triangular, sine-weighted, VWMA, EVWMA, linear regression, median), oscillators (RSI variants, Stoch variants, Stoch RSI, MACD variants, CCI, Williams %R, Ultimate, TSI, TRIX, ROC, momentum, Aroon, ADX/DMI, Vortex, Fisher, Ehlers cycles, Laguerre, Schaff, KDJ, CMO), volatility (Bollinger + bandwidth/%B/squeeze, Keltner, Donchian, ATR, historical volatility, STARC, std-error bands), structure (zig-zag, swing H/L, pivots, initial balance, TPO, value area lines, daily OHLC, Murrey, Square of 9), multi-chart arithmetic (spread, ratio, sum, overlay, correlation, covariance, z-score, R²), trading stats studies, spreadsheet/custom DLL studies, write-to-file.
+Full alphabetical list lives in the source page; Veltrix implements the core statistical engine so most become parameterisations of shared primitives.
+
+## 5. Other notable capabilities
+Spreadsheets (formula studies), ACSIL C++ custom studies (DLL), chart replay, Trade Activity Log, Trade Service simulation, Chartbooks (workspaces), multiple chart linking.
+
+## Crypto applicability
+All footprint/DOM/bar-type features are fully reproducible from free exchange trade + depth streams. "Number of orders" columns need MBO/L3 (Coinbase/Kraken L3 publicly available; Binance/Bybit/OKX: OKX books show order count per level — usable for "Number of Orders" on OKX).
