@@ -8,13 +8,18 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Order counts per level (OKX live) and Coinbase market-by-order snapshots (largest order / counts).
 - ✅ Tick-level backtesting on recordings and historical trade windows (TBT).
 
-## Next (v0.3)
-1. **Coinbase maker-order analytics**: use public `matches` maker/taker order ids with L3 snapshots to track how much of a known resting order executed (true large-order consumption).
+## Done in session 3
+- ✅ Coinbase known-order consumption events (maker ids × L3 snapshot); stop-run heuristic.
+- ✅ Footprint colouring methods (7), anchored VWAP, summary tape.
+- ✅ Tick-backtest parameter sweeps; optimiser & walk-forward in a Web Worker.
+- ✅ Electron desktop shell (`npm run desktop`).
+
+## Next (v0.4)
+1. Installer/packaging for the desktop app and cross-window session sharing (one data connection per instrument for all windows).
 2. **Multibook for spot** (Binance spot USDT + Coinbase USD with explicit USDT/USD conversion from a quoted rate) as a separate, labelled aggregate.
-3. **Tick backtest extensions**: limit-order strategies with queue model, parameter sweeps, walk-forward on recordings.
-4. **Footprint**: remaining Sierra colouring methods, pullback columns, composite/split/merge profiles, anchored VWAP & anchored profile by click.
-5. **Web Workers** for footprint rebuilds and optimisation; performance benchmark suite (synthetic 10k msg/s).
-6. **Desktop shell (Tauri or Electron)**: native multi-window with shared sessions, RSS proxy in main process, file-system recordings.
+3. **Tick backtest extensions**: limit-order entries with the queue model, walk-forward on recordings, multi-recording batches.
+4. **Footprint**: remaining 14 Sierra colouring methods, pullback columns, composite/split/merge profiles, anchored volume profile.
+5. **Workers** for live footprint rebuilds and tick backtests; performance benchmark suite (synthetic 10k msg/s).
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

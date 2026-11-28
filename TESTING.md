@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 121 tests, ~1.5 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 125 tests, ~2 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|

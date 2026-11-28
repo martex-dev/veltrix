@@ -23,15 +23,16 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Multibook scope | Aggregates Binance/Bybit/OKX USDT perps only (spot would cross by basis). Trades merged in arrival order with monotonic timestamp clamping. Coinbase public L2 is top-50 levels and has no sequence numbers (gaps undetectable). |
 | Candles for non-Binance venues | Charts/quant use the Binance market of the same base (labelled 'candles: …'). |
 | Historical trade windows | Binance only (other venues expose only recent trades); backfill depth varies by venue (Bybit: last 1000 trades). |
-| Tick backtests | Single instrument, fixed size; trades-only data fills at last ± N ticks; short recordings are statistically weak. |
+| Tick backtests | Single instrument, fixed size, market entries only; trades-only data fills at last ± N ticks; short recordings are statistically weak. |
+| Order-level fill tracking | Coinbase only; orders placed after the last level-3 snapshot are unknown until the next poll. |
 | Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. |
 | Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |
-| Footprint colouring | 3 of Sierra's 21 background colouring methods implemented. |
+| Footprint colouring | 7 of Sierra's 21 background colouring methods implemented. |
 | Bar backtester | Single instrument; no partial-fill/market-impact model beyond slippage bps (tick backtests use the paper engine's book-walking instead). |
 | Paper engine | Cannot see cancellations ahead in queue (MBP); liquidation price is a simplified isolated-margin estimate; account is local to the browser profile. |
 | Persistence | localStorage + IndexedDB per browser profile; no cloud sync. |
 | Pop-out windows | Each pop-out runs its own data sessions (no cross-window session sharing yet). |
-| Desktop packaging | No Electron/Tauri build yet. |
-| Performance | Main-thread engines; Web Worker offloading planned for multi-symbol heavy workloads. |
+| Desktop packaging | Electron shell runs (`npm run desktop`) but there is no signed installer yet; pop-out windows each open their own data sessions. |
+| Performance | Bar-backtest optimisation/walk-forward run in a Web Worker; live engines and tick backtests still on the main thread (tick backtests yield every 20k events). |
 | Accessibility | Canvas panels are not screen-reader accessible. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |

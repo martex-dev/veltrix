@@ -9,7 +9,8 @@ A professional crypto **order-flow, derivatives and quantitative-research workst
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 121 tests (engines, options, quant, replay determinism, venues, tick backtests, commands)
+npm run desktop    # build + open the Electron desktop app
+npm test           # 125 tests (engines, options, quant, replay determinism, venues, tick backtests, commands)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```

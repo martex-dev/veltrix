@@ -56,3 +56,13 @@ Coinbase's `full`/`level3` WebSocket channels now require authentication (verifi
 
 ## D18 — Tick backtests reuse the live ingest path, with event-time latency
 `runTickBacktest` feeds recorded/historical events through a fresh `MarketSession` so strategies see exactly the engine state they would have live; decisions execute after `latencyMs` of event time via the PaperEngine (book-walking when a recorded book exists; last ± N ticks when trades-only — disclosed).
+
+## D19 — Order-level fills from public data (session 3)
+Coinbase public `matches` carry `maker_order_id`; joining them to the level-3 snapshot (D17) tells us the size of the resting order that was hit, so "x% of a known large resting order consumed" is an OBSERVED event, not a heuristic. "Large" = max(p99, 10× median) of the snapshot — the plain p99 degenerated when most orders had identical sizes (caught by a unit test).
+
+## D20 — Electron shell serves the build from a local HTTP server
+Instead of `file://` (which breaks module workers and relative fetches) the main process serves `dist/` on 127.0.0.1 with a random port, plus the same allow-listed news proxy as the dev server (shared `config/news-feeds.json`). Same-origin `window.open` becomes a native window (multi-monitor pop-outs); everything else opens in the system browser. Electron's install script was approved individually in npm `allowScripts` (only `electron@33.2.1`).
+
+## D21 — Optimisation in a Web Worker
+Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
+
