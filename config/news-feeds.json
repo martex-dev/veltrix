@@ -1,0 +1,7 @@
+{
+  "coindesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+  "cointelegraph": "https://cointelegraph.com/rss",
+  "decrypt": "https://decrypt.co/feed",
+  "theblock": "https://www.theblock.co/rss.xml",
+  "bitcoinmagazine": "https://bitcoinmagazine.com/.rss/full/"
+}

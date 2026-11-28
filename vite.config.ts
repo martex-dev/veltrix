@@ -6,13 +6,8 @@ import react from '@vitejs/plugin-react';
  * cannot fetch them directly. This middleware fetches ONLY allow-listed feed URLs
  * server-side (dev/preview server; the Electron shell will do the same in main).
  */
-export const NEWS_FEEDS: Record<string, string> = {
-  coindesk: 'https://www.coindesk.com/arc/outboundfeeds/rss/',
-  cointelegraph: 'https://cointelegraph.com/rss',
-  decrypt: 'https://decrypt.co/feed',
-  theblock: 'https://www.theblock.co/rss.xml',
-  bitcoinmagazine: 'https://bitcoinmagazine.com/.rss/full/',
-};
+import FEEDS from './config/news-feeds.json';
+export const NEWS_FEEDS: Record<string, string> = FEEDS;
 
 function newsProxy(): Plugin {
   const handler = async (req: any, res: any, next: any) => {
