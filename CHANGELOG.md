@@ -4,6 +4,14 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.2.1 (2026-11-29): Documentation
+
+- Generate the feature registry from code
+- Replay workspace
+- Docs: architecture, decisions and data sources
+- Docs: specification and plan
+- Docs: README, testing and limitations
+
 ## 0.2.0 (2026-11-29): Live data and the first 26 panels
 
 - WebSockets that reconnect, REST with rate limits
