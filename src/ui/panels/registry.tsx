@@ -1,0 +1,54 @@
+import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import type { PanelState } from '../../workspace/store';
+
+export interface PanelProps {
+  p: PanelState;
+  update: (patch: Record<string, any>) => void;
+}
+
+type C = LazyExoticComponent<ComponentType<PanelProps>> | ComponentType<PanelProps>;
+
+const L = (f: () => Promise<any>, name = 'default') => lazy(() => f().then((m) => ({ default: m[name] })));
+
+export interface PanelDef {
+  type: string;
+  mnemonic: string;
+  title: string;
+  group: 'Order flow' | 'Charts' | 'Options' | 'Derivatives' | 'Quant' | 'Terminal' | 'Trading' | 'System';
+  desc: string;
+  comp: C;
+  /** panel needs an instrument symbol (vs a currency or none) */
+  symbolKind: 'instrument' | 'currency' | 'none';
+}
+
+export const PANELS: PanelDef[] = [
+  { type: 'heatmap', mnemonic: 'HM', title: 'Liquidity Heatmap', group: 'Order flow', desc: 'Order-book history heatmap with trade bubbles, BBO, COB, volume strip, flow events', comp: L(() => import('./HeatmapPanel')), symbolKind: 'instrument' },
+  { type: 'footprint', mnemonic: 'FP', title: 'Footprint', group: 'Order flow', desc: 'Bid×Ask / delta / volume / profile footprint, all bar types, imbalances, stacked zones, UA, nPOC', comp: L(() => import('./FootprintPanel')), symbolKind: 'instrument' },
+  { type: 'dom', mnemonic: 'DOM', title: 'DOM Ladder', group: 'Order flow', desc: 'Depth & sales ladder: pulling/stacking, current/recent traded, volume profile, click-trading (SIM)', comp: L(() => import('./DomPanel')), symbolKind: 'instrument' },
+  { type: 'tape', mnemonic: 'QR', title: 'Time & Sales', group: 'Order flow', desc: 'Reconstructed or raw tape with filters, block highlighting, pace of tape', comp: L(() => import('./TapePanel')), symbolKind: 'instrument' },
+  { type: 'ofstats', mnemonic: 'OF', title: 'Order-Flow Dashboard', group: 'Order flow', desc: 'Pace of tape, market balance, OBI, liquidity sentiment, vol regime, CVD, event log', comp: L(() => import('./OrderFlowStatsPanel')), symbolKind: 'instrument' },
+  { type: 'profile', mnemonic: 'VAP', title: 'Volume Profile / TPO', group: 'Order flow', desc: 'Volume, delta and TPO market profile with POC/VA/HVN/LVN/IB/single prints', comp: L(() => import('./ProfilePanel')), symbolKind: 'instrument' },
+  { type: 'chart', mnemonic: 'GP', title: 'Chart', group: 'Charts', desc: 'Candles/OHLC/line/Heikin-Ashi/Renko, 35 studies, VFL custom studies, drawings', comp: L(() => import('./ChartPanel')), symbolKind: 'instrument' },
+  { type: 'omon', mnemonic: 'OMON', title: 'Option Monitor', group: 'Options', desc: 'Deribit options chain with Greeks, IV, OI, P/C, max pain', comp: L(() => import('./OptionsPanels'), 'OptionChainPanel'), symbolKind: 'currency' },
+  { type: 'ovdv', mnemonic: 'OVDV', title: 'Volatility', group: 'Options', desc: 'IV smile, term structure, 25Δ RR/BF, surface, DVOL IV rank/percentile', comp: L(() => import('./OptionsPanels'), 'VolPanel'), symbolKind: 'currency' },
+  { type: 'gex', mnemonic: 'GEX', title: 'Gamma Exposure', group: 'Options', desc: 'GEX/DEX/vanna/charm by strike, gamma flip, OI distribution — explicit dealer assumptions', comp: L(() => import('./OptionsPanels'), 'GexPanel'), symbolKind: 'currency' },
+  { type: 'oflow', mnemonic: 'OFLOW', title: 'Options Flow', group: 'Options', desc: 'Live options trades, premium, size/OI, block flags, unusual-activity score', comp: L(() => import('./OptionsPanels'), 'OptionsFlowPanel'), symbolKind: 'currency' },
+  { type: 'osb', mnemonic: 'OSB', title: 'Option Strategy Builder', group: 'Options', desc: 'Multi-leg payoff, scenario (time/IV), position Greeks, break-evens', comp: L(() => import('./OptionsPanels'), 'StrategyBuilderPanel'), symbolKind: 'currency' },
+  { type: 'deriv', mnemonic: 'DERIV', title: 'Derivatives', group: 'Derivatives', desc: 'Funding, OI, long/short, taker ratio, basis, liquidations, cross-exchange comparison', comp: L(() => import('./TerminalPanels'), 'DerivativesPanel'), symbolKind: 'instrument' },
+  { type: 'wei', mnemonic: 'WEI', title: 'Market Monitor', group: 'Terminal', desc: 'Majors monitor & heat map (IMAP)', comp: L(() => import('./TerminalPanels'), 'MarketMonitorPanel'), symbolKind: 'none' },
+  { type: 'scrn', mnemonic: 'SCRN', title: 'Screener', group: 'Terminal', desc: 'Filter all USDT markets by change, volume, funding; sortable (MOST)', comp: L(() => import('./TerminalPanels'), 'ScreenerPanel'), symbolKind: 'none' },
+  { type: 'news', mnemonic: 'N', title: 'News', group: 'Terminal', desc: 'Crypto news aggregator with search and topic tags (TOP / NSE)', comp: L(() => import('./TerminalPanels'), 'NewsPanel'), symbolKind: 'none' },
+  { type: 'des', mnemonic: 'DES', title: 'Instrument Description', group: 'Terminal', desc: 'Contract specification and data streams for an instrument', comp: L(() => import('./TerminalPanels'), 'DescriptionPanel'), symbolKind: 'instrument' },
+  { type: 'quant', mnemonic: 'QNT', title: 'Quant Research', group: 'Quant', desc: 'Return distributions, moments, VaR/CVaR, Hurst, ACF, realised-vol estimators, CSV export', comp: L(() => import('./QuantPanels'), 'QuantResearchPanel'), symbolKind: 'instrument' },
+  { type: 'corr', mnemonic: 'CORR', title: 'Correlation / COMP', group: 'Quant', desc: 'Correlation matrix, betas, normalised comparison, rolling correlation', comp: L(() => import('./QuantPanels'), 'CorrelationPanel'), symbolKind: 'none' },
+  { type: 'bt', mnemonic: 'BT', title: 'Backtest Lab', group: 'Quant', desc: 'Event-driven backtests with costs/funding, optimiser, genetic, walk-forward, Monte Carlo, run comparison', comp: L(() => import('./QuantPanels'), 'BacktestPanel'), symbolKind: 'instrument' },
+  { type: 'study', mnemonic: 'STUDY', title: 'Study Editor (VFL)', group: 'Quant', desc: 'Write custom indicators in the Veltrix Formula Language and push them to charts', comp: L(() => import('./QuantPanels'), 'StudyEditorPanel'), symbolKind: 'instrument' },
+  { type: 'paper', mnemonic: 'PAPER', title: 'Paper Trading', group: 'Trading', desc: 'Simulated orders, brackets/OCO, positions, fills, fees, funding, risk limits', comp: L(() => import('./WorkflowPanels'), 'PaperPanel'), symbolKind: 'instrument' },
+  { type: 'alerts', mnemonic: 'ALRT', title: 'Alerts', group: 'Trading', desc: 'Price, formula, order-flow event and funding alerts with log', comp: L(() => import('./WorkflowPanels'), 'AlertsPanel'), symbolKind: 'none' },
+  { type: 'replay', mnemonic: 'REPLAY', title: 'Record & Replay', group: 'System', desc: 'Record live trades+book, replay deterministically, or load historical trade windows', comp: L(() => import('./WorkflowPanels'), 'ReplayPanel'), symbolKind: 'none' },
+  { type: 'diag', mnemonic: 'DIAG', title: 'Data Diagnostics', group: 'System', desc: 'Provenance of every stream: source, type, precision, coverage, status, gaps, limitations', comp: L(() => import('./WorkflowPanels'), 'DiagnosticsPanel'), symbolKind: 'none' },
+  { type: 'help', mnemonic: 'HELP', title: 'Features & Help', group: 'System', desc: 'Feature parity matrix vs. the six reference platforms, commands, shortcuts', comp: L(() => import('./WorkflowPanels'), 'FeatureRegistryPanel'), symbolKind: 'none' },
+];
+
+export const PANEL_BY_TYPE = Object.fromEntries(PANELS.map((p) => [p.type, p]));
+export const PANEL_BY_MNEMONIC = Object.fromEntries(PANELS.map((p) => [p.mnemonic, p]));

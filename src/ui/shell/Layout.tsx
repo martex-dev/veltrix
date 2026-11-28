@@ -1,0 +1,224 @@
+import { Suspense, useRef, useState, Component, type ReactNode } from 'react';
+import { useWS, LINK_COLORS, type LayoutNode, type PanelState, type LinkGroup } from '../../workspace/store';
+import { PANEL_BY_TYPE, PANELS } from '../panels/registry';
+
+class Boundary extends Component<{ children: ReactNode; name: string }, { err: string | null }> {
+  state = { err: null as string | null };
+  static getDerivedStateFromError(e: any) {
+    return { err: String(e?.message ?? e) };
+  }
+  componentDidCatch(e: any) {
+    console.error('[panel]', this.props.name, e);
+  }
+  render() {
+    if (this.state.err)
+      return (
+        <div className="empty">
+          <div className="err">Panel “{this.props.name}” crashed</div>
+          <div className="mono dim" style={{ fontSize: 10.5 }}>
+            {this.state.err}
+          </div>
+          <button onClick={() => this.setState({ err: null })}>Reload panel</button>
+        </div>
+      );
+    return this.props.children;
+  }
+}
+
+export function PanelHost({ p, onUpdate }: { p: PanelState; onUpdate?: (patch: Record<string, any>) => void }) {
+  const def = PANEL_BY_TYPE[p.type];
+  const updateSettings = useWS((s) => s.updateSettings);
+  if (!def) return <div className="empty">Unknown panel type {p.type}</div>;
+  const Comp = def.comp as any;
+  return (
+    <Boundary name={def.title}>
+      <Suspense fallback={<div className="empty">Loading {def.title}…</div>}>
+        <Comp p={p} update={onUpdate ?? ((patch: Record<string, any>) => updateSettings(p.id, patch))} />
+      </Suspense>
+    </Boundary>
+  );
+}
+
+let dragPid: string | null = null;
+
+function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; panels: Record<string, PanelState> }) {
+  const { activateTab, closePanel, movePanel, updatePanel, addPanel } = useWS.getState();
+  const [zone, setZone] = useState<null | 'center' | 'left' | 'right' | 'top' | 'bottom'>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; pid?: string } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const active = panels[node.active] ? node.active : node.panels[0];
+  const calcZone = (e: React.DragEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width,
+      y = (e.clientY - r.top) / r.height;
+    if (x < 0.22) return 'left';
+    if (x > 0.78) return 'right';
+    if (y < 0.22) return 'top';
+    if (y > 0.78) return 'bottom';
+    return 'center';
+  };
+  const zoneStyle: Record<string, React.CSSProperties> = { center: { inset: '20%' }, left: { left: 0, top: 0, bottom: 0, width: '50%' }, right: { right: 0, top: 0, bottom: 0, width: '50%' }, top: { left: 0, right: 0, top: 0, height: '50%' }, bottom: { left: 0, right: 0, bottom: 0, height: '50%' } };
+  return (
+    <div
+      className="tabs"
+      ref={ref}
+      onDragOver={(e) => {
+        if (!dragPid) return;
+        e.preventDefault();
+        setZone(calcZone(e));
+      }}
+      onDragLeave={(e) => {
+        if (!ref.current?.contains(e.relatedTarget as Node)) setZone(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        if (dragPid && zone) movePanel(dragPid, node.id, zone);
+        dragPid = null;
+        setZone(null);
+      }}
+    >
+      <div className="tabbar" onDoubleClick={(e) => e.target === e.currentTarget && setMenu({ x: e.clientX, y: e.clientY })}>
+        {node.panels.map((pid) => {
+          const p = panels[pid];
+          if (!p) return null;
+          const def = PANEL_BY_TYPE[p.type];
+          const sym = def?.symbolKind === 'instrument' ? (p.link ? useWS.getState().links[p.link] : p.symbol)?.split(':')[1] : def?.symbolKind === 'currency' ? p.settings.cur ?? 'BTC' : '';
+          return (
+            <div
+              key={pid}
+              className={'tab' + (pid === active ? ' active' : '')}
+              draggable
+              onDragStart={(e) => {
+                dragPid = pid;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', pid);
+              }}
+              onDragEnd={() => (dragPid = null)}
+              onClick={() => activateTab(node.id, pid)}
+              onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, pid }))}
+              onAuxClick={(e) => e.button === 1 && closePanel(pid)}
+            >
+              {def?.symbolKind !== 'none' && (
+                <span
+                  className="linkdot"
+                  title={p.link ? `Link group ${p.link} (click to cycle, 0 = unlinked)` : 'Unlinked (click to link)'}
+                  style={{ background: LINK_COLORS[p.link], opacity: p.link ? 1 : 0.5 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const next = ((p.link + 1) % 5) as LinkGroup;
+                    const cur = p.link ? useWS.getState().links[p.link] : p.symbol;
+                    updatePanel(pid, { link: next, symbol: cur ?? p.symbol });
+                  }}
+                />
+              )}
+              <span className="mn">{def?.mnemonic}</span>
+              <span>{def?.title ?? p.type}</span>
+              {sym && <span className="dim mono" style={{ fontSize: 10 }}>{sym}</span>}
+              <span className="x" onClick={(e) => (e.stopPropagation(), closePanel(pid))} title="Close">
+                ✕
+              </span>
+            </div>
+          );
+        })}
+        <button className="ghost" style={{ height: 20, padding: '0 6px', marginLeft: 2 }} title="Add panel to this stack" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
+          +
+        </button>
+      </div>
+      <div className="panelbody">{active && panels[active] && <PanelHost key={active} p={panels[active]} />}</div>
+      {zone && (
+        <div className="dropzone">
+          <div className="z" style={zoneStyle[zone]} />
+        </div>
+      )}
+      {menu && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))} />
+          <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 420), maxHeight: 420, overflow: 'auto' }}>
+            {menu.pid && (
+              <>
+                <div
+                  className="mi"
+                  onClick={() => {
+                    const p = panels[menu.pid!];
+                    const sym = p.link ? useWS.getState().links[p.link] : p.symbol;
+                    const q = new URLSearchParams({ popout: p.type, symbol: sym ?? '', settings: btoa(unescape(encodeURIComponent(JSON.stringify(p.settings)))) });
+                    window.open(`${location.pathname}?${q}`, '_blank', 'width=1100,height=760');
+                    setMenu(null);
+                  }}
+                >
+                  Pop out (new window) <span className="dim">multi-monitor</span>
+                </div>
+                <div className="mi" onClick={() => (closePanel(menu.pid!), setMenu(null))}>
+                  Close panel
+                </div>
+                <div className="mh">Add to this stack</div>
+              </>
+            )}
+            {PANELS.map((d) => (
+              <div key={d.type} className="mi" onClick={() => (addPanel(d.type, { target: node.id, link: d.symbolKind === 'instrument' ? 1 : 0 }), setMenu(null))}>
+                <span>{d.title}</span>
+                <span className="mono acc-t">{d.mnemonic}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Split({ node, panels }: { node: Extract<LayoutNode, { kind: 'split' }>; panels: Record<string, PanelState> }) {
+  const resize = useWS((s) => s.resize);
+  const ref = useRef<HTMLDivElement>(null);
+  const [dragK, setDragK] = useState(-1);
+  const onDown = (k: number) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    const r = ref.current!.getBoundingClientRect();
+    const total = node.dir === 'row' ? r.width : r.height;
+    const start = node.dir === 'row' ? e.clientX : e.clientY;
+    const s0 = [...node.sizes];
+    setDragK(k);
+    const move = (ev: MouseEvent) => {
+      const d = ((node.dir === 'row' ? ev.clientX : ev.clientY) - start) / total;
+      const a = Math.max(0.05, s0[k] + d),
+        b = Math.max(0.05, s0[k + 1] - d);
+      const sizes = [...s0];
+      const sum = s0[k] + s0[k + 1];
+      sizes[k] = (a / (a + b)) * sum;
+      sizes[k + 1] = (b / (a + b)) * sum;
+      resize(node.id, sizes);
+    };
+    const up = () => {
+      setDragK(-1);
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  return (
+    <div ref={ref} className={'split' + (node.dir === 'col' ? ' col' : '')}>
+      {node.children.map((c, i) => (
+        <div key={c.id} style={{ display: 'contents' }}>
+          <div style={{ flex: `${node.sizes[i]} 1 0`, minWidth: 0, minHeight: 0, display: 'flex' }}>
+            <Node node={c} panels={panels} />
+          </div>
+          {i < node.children.length - 1 && <div className={'gutter' + (dragK === i ? ' drag' : '')} onMouseDown={onDown(i)} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Node({ node, panels }: { node: LayoutNode; panels: Record<string, PanelState> }) {
+  if (node.kind === 'split') return <Split node={node} panels={panels} />;
+  if (!node.panels.length)
+    return (
+      <div className="tabs">
+        <div className="empty">
+          Empty workspace — press <span className="mono acc-t">Ctrl+K</span> or type a command like <span className="mono acc-t">FP</span> in the command line.
+        </div>
+      </div>
+    );
+  return <Tabs node={node} panels={panels} />;
+}
