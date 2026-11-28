@@ -69,4 +69,23 @@ describe('DepthSync (Binance procedure)', () => {
     expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 106, lastSeq: 110, prevSeq: 105 })).toBe('apply');
     expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 113, lastSeq: 115, prevSeq: 112 })).toBe('gap');
   });
+
+  it('futures: snapshot newer than every buffered diff → next live diff validated by straddle, not pu', () => {
+    const s = new DepthSync('futures');
+    s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 90, lastSeq: 95, prevSeq: 89 });
+    const r = s.onSnapshot(100); // buffer entirely older → nothing to apply
+    expect(r.ok).toBe(true);
+    expect(r.apply.length).toBe(0);
+    // first live diff straddles 100 but its pu (97) != 100 — must still apply
+    expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 98, lastSeq: 104, prevSeq: 97 })).toBe('apply');
+    expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 105, lastSeq: 109, prevSeq: 104 })).toBe('apply');
+    expect(s.gaps).toBe(0);
+  });
+  it('spot: snapshot newer than buffer → stale diffs skipped, straddling diff applied', () => {
+    const s = new DepthSync('spot');
+    expect(s.onSnapshot(50).ok).toBe(true);
+    expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 40, lastSeq: 50 })).toBe('stale');
+    expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 51, lastSeq: 55 })).toBe('apply');
+    expect(s.onDiff({ ts: 0, bids: [], asks: [], firstSeq: 56, lastSeq: 60 })).toBe('apply');
+  });
 });

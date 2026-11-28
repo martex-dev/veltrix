@@ -24,15 +24,19 @@ export class OrderBook {
   ready = false;
   updates = 0;
 
+  private dec: number;
   constructor(tick: number) {
     this.tick = tick;
+    // decimals of the tick size, so prices round-trip exactly (0.1 → 1, 1e-8 → 8)
+    const s = tick.toString();
+    this.dec = s.includes('e-') ? parseInt(s.split('e-')[1], 10) : (s.split('.')[1] ?? '').length;
   }
 
   toPi(price: number) {
     return Math.round(price / this.tick);
   }
   toPrice(pi: number) {
-    return +(pi * this.tick).toFixed(12);
+    return +(pi * this.tick).toFixed(this.dec);
   }
 
   reset() {
@@ -193,6 +197,8 @@ export class DepthSync {
   private buffer: DepthDiff[] = [];
   private synced = false;
   private lastSeq = 0;
+  /** snapshot id still awaiting its straddling first diff (no buffered diff covered it) */
+  private pendingSnap = 0;
   gaps = 0;
   /** 'spot' uses U == prev u + 1; 'futures' uses pu == prev u */
   constructor(private mode: 'spot' | 'futures' = 'spot') {}
@@ -205,6 +211,7 @@ export class DepthSync {
     this.buffer = [];
     this.synced = false;
     this.lastSeq = 0;
+    this.pendingSnap = 0;
   }
 
   /** returns diffs ready to apply after a snapshot is loaded */
@@ -230,6 +237,8 @@ export class DepthSync {
     this.buffer = [];
     this.synced = true;
     this.lastSeq = out.length ? out[out.length - 1].lastSeq ?? seq : seq;
+    // if nothing buffered covered the snapshot yet, the next live diff must straddle it
+    this.pendingSnap = out.length ? 0 : seq;
     return { apply: out, ok: true };
   }
 
@@ -244,6 +253,23 @@ export class DepthSync {
       return 'buffer';
     }
     const last = d.lastSeq ?? 0;
+    if (this.pendingSnap) {
+      const seq = this.pendingSnap,
+        U = d.firstSeq ?? 0;
+      const fut = this.mode === 'futures';
+      if (fut ? last < seq : last <= seq) return 'stale';
+      const straddles = fut ? U <= seq && last >= seq : U <= seq + 1 && last >= seq + 1;
+      if (!straddles) {
+        this.gaps++;
+        this.synced = false;
+        this.pendingSnap = 0;
+        this.buffer = [d];
+        return 'gap';
+      }
+      this.pendingSnap = 0;
+      this.lastSeq = last;
+      return 'apply';
+    }
     if (last <= this.lastSeq) return 'stale';
     const contiguous =
       this.mode === 'futures' && d.prevSeq !== undefined ? d.prevSeq === this.lastSeq : (d.firstSeq ?? 0) <= this.lastSeq + 1;
