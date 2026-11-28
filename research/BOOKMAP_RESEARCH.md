@@ -1,0 +1,67 @@
+# Bookmap — Research Dossier
+
+Research date: 2026-11-28. Method: official Bookmap knowledge base pages fetched and read (listed below); feature page; third-party pages only where noted. Descriptions are paraphrased.
+
+## Sources read
+| Page | Status |
+|---|---|
+| bookmap.com/knowledgebase/docs/KB-SettingUpAndOperating-HeatmapMainChart | read |
+| .../KB-SettingUpAndOperating-HeatmapSupportingFeatures | read |
+| .../KB-SettingUpAndOperating-HeatmapSettings | read |
+| .../KB-SettingUpAndOperating-HeatmapTradedVolumeVisualization | read |
+| .../KB-Indicators-CVD | read |
+| .../KB-Indicators-LLT (Large Lot Tracker) | read |
+| .../KB-Indicators-Imbalance | read |
+| .../KB-Multibook-Introduction | read |
+| bookmap.com/features | read |
+| .../KB-SettingUpAndOperating-COB | 404 |
+| Iceberg tracker, VWAP/POC, Replay run modes, Columns, Colour settings | **not yet read — see RESEARCH_GAPS.md** |
+
+Legend for "Data": **D** = MBP depth (L2), **MBO** = market-by-order (L3), **T** = trades, **C** = calculated.
+Legend for "Crypto/free": ✅ fully reproducible with free crypto data, ◐ partially / approximated, ❌ needs data not freely available.
+
+## 1. Main chart (heatmap)
+| # | Feature | Behaviour | Data | Config options | Crypto/free | Veltrix approach |
+|---|---|---|---|---|---|---|
+| B1 | Liquidity heatmap | Time on X, price on Y; each cell is coloured by resting size at that price at that time. Shows current and historical book. | D | colour map, intensity, greyscale, upper/lower cut-off, contrast, smoothing | ✅ (from moment of subscription; history only where *we* recorded it) | Canvas heatmap over a ring buffer of book snapshots (column per sampling interval). |
+| B2 | Colour maps | Default black→blue→yellow→orange→red; two legacy greyscale maps. | C | dropdown | ✅ | Multiple palettes (Veltrix, Thermal, Greyscale, Mono-bid/ask). |
+| B3 | Upper / lower cut-off | Sizes ≥ upper cut-off rendered at solid max colour; ≤ lower at min. Mode: percentile (e.g. 95% = top 5%) adapting to book, or absolute contract count. | C | slider %, absolute, "display lower cutoff" | ✅ | Percentile (adaptive over visible window) or absolute mode. |
+| B4 | Auto contrast | Algorithm adjusts contrast from max book size and price distribution; re-adjust interval configurable or on every recentre. | C | contrast, brightness, adjust interval | ✅ | Auto-normalisation per visible window w/ gamma/contrast sliders. |
+| B5 | Vertical smoothing | Auto (zoom-dependent), Manual (strength), None. | C | mode, strength | ✅ | Optional vertical blur on aggregated rows. |
+| B6 | Aggregate market depth | Each level shows own size + cumulative size of all levels nearer to BBO. | D | checkbox | ✅ | "Cumulative" heatmap mode. |
+| B7 | Manual market depth override | Limit number of visible depth levels each side of BBO. | D | N levels | ✅ | Depth-levels limit. |
+| B8 | Extended market depth | For feeds without full depth, out-of-range levels keep last known size for the session. | D | checkbox | ✅ (Binance diff stream is ±1000 levels from snapshot; levels drifting out of range become stale) | Track "last seen" age per level; render stale levels dimmed and flag as *estimated*. |
+| B9 | Depth reset | Reset inactive after N minutes; reset at end of day; reset now. | D | | ✅ | Book resync on gap detection + manual reset. |
+| B10 | Volume dots (bubbles) | Executed volume aggregated per pixel-width time slice; X=time, Y=VWAP of slice; size ∝ volume relative to instrument average; colour = aggressor (buy vs sell gradient). | T | min displayed volume, min accountable dot volume, size, transparency, draw type (Gradient/Solid/Pie), 2D/3D, total vs delta, clustering (Smart / time / volume (with overflow carry) / price / price+aggressor) | ✅ | Trade bubbles with clustering modes, pie/gradient/solid. |
+| B11 | Volume bars | Lower pane: volume per pixel slice, gradient by aggressor. | T | width 1–15 px, Gradient/Solid, clustering | ✅ | Bottom volume strip on heatmap. |
+| B12 | BBO / last price lines | Best bid/ask and last trade drawn; min/max per pixel option; hide BBO on zoom-out with hide threshold + hysteresis. | D,T | | ✅ | BBO step-lines + last price. |
+| B13 | Current Order Book (COB) column | Bar per price level of current resting size on the right side. | D | configurable columns | ✅ | Right-side COB histogram. |
+| B14 | Large Lot Tracker | Approximates largest single order at a level; white line on COB bar. Thresholds: min % of level size (20%), min % vs largest visible bar (10%). Explicitly an internal approximation. | D (approx) | thresholds | ◐ — on MBP only, a heuristic: track the largest single *increment* seen at a level that hasn't been removed. Label as estimate. | Heuristic, labelled ESTIMATE. |
+| B15 | Imbalance indicators | Order-book imbalance = (avg bid size − avg ask size)/(sum); volume imbalance = (buy aggressor vol − sell)/(sum). Over visible range. ±10% coloured. Price range (levels, % around BBO, all), distance weighting (half-life in levels), sound alert. | D,T | | ✅ | OBI + volume imbalance gauges with weighting/half-life. |
+| B16 | CVD | Cumulative (buy − sell aggressor) volume. Symmetric / include-0 / compact scaling; min/max accountable size filter; chart-range or session; reset reference points; split buyers/sellers. | T | | ✅ | CVD pane with size filters, reset anchors, split mode. |
+| B17 | Stops & Icebergs tracker | Detects iceberg refills and stop runs. Requires MBO. | MBO | | ◐ — MBP heuristic: executions at a level exceeding the displayed size while size refills (iceberg); sweeps through multiple levels in <X ms (stop run). Labelled HEURISTIC. | Heuristic detectors. |
+| B18 | Tradermap / MBO filters | Filter market-maker bots. | MBO | | ❌ (no free crypto MBO; Coinbase/Kraken L3 exist publicly — see DATA_SOURCE_RESEARCH) | Future: Coinbase "full" channel L3. |
+| B19 | Market Pulse | Large trades, sweeps, momentum widget. | T | | ✅ | Large-trade/sweep feed. |
+| B20 | Multibook | Synthetic instruments aggregating books & trades across exchanges. | D,T | | ✅ | Aggregated book across Binance+Bybit+OKX (normalised to USD quote). |
+| B21 | Nanosecond zoom | Deep time zoom into individual updates. | D,T | | ◐ (exchange timestamps are ms; Binance depth stream 100ms) | Fine zoom to raw event resolution; precision labelled. |
+
+## 2. Navigation & supporting features
+| # | Feature | Notes | Veltrix |
+|---|---|---|---|
+| B22 | Time-slice selector | Visible time range presets; propagates to synced charts | yes |
+| B23 | Zoom (wheel on chart/axis, axis drag, zoom-by-drag box, Ctrl+Z undo) | | yes (wheel, axis drag) |
+| B24 | Drag mode with keyboard nudge (arrow = 1px, shift = 10px) | | yes |
+| B25 | Vertical re-centring modes: BBO / Trades / Last / None, tolerance % | | yes (auto-follow vs free) |
+| B26 | Data tooltip (time, bid/ask, size at price, traded volume) | | yes |
+| B27 | Crosshair w/ axis labels | | yes |
+| B28 | Drawing tools (lines, rays, rectangles, extended rectangles, text, notes w/ alerts) | | partial (horizontal levels + notes) |
+| B29 | Events list (raw events in a dragged region: trade/depth change, side, price, size, ns) | | yes — raw event inspector from recorder |
+| B30 | Voice/sound alerts (OBI, iceberg, large trade, notes) | | sound + visual alerts |
+| B31 | Snapshot / share | | PNG export |
+| B32 | Chart synchronisation (master/subordinate) | | link groups |
+| B33 | Data recording + replay of recorded feeds (tick-by-tick) | | yes — IndexedDB recorder + replay engine |
+| B34 | Refresh/scheduled refresh | | reconnect / resync |
+| B35 | Chart refresh rate (default 40 FPS), GPU accel toggle, presentation mode | | rAF throttle setting |
+
+## 3. Packages / data notes
+Free "Digital" plan covers crypto. MBO bundle (icebergs, Tradermap, Market Pulse) needs CME MBO. Bookmap is honest that LLT is an approximation — Veltrix follows the same labelling discipline.
