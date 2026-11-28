@@ -22,6 +22,7 @@ export interface Print {
   /** number of distinct price levels swept */
   levels: number;
   notional: number;
+  venue?: string;
 }
 
 export interface TapeOptions {
@@ -52,16 +53,16 @@ export class TapeEngine {
     this.version++;
   }
 
-  onTrade(ts: number, price: number, size: number, side: Side) {
+  onTrade(ts: number, price: number, size: number, side: Side, venue?: string) {
     const sd = side === 'buy' ? 1 : -1;
     this.events.push({ ts, size, side: sd });
     if (this.events.length > 200_000) this.events.splice(0, 100_000);
     if (!this.opts.reconstruct) {
-      this.pushPrint({ ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size });
+      this.pushPrint({ ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size, venue });
       return;
     }
     const o = this.open;
-    if (o && o.side === side && ts - o._last <= this.opts.windowMs) {
+    if (o && o.side === side && o.venue === venue && ts - o._last <= this.opts.windowMs) {
       o.size += size;
       o._pv += price * size;
       o.price = o._pv / o.size;
@@ -76,7 +77,7 @@ export class TapeEngine {
       return;
     }
     this.flush();
-    this.open = { ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size, _pv: price * size, _last: ts, _px: new Set([price]) };
+    this.open = { ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size, venue, _pv: price * size, _last: ts, _px: new Set([price]) };
     this.pushPrint(this.open);
   }
 
