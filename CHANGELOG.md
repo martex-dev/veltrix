@@ -4,6 +4,15 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.3.0 (2026-11-29): Bybit, OKX, Coinbase and Multibook
+
+- One interface for every venue
+- Bybit, OKX and Coinbase
+- Multibook: one order book from several venues
+- Number of orders at each price, largest order on Coinbase
+- Pick instruments from any venue
+- Chart, tape and quant panels work on every venue
+
 ## 0.2.1 (2026-11-29): Documentation
 
 - Generate the feature registry from code
