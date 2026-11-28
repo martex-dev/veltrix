@@ -1,0 +1,421 @@
+import { useRef, useState } from 'react';
+import type { PanelProps } from './registry';
+import { useCanvas, useRaf, useSession, useSetting } from '../hooks';
+import { C, MONO, SANS, clear } from '../canvas/draw';
+import { fmtPrice } from '../../core/format';
+import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { setPanelSymbol, useSymbol } from '../../workspace/store';
+import { paper } from '../../paper/instance';
+import { orderBookImbalance } from '../../engines/orderflow';
+
+/** DOM column catalogue (Sierra Chart Trading DOM / Jigsaw Depth & Sales / MotiveWave DOM) */
+export const DOM_COLUMNS: Record<string, { label: string; title: string; w: number }> = {
+  orders: { label: 'Ord', title: 'Your working SIMULATED orders at price (click bid/ask to place)', w: 34 },
+  psBid: { label: 'P/S', title: 'Bid pulling(−)/stacking(+) over the window, net of executions', w: 46 },
+  volBid: { label: 'Sold', title: 'Session volume traded at bid (sell aggressors)', w: 50 },
+  curBid: { label: 'CurB', title: 'Current traded at bid since price last arrived', w: 44 },
+  recBid: { label: 'RecB', title: 'Recent traded at bid (timeout window)', w: 44 },
+  bid: { label: 'Bid', title: 'Resting bid size (L2)', w: 64 },
+  price: { label: 'Price', title: 'Price', w: 74 },
+  ask: { label: 'Ask', title: 'Resting ask size (L2)', w: 64 },
+  recAsk: { label: 'RecA', title: 'Recent traded at ask (timeout window)', w: 44 },
+  curAsk: { label: 'CurA', title: 'Current traded at ask since price last arrived', w: 44 },
+  volAsk: { label: 'Bought', title: 'Session volume traded at ask (buy aggressors)', w: 50 },
+  psAsk: { label: 'P/S', title: 'Ask pulling(−)/stacking(+) over the window, net of executions', w: 46 },
+  delta: { label: 'Δ', title: 'Session ask − bid volume at price', w: 46 },
+  profile: { label: 'VP', title: 'Session volume profile', w: 60 },
+};
+const DEFAULT_COLS = ['orders', 'psBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'psAsk', 'delta', 'profile'];
+
+function fq(v: number) {
+  const a = Math.abs(v);
+  if (a < 1e-9) return '';
+  if (a >= 10000) return (v / 1000).toFixed(0) + 'K';
+  if (a >= 1000) return (v / 1000).toFixed(1) + 'K';
+  if (a >= 100) return v.toFixed(0);
+  if (a >= 10) return v.toFixed(1);
+  if (a >= 1) return v.toFixed(2);
+  return v.toFixed(3);
+}
+
+export default function DomPanel({ p, update }: PanelProps) {
+  const symbol = useSymbol(p);
+  const { s, err } = useSession(symbol);
+  const st = p.settings;
+  const [cols, setCols] = useSetting<string[]>(st, update, 'cols', DEFAULT_COLS);
+  const [group, setGroup] = useSetting(st, update, 'group', 1);
+  const [rowH, setRowH] = useSetting(st, update, 'rowH', 16);
+  const [psWin, setPsWin] = useSetting(st, update, 'psWin', 30);
+  const [recentS, setRecentS] = useSetting(st, update, 'recent', 5);
+  const [comp, setComp] = useSetting(st, update, 'comp', true);
+  const [qty, setQty] = useSetting(st, update, 'qty', 0.01);
+  const [hl, setHl] = useSetting(st, update, 'hl', 0); // highlight depth ≥
+  const [showCfg, setShowCfg] = useState(false);
+  const view = useRef({ center: NaN, scroll: 0 });
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const layout = useRef<{ key: string; x: number; w: number }[]>([]);
+
+  if (s) {
+    s.dom.opts.pullStackWindowMs = psWin * 1000;
+    s.dom.opts.recentTimeoutMs = recentS * 1000;
+    s.dom.opts.compensateTrades = comp;
+  }
+
+  const canvas = useCanvas(() => poke());
+  let lastV = -1;
+  const poke = useRaf(
+    () => draw(),
+    () => {
+      const v = (s?.version ?? 0) + paper.version;
+      if (v !== lastV) {
+        lastV = v;
+        return true;
+      }
+      return false;
+    },
+    24,
+  );
+
+  function rowOf(pi: number) {
+    return Math.floor(pi / group) * group;
+  }
+
+  function draw() {
+    const ci = canvas.get();
+    if (!ci) return;
+    const { ctx, w, h } = ci;
+    clear(ctx, w, h);
+    if (!s || !s.book.ready) {
+      ctx.fillStyle = C.tx3;
+      ctx.font = `12px ${SANS}`;
+      ctx.fillText(s && !s.book.ready && s.kind === 'replay' ? 'This replay has no order-book data (trades only).' : 'Waiting for order book…', 14, 30);
+      return;
+    }
+    const tick = s.inst.tickSize;
+    const headH = 18,
+      footH = 30;
+    const bodyH = h - headH - footH;
+    const nRows = Math.floor(bodyH / rowH);
+    const b = s.book,
+      d = s.dom;
+    const mid = rowOf(Math.round(b.midPi()));
+    const V = view.current;
+    if (!isFinite(V.center) || Math.abs(mid - V.center) / group > nRows * 0.35) V.center = mid;
+    const topRow = V.center + Math.floor(nRows / 2) * group + V.scroll * group;
+    // column layout scaled to width
+    const want = cols.reduce((a, k) => a + (DOM_COLUMNS[k]?.w ?? 40), 0);
+    const sc = w / want;
+    let x = 0;
+    layout.current = cols.map((k) => {
+      const cw = (DOM_COLUMNS[k]?.w ?? 40) * sc;
+      const o = { key: k, x, w: cw };
+      x += cw;
+      return o;
+    });
+    // aggregate per row
+    const agg = (m: Map<number, number>, lo: number, hi: number) => {
+      const out = new Map<number, number>();
+      for (const [pi, v] of m) if (pi >= lo && pi <= hi + group) {
+        const r = rowOf(pi);
+        out.set(r, (out.get(r) ?? 0) + v);
+      }
+      return out;
+    };
+    const lo = topRow - nRows * group,
+      hi = topRow;
+    const bid = agg(b.bids, lo, hi),
+      ask = agg(b.asks, lo, hi);
+    const volB = agg(d.volBid, lo, hi),
+      volA = agg(d.volAsk, lo, hi);
+    const curB = agg(d.curBid, lo, hi),
+      curA = agg(d.curAsk, lo, hi);
+    const recB = agg(d.recentBid, lo, hi),
+      recA = agg(d.recentAsk, lo, hi);
+    const psB = new Map<number, number>(),
+      psA = new Map<number, number>();
+    for (const [k, v] of d.pullStack) {
+      const side = k & 1 ? 1 : -1;
+      const pi = side > 0 ? (k - 1) / 2 : k / 2;
+      if (pi < lo || pi > hi + group) continue;
+      const r = rowOf(pi);
+      const m = side > 0 ? psB : psA;
+      m.set(r, (m.get(r) ?? 0) + v);
+    }
+    let maxDepth = 0,
+      maxVol = 0,
+      maxPs = 0;
+    for (const v of bid.values()) maxDepth = Math.max(maxDepth, v);
+    for (const v of ask.values()) maxDepth = Math.max(maxDepth, v);
+    const sesVol = new Map<number, number>();
+    for (const [r, v] of volB) sesVol.set(r, v + (sesVol.get(r) ?? 0));
+    for (const [r, v] of volA) sesVol.set(r, v + (sesVol.get(r) ?? 0));
+    for (const v of sesVol.values()) maxVol = Math.max(maxVol, v);
+    for (const v of psB.values()) maxPs = Math.max(maxPs, Math.abs(v));
+    for (const v of psA.values()) maxPs = Math.max(maxPs, Math.abs(v));
+    const orders = paper.orders.filter((o) => o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status));
+    const pos = paper.positions.get(s.id);
+    const bestBidR = rowOf(b.bestBid),
+      bestAskR = rowOf(b.bestAsk);
+    const lastR = isFinite(d.lastPi) ? rowOf(d.lastPi) : NaN;
+    const hiR = rowOf(d.sessionHigh),
+      loR = rowOf(d.sessionLow);
+
+    // header
+    ctx.fillStyle = C.bg2;
+    ctx.fillRect(0, 0, w, headH);
+    ctx.font = `10px ${SANS}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    for (const c of layout.current) {
+      ctx.fillStyle = C.tx3;
+      ctx.fillText(DOM_COLUMNS[c.key]?.label ?? c.key, c.x + c.w / 2, headH / 2);
+    }
+    ctx.font = `${Math.max(9, Math.min(12, rowH - 4))}px ${MONO}`;
+    for (let i = 0; i < nRows; i++) {
+      const r = topRow - i * group;
+      const y = headH + i * rowH;
+      const isBid = r <= bestBidR,
+        isAsk = r >= bestAskR;
+      if (r === bestBidR || r === bestAskR) {
+        ctx.fillStyle = r === bestBidR ? 'rgba(47,214,160,0.07)' : 'rgba(255,84,112,0.07)';
+        ctx.fillRect(0, y, w, rowH);
+      }
+      ctx.strokeStyle = '#121820';
+      ctx.beginPath();
+      ctx.moveTo(0, y + rowH - 0.5);
+      ctx.lineTo(w, y + rowH - 0.5);
+      ctx.stroke();
+      const cy = y + rowH / 2 + 0.5;
+      for (const c of layout.current) {
+        const cx = c.x,
+          cw = c.w;
+        const txt = (t: string, color: string, align: CanvasTextAlign = 'center') => {
+          if (!t) return;
+          ctx.fillStyle = color;
+          ctx.textAlign = align;
+          ctx.fillText(t, align === 'center' ? cx + cw / 2 : align === 'right' ? cx + cw - 4 : cx + 4, cy);
+        };
+        switch (c.key) {
+          case 'price': {
+            ctx.fillStyle = r === lastR ? 'rgba(245,181,68,0.18)' : C.bg2;
+            ctx.fillRect(cx, y, cw, rowH - 1);
+            const col = r === lastR ? C.acc2 : r === hiR ? C.buy : r === loR ? C.sell : isBid ? '#bfeedd' : isAsk ? '#f6c9d1' : C.tx2;
+            txt(fmtPrice(r * tick, tick), col);
+            if (r === hiR || r === loR) {
+              ctx.fillStyle = r === hiR ? C.buy : C.sell;
+              ctx.fillRect(cx, y + 2, 2, rowH - 5);
+            }
+            break;
+          }
+          case 'bid':
+          case 'ask': {
+            const m = c.key === 'bid' ? bid : ask;
+            const v = m.get(r) ?? 0;
+            if (v > 0) {
+              const fr = v / maxDepth;
+              ctx.fillStyle = c.key === 'bid' ? C.buyA(0.18 + (hl && v >= hl ? 0.35 : 0)) : C.sellA(0.18 + (hl && v >= hl ? 0.35 : 0));
+              if (c.key === 'bid') ctx.fillRect(cx + cw - fr * cw, y + 1, fr * cw, rowH - 2);
+              else ctx.fillRect(cx, y + 1, fr * cw, rowH - 2);
+              txt(fq(v), c.key === 'bid' ? C.buy : C.sell, c.key === 'bid' ? 'right' : 'left');
+            }
+            break;
+          }
+          case 'curBid':
+          case 'curAsk':
+          case 'recBid':
+          case 'recAsk':
+          case 'volBid':
+          case 'volAsk': {
+            const m = { curBid: curB, curAsk: curA, recBid: recB, recAsk: recA, volBid: volB, volAsk: volA }[c.key]!;
+            const v = m.get(r) ?? 0;
+            const isB = c.key.endsWith('Bid');
+            if (v > 0) {
+              if (c.key.startsWith('vol')) {
+                ctx.fillStyle = isB ? C.sellA(0.12) : C.buyA(0.12);
+                ctx.fillRect(cx, y + 1, cw, rowH - 2);
+              }
+              txt(fq(v), isB ? '#ff8da0' : '#7deac4');
+            }
+            break;
+          }
+          case 'psBid':
+          case 'psAsk': {
+            const v = (c.key === 'psBid' ? psB : psA).get(r) ?? 0;
+            if (Math.abs(v) > 1e-9) {
+              const fr = maxPs ? Math.abs(v) / maxPs : 0;
+              ctx.fillStyle = v > 0 ? 'rgba(90,169,255,0.25)' : 'rgba(245,181,68,0.25)';
+              ctx.fillRect(cx + 1, y + 1, fr * (cw - 2), rowH - 2);
+              txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.info : C.acc2);
+            }
+            break;
+          }
+          case 'delta': {
+            const v = (volA.get(r) ?? 0) - (volB.get(r) ?? 0);
+            if (Math.abs(v) > 1e-9) txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.buy : C.sell);
+            break;
+          }
+          case 'profile': {
+            const v = sesVol.get(r) ?? 0;
+            if (v > 0) {
+              const ab = volA.get(r) ?? 0;
+              const wv = (v / maxVol) * (cw - 4);
+              ctx.fillStyle = C.sellA(0.45);
+              ctx.fillRect(cx + 2, y + 2, wv, rowH - 4);
+              ctx.fillStyle = C.buyA(0.55);
+              ctx.fillRect(cx + 2, y + 2, wv * (ab / v), rowH - 4);
+            }
+            break;
+          }
+          case 'orders': {
+            const at = orders.filter((o) => rowOf(Math.round((o.price ?? o.stopPx ?? 0) / tick)) === r);
+            if (at.length) {
+              const q = at.reduce((a, o) => a + (o.qty - o.filled) * (o.side === 'buy' ? 1 : -1), 0);
+              ctx.fillStyle = q > 0 ? C.buyA(0.35) : C.sellA(0.35);
+              ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
+              txt(`${at.some((o) => o.type.startsWith('stop') || o.status === 'pending-trigger') ? 'S' : ''}${fq(Math.abs(q))}`, '#fff');
+            }
+            if (pos && pos.qty !== 0 && rowOf(Math.round(pos.avgPx / tick)) === r) {
+              ctx.strokeStyle = C.acc;
+              ctx.strokeRect(cx + 1.5, y + 1.5, cw - 3, rowH - 3);
+            }
+            break;
+          }
+        }
+      }
+    }
+    // hover
+    const m = mouse.current;
+    if (m && m.y > headH && m.y < headH + nRows * rowH) {
+      const i = Math.floor((m.y - headH) / rowH);
+      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.strokeRect(0.5, headH + i * rowH + 0.5, w - 1, rowH - 1);
+    }
+    // footer stats
+    const fy = h - footH;
+    ctx.fillStyle = C.bg2;
+    ctx.fillRect(0, fy, w, footH);
+    const bd = b.depthWithin(1, 20 * group),
+      ad = b.depthWithin(-1, 20 * group);
+    const obi = orderBookImbalance(b, 25, 10);
+    const ps = d.netPullStack(b.bestBid, b.bestAsk, 20 * group);
+    ctx.font = `10px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.tx3;
+    ctx.fillText(`depth±20: `, 6, fy + 9);
+    ctx.fillStyle = C.buy;
+    ctx.fillText(fq(bd), 70, fy + 9);
+    ctx.fillStyle = C.sell;
+    ctx.fillText(fq(ad), 120, fy + 9);
+    ctx.fillStyle = obi >= 0 ? C.buy : C.sell;
+    ctx.fillText(`OBI ${(obi * 100).toFixed(0)}%`, 170, fy + 9);
+    ctx.fillStyle = C.tx3;
+    ctx.fillText(`spread ${b.spreadTicks()}t`, 240, fy + 9);
+    ctx.fillText(`P/S ${psWin}s:`, 6, fy + 22);
+    ctx.fillStyle = ps.bid >= 0 ? C.info : C.acc2;
+    ctx.fillText(`bid ${ps.bid >= 0 ? '+' : ''}${fq(ps.bid)}`, 70, fy + 22);
+    ctx.fillStyle = ps.ask >= 0 ? C.info : C.acc2;
+    ctx.fillText(`ask ${ps.ask >= 0 ? '+' : ''}${fq(ps.ask)}`, 140, fy + 22);
+    if (pos && pos.qty) {
+      const last = d.lastPi * tick;
+      const u = pos.qty * (last - pos.avgPx);
+      ctx.fillStyle = u >= 0 ? C.buy : C.sell;
+      ctx.fillText(`SIM pos ${pos.qty.toFixed(3)} @ ${fmtPrice(pos.avgPx, tick)} uPnL ${u.toFixed(2)}`, 220, fy + 22);
+    }
+  }
+
+  const rowAt = (y: number) => {
+    const ci = canvas.get();
+    if (!ci || !s) return null;
+    const headH = 18;
+    const nRows = Math.floor((ci.h - headH - 30) / rowH);
+    const i = Math.floor((y - headH) / rowH);
+    if (i < 0 || i >= nRows) return null;
+    const topRow = view.current.center + Math.floor(nRows / 2) * group + view.current.scroll * group;
+    return topRow - i * group;
+  };
+  const colAt = (x: number) => layout.current.find((c) => x >= c.x && x < c.x + c.w)?.key;
+
+  const onClick = (e: React.MouseEvent) => {
+    if (!s) return;
+    const r = rowAt(e.nativeEvent.offsetY);
+    const c = colAt(e.nativeEvent.offsetX);
+    if (r === null || !c) return;
+    const price = +(r * s.inst.tickSize).toFixed(10);
+    const now = Date.now();
+    const best = s.book;
+    const base = { symbol: s.id, qty, reduceOnly: false, postOnly: false, tif: 'GTC' as const };
+    if (c === 'bid' || c === 'curBid' || c === 'psBid' || c === 'recBid' || c === 'volBid') {
+      // below market → buy limit; above → buy stop
+      if (r <= best.bestAsk - 1) paper.place({ ...base, side: 'buy', type: 'limit', price }, best, now);
+      else paper.place({ ...base, side: 'buy', type: 'stop', stopPx: price }, best, now);
+    } else if (c === 'ask' || c === 'curAsk' || c === 'psAsk' || c === 'recAsk' || c === 'volAsk') {
+      if (r >= best.bestBid + 1) paper.place({ ...base, side: 'sell', type: 'limit', price }, best, now);
+      else paper.place({ ...base, side: 'sell', type: 'stop', stopPx: price }, best, now);
+    } else if (c === 'orders' || c === 'price') {
+      for (const o of paper.orders) if (o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status) && Math.abs((o.price ?? o.stopPx ?? 0) - price) < s.inst.tickSize * group) paper.cancel(o.id, now, 'ladder click');
+    }
+    poke();
+  };
+
+  return (
+    <>
+      <div className="ptools">
+        <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
+        <Badge kind={s?.kind === 'replay' ? 'replay' : 'live'} />
+        <label title="Ladder compression: ticks per row">
+          ×tick <Num value={group} min={1} w={46} onChange={(v) => setGroup(Math.max(1, Math.round(v)))} />
+        </label>
+        <label title="Pulling/stacking window (s)">
+          P/S <Num value={psWin} min={1} w={44} onChange={setPsWin} />s
+        </label>
+        <label title="Recent traded timeout (s)">
+          rec <Num value={recentS} min={1} w={40} onChange={setRecentS} />s
+        </label>
+        <Check v={comp} set={setComp} label="net of fills" title="Subtract executed volume from size decreases so fills are not counted as pulling" />
+        <label title="Highlight depth ≥">
+          hl≥ <Num value={hl} min={0} step={0.1} w={50} onChange={setHl} />
+        </label>
+        <span className="sep" />
+        <label title="Order quantity for click-trading (SIMULATED)">
+          qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
+        </label>
+        <Badge kind="simulated" title="Click-trading routes to the PAPER engine only" />
+        <span className="grow" />
+        <button onClick={() => setShowCfg(!showCfg)} className={showCfg ? 'on' : ''}>
+          columns
+        </button>
+        <button onClick={() => ((view.current.center = NaN), (view.current.scroll = 0), poke())} title="Recenter (space)">
+          ⊙
+        </button>
+      </div>
+      {showCfg && (
+        <div className="ptools">
+          {Object.entries(DOM_COLUMNS).map(([k, c]) => (
+            <Check
+              key={k}
+              v={cols.includes(k)}
+              label={c.label + (k.endsWith('Bid') ? '·b' : k.endsWith('Ask') ? '·a' : '')}
+              title={c.title}
+              set={(on) => setCols(on ? Object.keys(DOM_COLUMNS).filter((x) => x === k || cols.includes(x)) : cols.filter((x) => x !== k))}
+            />
+          ))}
+          <label>
+            row px <Num value={rowH} min={10} max={28} w={44} onChange={setRowH} />
+          </label>
+        </div>
+      )}
+      <div
+        className="canvas-host"
+        tabIndex={0}
+        onKeyDown={(e) => e.key === ' ' && ((view.current.center = NaN), (view.current.scroll = 0), poke())}
+        onWheel={(e) => ((view.current.scroll += e.deltaY > 0 ? -3 : 3), poke())}
+        onMouseMove={(e) => ((mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }), poke())}
+        onMouseLeave={() => ((mouse.current = null), poke())}
+        onClick={onClick}
+      >
+        <canvas ref={canvas.ref} style={{ cursor: 'pointer' }} />
+        {err && <div className="overlay-msg err">{err}</div>}
+      </div>
+    </>
+  );
+}
