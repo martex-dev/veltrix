@@ -142,3 +142,42 @@ export class TapeEngine {
     return { rate, avg, pct, peak, balance: tot > 0 ? (buy - sell) / tot : 0, buy, sell };
   }
 }
+
+export interface SummaryRow {
+  ts: number; // first trade of the row
+  tsEnd: number;
+  price: number;
+  bought: number; // buy-aggressor volume
+  sold: number; // sell-aggressor volume
+  delta: number;
+  cumDelta: number;
+  /** +1 price moved up into this row, −1 down, 0 first row */
+  dir: number;
+  trades: number;
+}
+
+/**
+ * Summary tape (Jigsaw): a new row starts whenever the traded price moves to a
+ * different level; each row accumulates market buys/sells while price stays
+ * there, with running (cumulative) delta. Rows are returned oldest → newest.
+ */
+export function summaryTape(trades: { ts: number; price: number; size: number; side: number }[]): SummaryRow[] {
+  const rows: SummaryRow[] = [];
+  let cum = 0;
+  for (const t of trades) {
+    let r = rows[rows.length - 1];
+    if (!r || r.price !== t.price) {
+      const dir = r ? Math.sign(t.price - r.price) : 0;
+      r = { ts: t.ts, tsEnd: t.ts, price: t.price, bought: 0, sold: 0, delta: 0, cumDelta: cum, dir, trades: 0 };
+      rows.push(r);
+    }
+    if (t.side > 0) r.bought += t.size;
+    else r.sold += t.size;
+    r.delta = r.bought - r.sold;
+    cum += t.side > 0 ? t.size : -t.size;
+    r.cumDelta = cum;
+    r.tsEnd = t.ts;
+    r.trades++;
+  }
+  return rows;
+}

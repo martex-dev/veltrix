@@ -4,7 +4,7 @@ import { useSession, useSetting, useVersion } from '../hooks';
 import { fmtPrice, fmtTime, fmtUsd } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
-import type { Print } from '../../engines/tape';
+import { summaryTape, type Print } from '../../engines/tape';
 
 export default function TapePanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
@@ -16,6 +16,7 @@ export default function TapePanel({ p, update }: PanelProps) {
   const [side, setSide] = useSetting<'all' | 'buy' | 'sell'>(st, update, 'side', 'all');
   const [block, setBlock] = useSetting(st, update, 'block', 0); // 0 = auto (99th pct)
   const [notional, setNotional] = useSetting(st, update, 'notional', false);
+  const [view, setView] = useSetting<'tape' | 'summary'>(st, update, 'view', 'tape');
   const [paused, setPaused] = useState(false);
   const frozen = useRef<Print[] | null>(null);
   useVersion(() => (paused ? -1 : s?.version ?? 0), 150);
@@ -49,6 +50,7 @@ export default function TapePanel({ p, update }: PanelProps) {
       <div className="ptools">
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={recon ? 'reconstructed' : s.kind === 'replay' ? 'replay' : 'live'} title={recon ? 'Prints merged by identical timestamp & aggressor (one taker order)' : 'Raw exchange prints'} />
+        <Seg value={view} options={['tape', 'summary']} onChange={setView} labels={{ tape: 'Tape', summary: 'Summary' }} />
         <Check v={recon} set={setRecon} label="reconstruct" title="Merge fills of one taker order (same ms & side) — Jigsaw Reconstructed Tape" />
         <Seg value={side} options={['all', 'buy', 'sell']} onChange={setSide} />
         <label title="Size filter">
@@ -69,6 +71,9 @@ export default function TapePanel({ p, update }: PanelProps) {
           {paused ? '▶' : '❚❚'}
         </button>
       </div>
+      {view === 'summary' ? (
+        <SummaryView s={s} tick={tick} />
+      ) : (
       <div className="grow scroll" onMouseEnter={() => undefined}>
         <table className="t">
           <thead>
@@ -103,6 +108,47 @@ export default function TapePanel({ p, update }: PanelProps) {
           </tbody>
         </table>
       </div>
+      )}
     </>
+  );
+}
+
+function SummaryView({ s, tick }: { s: any; tick: number }) {
+  const n = Math.min(6000, s.store.length);
+  const tr: { ts: number; price: number; size: number; side: number }[] = [];
+  for (let k = s.store.length - n; k < s.store.length; k++) {
+    const i = s.store.idx(k);
+    tr.push({ ts: s.store.ts[i], price: s.store.price[i], size: s.store.size[i], side: s.store.side[i] });
+  }
+  const rows = summaryTape(tr).slice(-300).reverse();
+  return (
+    <div className="grow scroll">
+      <table className="t">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Price</th>
+            <th title="buy-aggressor volume">Bought</th>
+            <th title="sell-aggressor volume">Sold</th>
+            <th>Δ</th>
+            <th title={`cumulative delta over the last ${n.toLocaleString()} trades`}>Cum Δ</th>
+            <th>Trades</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} style={{ borderLeft: `3px solid ${r.dir > 0 ? 'var(--buy)' : r.dir < 0 ? 'var(--sell)' : 'transparent'}` }}>
+              <td className="dim">{fmtTime(r.ts, true)}</td>
+              <td style={{ color: r.dir > 0 ? 'var(--buy)' : r.dir < 0 ? 'var(--sell)' : undefined }}>{fmtPrice(r.price, tick)}</td>
+              <td className="buy-t">{r.bought ? r.bought.toFixed(3) : ''}</td>
+              <td className="sell-t">{r.sold ? r.sold.toFixed(3) : ''}</td>
+              <td className={r.delta >= 0 ? 'buy-t' : 'sell-t'}>{r.delta.toFixed(3)}</td>
+              <td className={r.cumDelta >= 0 ? 'buy-t' : 'sell-t'}>{r.cumDelta.toFixed(2)}</td>
+              <td className="dim">{r.trades}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
