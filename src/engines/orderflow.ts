@@ -8,7 +8,7 @@
 import type { OrderBook, LevelChange } from './orderbook';
 import type { Print } from './tape';
 
-export type FlowEventKind = 'large-trade' | 'sweep' | 'iceberg' | 'liquidity-pulled' | 'liquidity-added' | 'absorption' | 'stacked-imbalance' | 'obi';
+export type FlowEventKind = 'large-trade' | 'sweep' | 'iceberg' | 'liquidity-pulled' | 'liquidity-added' | 'absorption' | 'stacked-imbalance' | 'obi' | 'large-order-fill' | 'stop-run';
 
 export interface FlowEvent {
   id: number;
@@ -66,6 +66,9 @@ export interface DetectorOptions {
   icebergWindowMs: number;
   wallMult: number; // level size vs median to count as a large resting order
   wallNearTicks: number;
+  /** stop-run heuristic: continuation after a sweep */
+  stopRunWindowMs: number;
+  stopRunTicks: number;
 }
 
 export class FlowDetector {
@@ -76,7 +79,14 @@ export class FlowDetector {
   private medianCache = { ts: 0, v: 0 };
 
   constructor(o: Partial<DetectorOptions> = {}) {
-    this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, ...o };
+    this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, stopRunWindowMs: 5000, stopRunTicks: 10, ...o };
+  }
+
+  private sweeps: { ts: number; side: 'buy' | 'sell'; price: number; levels: number }[] = [];
+
+  /** record an externally observed event (e.g. venue order-level fills) */
+  observe(e: Omit<FlowEvent, 'id'>) {
+    this.push(e);
   }
 
   private push(e: Omit<FlowEvent, 'id'>) {
@@ -90,6 +100,7 @@ export class FlowDetector {
   reset() {
     this.events = [];
     this.lvl.clear();
+    this.sweeps = [];
     this.medianCache = { ts: 0, v: 0 };
     this.version++;
   }
@@ -105,8 +116,31 @@ export class FlowDetector {
     const th = this.opts.largeTradeMin > 0 ? this.opts.largeTradeMin : threshold;
     if (p.size >= th && isFinite(th))
       this.push({ ts: p.ts, kind: 'large-trade', side: p.side, price: p.price, size: p.size, certainty: 'observed', detail: `${p.fills} fills · $${Math.round(p.notional).toLocaleString()}` });
-    if (p.levels >= this.opts.sweepLevels)
-      this.push({ ts: p.ts, kind: 'sweep', side: p.side, price: p.side === 'buy' ? p.pHi : p.pLo, size: p.size, certainty: 'observed', detail: `swept ${p.levels} levels ${p.pLo}→${p.pHi} in one match` });
+    if (p.levels >= this.opts.sweepLevels) {
+      const end = p.side === 'buy' ? p.pHi : p.pLo;
+      this.push({ ts: p.ts, kind: 'sweep', side: p.side, price: end, size: p.size, certainty: 'observed', detail: `swept ${p.levels} levels ${p.pLo}→${p.pHi} in one match` });
+      this.sweeps.push({ ts: p.ts, side: p.side, price: end, levels: p.levels });
+      if (this.sweeps.length > 50) this.sweeps.shift();
+    }
+  }
+
+  /**
+   * STOP-RUN HEURISTIC: a sweep followed, within stopRunWindowMs, by further
+   * same-direction trading at least stopRunTicks beyond the sweep's end —
+   * consistent with resting stop orders being triggered in cascade. Observable
+   * price behaviour only; the stops themselves are not visible on MBP data.
+   */
+  onTrade(ts: number, price: number, tick: number) {
+    if (!this.sweeps.length) return;
+    const keep: typeof this.sweeps = [];
+    for (const s of this.sweeps) {
+      if (ts - s.ts > this.opts.stopRunWindowMs) continue;
+      const moved = s.side === 'buy' ? (price - s.price) / tick : (s.price - price) / tick;
+      if (moved >= this.opts.stopRunTicks) {
+        this.push({ ts, kind: 'stop-run', side: s.side, price, size: moved, certainty: 'heuristic', detail: `${s.levels}-level ${s.side} sweep at ${s.price} extended ${moved.toFixed(0)} ticks within ${((ts - s.ts) / 1000).toFixed(1)} s (stops likely triggered)` });
+      } else keep.push(s);
+    }
+    this.sweeps = keep;
   }
 
   /** passive execution at a level (for iceberg detection) */

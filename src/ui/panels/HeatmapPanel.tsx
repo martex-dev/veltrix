@@ -295,6 +295,29 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           ctx.lineTo(x + 5, y - 4 * d);
           ctx.lineTo(x, y + 5 * d);
           ctx.fill();
+        } else if (e.kind === 'large-order-fill') {
+          // observed fill against a known large resting order (Coinbase MBO)
+          ctx.fillStyle = C.acc2;
+          ctx.beginPath();
+          ctx.moveTo(x, y - 5);
+          ctx.lineTo(x + 5, y);
+          ctx.lineTo(x, y + 5);
+          ctx.lineTo(x - 5, y);
+          ctx.closePath();
+          ctx.fill();
+        } else if (e.kind === 'stop-run') {
+          // heuristic: sweep + continuation — double chevron in the run direction
+          ctx.strokeStyle = C.vio;
+          ctx.lineWidth = 2;
+          const d = e.side === 'buy' ? -1 : 1;
+          for (const o of [0, 5]) {
+            ctx.beginPath();
+            ctx.moveTo(x - 5, y - (2 - o) * d);
+            ctx.lineTo(x, y + (3 + o) * d);
+            ctx.lineTo(x + 5, y - (2 - o) * d);
+            ctx.stroke();
+          }
+          ctx.lineWidth = 1;
         }
       }
     }
@@ -471,7 +494,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
         </label>
         <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
-        <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕" />
+        <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
         <span className="grow" />
         <button
           className={view.current.follow ? 'on' : ''}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DomEngine } from '../src/engines/dom';
-import { TapeEngine } from '../src/engines/tape';
+import { TapeEngine, summaryTape } from '../src/engines/tape';
 import { OrderBook } from '../src/engines/orderbook';
 import { HeatmapHistory } from '../src/engines/heatmap';
 import { orderBookImbalance, FlowDetector } from '../src/engines/orderflow';
@@ -96,6 +96,39 @@ describe('Flow detectors', () => {
     for (let i = 0; i < 4; i++) fd.onTradeAtLevel(10 + i, 100, 100, 2, 'sell', b);
     const ice = fd.events.find((e) => e.kind === 'iceberg');
     expect(ice?.certainty).toBe('heuristic');
+  });
+});
+
+describe('Summary tape', () => {
+  it('starts a row per price change with direction and cumulative delta', () => {
+    const rows = summaryTape([
+      { ts: 1, price: 100, size: 2, side: 1 },
+      { ts: 2, price: 100, size: 1, side: -1 },
+      { ts: 3, price: 101, size: 3, side: 1 },
+      { ts: 4, price: 100, size: 4, side: -1 },
+    ]);
+    expect(rows.map((r) => [r.price, r.bought, r.sold, r.delta, r.cumDelta, r.dir])).toEqual([
+      [100, 2, 1, 1, 1, 0],
+      [101, 3, 0, 3, 4, 1],
+      [100, 0, 4, -4, 0, -1],
+    ]);
+  });
+});
+
+describe('Stop-run heuristic', () => {
+  it('flags a sweep that extends N ticks within the window, not one that stalls', () => {
+    const fd = new FlowDetector({ sweepLevels: 3, stopRunTicks: 5, stopRunWindowMs: 2000 });
+    fd.onPrint({ ts: 1000, price: 101, size: 2, side: 'buy', fills: 4, pLo: 100, pHi: 103, levels: 4, notional: 0 }, Infinity);
+    fd.onTrade(1500, 105, 1); // +2 ticks: not yet
+    expect(fd.events.some((e) => e.kind === 'stop-run')).toBe(false);
+    fd.onTrade(1800, 108.5, 1); // +5.5 ticks within 0.8 s
+    const ev = fd.events.find((e) => e.kind === 'stop-run');
+    expect(ev?.certainty).toBe('heuristic');
+    expect(ev?.side).toBe('buy');
+    // a second sweep that stalls past the window produces nothing
+    fd.onPrint({ ts: 5000, price: 99, size: 2, side: 'sell', fills: 4, pLo: 97, pHi: 100, levels: 4, notional: 0 }, Infinity);
+    fd.onTrade(9000, 80, 1);
+    expect(fd.events.filter((e) => e.kind === 'stop-run').length).toBe(1);
   });
 });
 
