@@ -5,11 +5,11 @@ import { C, clear, xyChart } from '../canvas/draw';
 import { listSessions, loadEvents, type RecEvent, type RecSession } from '../../data/recorder';
 import { historicalTrades } from '../../data/replay';
 import { getInstrument } from '../../data/instruments';
-import { runTickBacktest, tickSweep, sweepAxis, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult, type SweepCell } from '../../quant/tickBacktest';
+import { runTickBacktest, tickSweep, sweepAxis, tickWalkForward, tickBatch, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult, type SweepCell, type WFResult, type BatchRow } from '../../quant/tickBacktest';
 import type { BarType } from '../../engines/footprint';
 import type { Instrument } from '../../core/types';
 import { fmtDateTime, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
-import { Badge, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 export default function TickBacktestPanel({ p, update }: PanelProps) {
@@ -34,7 +34,11 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
   const [recs, setRecs] = useState<RecSession[]>([]);
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState<TickBTResult | null>(null);
-  const [tab, setTab] = useState<'equity' | 'trades' | 'sweep'>('equity');
+  const [tab, setTab] = useState<'equity' | 'trades' | 'sweep' | 'wf' | 'batch'>('equity');
+  const [wf, setWf] = useState<WFResult | null>(null);
+  const [batch, setBatch] = useState<{ rows: BatchRow[]; total: { ret: number; trades: number; winners: number } } | null>(null);
+  const [wfFolds, setWfFolds] = useSetting(st, update, 'wfFolds', 4);
+  const [wfAnchored, setWfAnchored] = useSetting(st, update, 'wfAnchored', false);
   const [sweep, setSweep] = useState<{ cells: SweepCell[]; keys: string[] } | null>(null);
   const loaded = useRef<{ key: string; inst: Instrument; events: RecEvent[] } | null>(null);
   useEffect(() => {
@@ -71,6 +75,39 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
       const cells = await tickSweep(inst, events, () => TICK_STRATEGIES[strat](), cfgNow(), P, keys.map((k) => sweepAxis(k, P[k])), (d, t) => setBusy(`sweeping ${d}/${t}…`));
       setSweep({ cells, keys });
       setTab('sweep');
+      setBusy('');
+    } catch (e: any) {
+      setBusy('error: ' + (e?.message ?? e));
+    }
+  };
+  const runWf = async () => {
+    try {
+      const { inst, events } = await load();
+      const keys = Object.keys(P).slice(0, 2);
+      const r = await tickWalkForward(inst, events, () => TICK_STRATEGIES[strat](), cfgNow(), P, keys.map((k) => sweepAxis(k, P[k])), { folds: wfFolds, anchored: wfAnchored, objective: 'ret', minTrades: 2 }, (d, t) => setBusy(`walk-forward ${d}/${t}…`));
+      setWf(r);
+      setTab('wf');
+      setBusy('');
+    } catch (e: any) {
+      setBusy('error: ' + (e?.message ?? e));
+    }
+  };
+  const runBatch = async () => {
+    try {
+      const meta = recs.find((r) => r.id === recId);
+      const instId = source === 'recording' && meta ? meta.instrument : symbol;
+      const same = recs.filter((r) => r.instrument === instId);
+      if (!same.length) throw new Error(`no recordings of ${instId}`);
+      const inst = await getInstrument(instId);
+      const r = await tickBatch(
+        same.map((m) => ({ label: `${new Date(m.start).toLocaleString()} · ${m.events.toLocaleString()} ev`, inst, events: () => loadEvents(m.id) })),
+        () => TICK_STRATEGIES[strat](),
+        cfgNow(),
+        P,
+        (d, t) => setBusy(`batch ${d}/${t}…`),
+      );
+      setBatch(r);
+      setTab('batch');
       setBusy('');
     } catch (e: any) {
       setBusy('error: ' + (e?.message ?? e));
@@ -189,9 +226,19 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         <button onClick={runSweep} disabled={busy.startsWith('downloading') || busy.startsWith('replaying') || busy.startsWith('sweeping')} title="Grid of the first two strategy parameters (five values each), same events">
           Sweep
         </button>
+        <button onClick={runWf} disabled={!!busy && !busy.startsWith('error') && !busy.startsWith('note')} title="Walk-forward: optimise the first two parameters in sample, test the winner on the next segment (out of sample)">
+          Walk-fwd
+        </button>
+        <label title="walk-forward folds (segments = folds + 1)">
+          <Num value={wfFolds} min={2} max={12} w={36} onChange={setWfFolds} />f
+        </label>
+        <Check v={wfAnchored} set={setWfAnchored} label="anch" title="Anchored in-sample windows (grow from the start) instead of rolling" />
+        <button onClick={runBatch} disabled={!!busy && !busy.startsWith('error') && !busy.startsWith('note')} title="Run this configuration on every recording of the same instrument">
+          Batch
+        </button>
         {busy && <span className={busy.startsWith('error') ? 'err' : 'warn-t'}>{busy}</span>}
         <span className="grow" />
-        <Seg value={tab} options={['equity', 'trades', 'sweep']} onChange={setTab} />
+        <Seg value={tab} options={['equity', 'trades', 'sweep', 'wf', 'batch']} onChange={setTab} labels={{ equity: 'equity', trades: 'trades', sweep: 'sweep', wf: 'walk-fwd', batch: 'batch' }} />
       </div>
       <div className="note" style={{ margin: 4 }}>
         {def.desc}
@@ -220,7 +267,11 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
           ))}
         </div>
       )}
-      {tab === 'sweep' && sweep ? (
+      {tab === 'wf' && wf ? (
+        <WfTable wf={wf} />
+      ) : tab === 'batch' && batch ? (
+        <BatchTable b={batch} />
+      ) : tab === 'sweep' && sweep ? (
         <SweepTable sweep={sweep} />
       ) : tab === 'trades' && res ? (
         <div className="grow scroll">
@@ -272,6 +323,110 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         </details>
       )}
     </>
+  );
+}
+
+const pct = (v: number) => (isFinite(v) ? `${(v * 100).toFixed(2)}%` : '—');
+const tm = (t: number) => new Date(t).toLocaleTimeString();
+
+function WfTable({ wf }: { wf: WFResult }) {
+  return (
+    <div className="grow scroll" style={{ padding: 4 }}>
+      <div className="row mono" style={{ gap: 14, fontSize: 11, padding: '2px 4px 6px' }}>
+        <span>
+          OOS return <b className={wf.oosRet >= 0 ? 'pos' : 'neg'}>{pct(wf.oosRet)}</b>
+        </span>
+        <span>OOS trades {wf.oosTrades}</span>
+        <span title="mean OOS return ÷ mean IS return per segment; ≈1 = in-sample performance carried over, ≤0 = it did not">WF efficiency {isFinite(wf.efficiency) ? wf.efficiency.toFixed(2) : '— (IS ≤ 0)'}</span>
+      </div>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>In-sample</th>
+            <th>Best params</th>
+            <th>IS ret</th>
+            <th>IS trades</th>
+            <th>Out-of-sample</th>
+            <th>OOS ret</th>
+            <th>OOS trades</th>
+            <th>OOS PF</th>
+          </tr>
+        </thead>
+        <tbody>
+          {wf.folds.map((f) => (
+            <tr key={f.k}>
+              <td>{f.k}</td>
+              <td>
+                {tm(f.isFrom)}–{tm(f.isTo)}
+              </td>
+              <td className="mono">{Object.entries(f.best).map(([k, v]) => `${k}=${v}`).join(' ')}</td>
+              <td className={f.isRet >= 0 ? 'pos' : 'neg'}>{pct(f.isRet)}</td>
+              <td>{f.isTrades}</td>
+              <td>
+                {tm(f.oosFrom)}–{tm(f.oosTo)}
+              </td>
+              <td className={f.oosRet >= 0 ? 'pos' : 'neg'}>{pct(f.oosRet)}</td>
+              <td>{f.oosTrades}</td>
+              <td>{isFinite(f.oosPf) ? f.oosPf.toFixed(2) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="note">
+        {wf.assumptions.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function BatchTable({ b }: { b: { rows: BatchRow[]; total: { ret: number; trades: number; winners: number } } }) {
+  return (
+    <div className="grow scroll" style={{ padding: 4 }}>
+      <div className="row mono" style={{ gap: 14, fontSize: 11, padding: '2px 4px 6px' }}>
+        <span>
+          compounded <b className={b.total.ret >= 0 ? 'pos' : 'neg'}>{pct(b.total.ret)}</b>
+        </span>
+        <span>trades {b.total.trades}</span>
+        <span>
+          profitable recordings {b.total.winners}/{b.rows.filter((r) => !r.error).length}
+        </span>
+      </div>
+      <table className="t">
+        <thead>
+          <tr>
+            <th>Recording</th>
+            <th>Events</th>
+            <th>Return</th>
+            <th>Trades</th>
+            <th>PF</th>
+            <th>Max DD</th>
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.map((r) => (
+            <tr key={r.label}>
+              <td>{r.label}</td>
+              {r.error ? (
+                <td colSpan={5} className="err">
+                  {r.error}
+                </td>
+              ) : (
+                <>
+                  <td>{r.events.toLocaleString()}</td>
+                  <td className={r.ret >= 0 ? 'pos' : 'neg'}>{pct(r.ret)}</td>
+                  <td>{r.trades}</td>
+                  <td>{isFinite(r.pf) ? r.pf.toFixed(2) : '—'}</td>
+                  <td>{pct(r.maxDD)}</td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

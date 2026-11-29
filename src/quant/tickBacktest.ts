@@ -65,6 +65,13 @@ export interface TickBTConfig {
   limitOffsetTicks: number;
   /** unfilled entry limits are cancelled after this long (event time) */
   limitTimeoutMs: number;
+  /**
+   * Trading window in event time (walk-forward). Events before `activeFrom` only warm up the
+   * book, bars and detectors; decisions there are ignored. At `activeTo` the position is
+   * flattened and the run stops. Equity/metrics cover the active window only.
+   */
+  activeFrom?: number;
+  activeTo?: number;
 }
 
 export const DEFAULT_TICK_BT: TickBTConfig = { spec: { type: 'time', value: 60_000 }, group: 0, qty: 0.1, latencyMs: 50, takerBps: 5, makerBps: 2, slipTicks: 1, startBalance: 100_000, maxHoldBars: 10, entry: 'market', limitOffsetTicks: 0, limitTimeoutMs: 30_000 };
@@ -161,8 +168,11 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
   };
   const execBook = () => (hasBook && session.book.ready ? session.book : synthBook());
   const ctx = (): TickCtx => ({ session, fp, position: paper.positions.get(sym)?.qty ?? 0, barsInPosition: barsIn, now, last, tick, group, hasBook });
+  const activeFrom = cfg.activeFrom ?? -Infinity,
+    activeTo = cfg.activeTo ?? Infinity;
   const decide = (it: TickIntent | null) => {
     if (!it) return;
+    if (now < activeFrom || now >= activeTo) return; // warm-up / after the window: no trading
     stats.decisions++;
     pending.push({ due: now + cfg.latencyMs, intent: it });
   };
@@ -194,6 +204,7 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     now = e.d.ts;
+    if (now >= activeTo) break; // end of the trading window (position flattened below)
     // orders decided earlier become effective once their latency has elapsed
     while (pending.length && pending[0].due <= now) execute(pending.shift()!.intent);
     // expire unfilled passive entries
@@ -219,7 +230,7 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
         }
         if (strat.onBar) decide(strat.onBar(closed, ctx(), p));
       }
-      if (now - lastEqT >= 10_000) {
+      if (now >= activeFrom && now - lastEqT >= 10_000) {
         lastEqT = now;
         equity.push({ t: now, eq: paper.equity({ [sym]: last }) });
       }
@@ -312,4 +323,146 @@ export async function tickSweep(inst: Instrument, events: RecEvent[], strat: () 
 export function sweepAxis(key: string, v: number): { key: string; values: number[] } {
   const step = v >= 4 ? Math.max(1, Math.round(v * 0.25)) : v >= 1 ? 0.5 : Math.max(0.01, +(v * 0.25).toFixed(3));
   return { key, values: [-2, -1, 0, 1, 2].map((k) => +(v + k * step).toFixed(6)).filter((x) => x > 0) };
+}
+
+// ───────────────────────── walk-forward & batches ─────────────────────────
+
+export interface WFFold {
+  k: number;
+  isFrom: number;
+  isTo: number;
+  oosFrom: number;
+  oosTo: number;
+  /** parameters chosen on the in-sample window */
+  best: Record<string, number>;
+  isRet: number;
+  isTrades: number;
+  oosRet: number;
+  oosTrades: number;
+  oosPf: number;
+}
+
+export interface WFResult {
+  folds: WFFold[];
+  /** compounded out-of-sample return across folds */
+  oosRet: number;
+  oosTrades: number;
+  /** mean OOS return ÷ mean IS return per fold (walk-forward efficiency); NaN when IS ≤ 0 */
+  efficiency: number;
+  assumptions: string[];
+}
+
+export interface WFOptions {
+  folds: number;
+  /** anchored = IS grows from the start; rolling = IS is the previous segment only */
+  anchored: boolean;
+  objective: 'ret' | 'pf' | 'expectancy';
+  /** combos with fewer IS trades are not eligible (falls back to the base parameters) */
+  minTrades: number;
+}
+
+/**
+ * Walk-forward on one recording: the timeline is cut into `folds + 1` equal segments.
+ * For fold k, every parameter combo is run on the in-sample window, the best by `objective`
+ * is then run on segment k (out of sample). Each run replays from the first event so the
+ * order book and bars are warm; trading is enabled only inside the window (activeFrom/To).
+ */
+export async function tickWalkForward(
+  inst: Instrument,
+  events: RecEvent[],
+  strat: () => TickStrategy,
+  cfg: Partial<TickBTConfig>,
+  base: Record<string, number>,
+  axes: { key: string; values: number[] }[],
+  o: WFOptions,
+  onProgress?: (done: number, total: number) => void,
+): Promise<WFResult> {
+  if (!events.length) throw new Error('no events');
+  const t0 = events[0].d.ts,
+    t1 = events[events.length - 1].d.ts + 1;
+  const n = Math.max(2, o.folds + 1);
+  const L = (t1 - t0) / n;
+  const [a, b] = axes;
+  const combos: Record<string, number>[] = [];
+  for (const va of a?.values ?? [NaN]) for (const vb of b ? b.values : [NaN]) combos.push({ ...base, ...(a ? { [a.key]: va } : {}), ...(b ? { [b.key]: vb } : {}) });
+  const total = (n - 1) * (combos.length + 1);
+  let done = 0;
+  const upTo = (to: number) => {
+    let k = events.length;
+    while (k > 0 && events[k - 1].d.ts >= to) k--;
+    return events.slice(0, k);
+  };
+  const score = (r: TickBTResult) => (o.objective === 'pf' ? (isFinite(r.tradeStats.profitFactor) ? r.tradeStats.profitFactor : 1e6) : o.objective === 'expectancy' ? r.tradeStats.expectancy : r.metrics.totalReturn);
+  const folds: WFFold[] = [];
+  for (let k = 1; k < n; k++) {
+    const isFrom = o.anchored ? t0 : t0 + (k - 1) * L,
+      isTo = t0 + k * L,
+      oosFrom = isTo,
+      oosTo = k === n - 1 ? t1 : t0 + (k + 1) * L;
+    const isEvents = upTo(isTo);
+    let best = base,
+      bestScore = -Infinity,
+      bestRet = NaN,
+      bestTrades = 0;
+    for (const c of combos) {
+      const r = await runTickBacktest(inst, isEvents, strat(), { ...cfg, activeFrom: isFrom, activeTo: isTo }, c);
+      onProgress?.(++done, total);
+      if (r.tradeStats.count < o.minTrades) continue;
+      const sc = score(r);
+      if (sc > bestScore) (bestScore = sc), (best = c), (bestRet = r.metrics.totalReturn), (bestTrades = r.tradeStats.count);
+    }
+    const oos = await runTickBacktest(inst, upTo(oosTo), strat(), { ...cfg, activeFrom: oosFrom, activeTo: oosTo }, best);
+    onProgress?.(++done, total);
+    folds.push({ k, isFrom, isTo, oosFrom, oosTo, best, isRet: bestRet, isTrades: bestTrades, oosRet: oos.metrics.totalReturn, oosTrades: oos.tradeStats.count, oosPf: oos.tradeStats.profitFactor });
+  }
+  const oosRet = folds.reduce((acc, f) => acc * (1 + (isFinite(f.oosRet) ? f.oosRet : 0)), 1) - 1;
+  const okIs = folds.filter((f) => isFinite(f.isRet));
+  const meanIs = okIs.reduce((s, f) => s + f.isRet / ((f.isTo - f.isFrom) / L), 0) / Math.max(1, okIs.length);
+  const meanOos = folds.reduce((s, f) => s + (isFinite(f.oosRet) ? f.oosRet : 0), 0) / Math.max(1, folds.length);
+  return {
+    folds,
+    oosRet,
+    oosTrades: folds.reduce((s, f) => s + f.oosTrades, 0),
+    efficiency: meanIs > 0 ? meanOos / meanIs : NaN,
+    assumptions: [
+      `${o.folds} folds, ${o.anchored ? 'anchored' : 'rolling'} in-sample windows; ${combos.length} parameter combos per fold, objective = ${o.objective}, min ${o.minTrades} IS trades (else base parameters).`,
+      'Every run replays from the first event (book and bars warm), trading only inside its window; positions are flattened at the window end.',
+      'Efficiency compares per-segment-length returns (IS normalised to one segment for anchored windows).',
+      'Few trades per fold make these numbers noisy; treat as a robustness check, not an estimate of edge.',
+    ],
+  };
+}
+
+export interface BatchRow {
+  label: string;
+  events: number;
+  ret: number;
+  trades: number;
+  pf: number;
+  maxDD: number;
+  error?: string;
+}
+
+/** run one configuration across several event sets (e.g. all recordings of an instrument) */
+export async function tickBatch(
+  sets: { label: string; inst: Instrument; events: () => Promise<RecEvent[]> }[],
+  strat: () => TickStrategy,
+  cfg: Partial<TickBTConfig>,
+  params: Record<string, number>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ rows: BatchRow[]; total: { ret: number; trades: number; winners: number } }> {
+  const rows: BatchRow[] = [];
+  for (let i = 0; i < sets.length; i++) {
+    const s = sets[i];
+    try {
+      const ev = await s.events();
+      const r = await runTickBacktest(s.inst, ev, strat(), cfg, params);
+      rows.push({ label: s.label, events: ev.length, ret: r.metrics.totalReturn, trades: r.tradeStats.count, pf: r.tradeStats.profitFactor, maxDD: r.metrics.maxDD });
+    } catch (e) {
+      rows.push({ label: s.label, events: 0, ret: NaN, trades: 0, pf: NaN, maxDD: NaN, error: String((e as Error)?.message ?? e) });
+    }
+    onProgress?.(i + 1, sets.length);
+  }
+  const ok = rows.filter((r) => isFinite(r.ret));
+  return { rows, total: { ret: ok.reduce((a, r) => a * (1 + r.ret), 1) - 1, trades: ok.reduce((a, r) => a + r.trades, 0), winners: ok.filter((r) => r.ret > 0).length } };
 }

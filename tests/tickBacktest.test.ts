@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runTickBacktest, tickSweep, sweepAxis, TICK_STRATEGIES, type TickStrategy } from '../src/quant/tickBacktest';
+import { runTickBacktest, tickSweep, sweepAxis, tickWalkForward, tickBatch, TICK_STRATEGIES, type TickStrategy } from '../src/quant/tickBacktest';
 import type { RecEvent } from '../src/data/recorder';
 import type { Instrument } from '../src/core/types';
 import { rng } from '../src/quant/stats';
@@ -86,5 +86,51 @@ describe('tick-level backtester', () => {
     const far = await runTickBacktest(inst, ev, always, { spec: { type: 'tick', value: 40 }, qty: 1, group: 1, entry: 'limit', limitOffsetTicks: 500, limitTimeoutMs: 1000 });
     expect(far.trades.length).toBe(0); // 500 ticks away never fills
     expect(far.stats.expired).toBeGreaterThan(0);
+  });
+
+  it('trades only inside the active window (warm-up before, flat after)', async () => {
+    const ev = trend(3000, true, 3); // ts 100 … 300 000
+    const r = await runTickBacktest(inst, ev, always, { spec: { type: 'tick', value: 40 }, qty: 1, group: 1, activeFrom: 100_000, activeTo: 200_000 });
+    expect(r.trades.length).toBeGreaterThan(0);
+    for (const t of r.trades) {
+      expect(t.entryT).toBeGreaterThanOrEqual(100_000);
+      expect(t.exitT).toBeLessThanOrEqual(200_100); // flattened at the first event at/after the window end
+    }
+    expect(r.equity[0].t).toBeGreaterThanOrEqual(100_000);
+  });
+
+  it('walk-forward picks parameters in sample and reports out-of-sample folds', async () => {
+    const ev = trend(4000, true, 4);
+    const tp: () => TickStrategy = () => ({ ...always, name: 'tp', params: { tp: 5 }, onBar: (_b, c, p) => (c.position === 0 ? { action: 'buy', tpTicks: p.tp, slTicks: 5 } : null) });
+    const o = { folds: 3, anchored: false, objective: 'ret' as const, minTrades: 1 };
+    const cfg = { spec: { type: 'tick' as const, value: 40 }, qty: 1, group: 1 };
+    const wf = await tickWalkForward(inst, ev, tp, cfg, { tp: 5 }, [{ key: 'tp', values: [2, 5, 10] }], o);
+    expect(wf.folds).toHaveLength(3);
+    // OOS windows tile the second … last segment without overlap
+    for (let k = 1; k < wf.folds.length; k++) expect(wf.folds[k].oosFrom).toBe(wf.folds[k - 1].oosTo);
+    for (const f of wf.folds) {
+      expect([2, 5, 10]).toContain(f.best.tp);
+      expect(f.isTo).toBe(f.oosFrom);
+      expect(f.oosTrades).toBeGreaterThan(0);
+    }
+    // deterministic
+    const again = await tickWalkForward(inst, ev, tp, cfg, { tp: 5 }, [{ key: 'tp', values: [2, 5, 10] }], o);
+    expect(again.folds.map((f) => [f.best.tp, f.oosRet])).toEqual(wf.folds.map((f) => [f.best.tp, f.oosRet]));
+    // anchored IS always starts at the first event
+    const an = await tickWalkForward(inst, ev, tp, cfg, { tp: 5 }, [{ key: 'tp', values: [5] }], { ...o, anchored: true });
+    expect(new Set(an.folds.map((f) => f.isFrom)).size).toBe(1);
+  });
+
+  it('batch runs one configuration over several event sets and isolates failures', async () => {
+    const sets = [
+      { label: 'a', inst, events: async () => trend(1500, true, 5) },
+      { label: 'broken', inst, events: async () => Promise.reject(new Error('gone')) },
+      { label: 'b', inst, events: async () => trend(1500, false, 6) },
+    ];
+    const r = await tickBatch(sets, () => always, { spec: { type: 'tick', value: 40 }, qty: 1, group: 1 }, {});
+    expect(r.rows.map((x) => x.label)).toEqual(['a', 'broken', 'b']);
+    expect(r.rows[1].error).toBe('gone');
+    expect(r.rows[0].trades).toBeGreaterThan(0);
+    expect(r.total.trades).toBe(r.rows[0].trades + r.rows[2].trades);
   });
 });
