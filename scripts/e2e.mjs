@@ -208,6 +208,59 @@ try {
     return 'coindesk 200, unknown 404';
   });
 
+  /** type into the Bloomberg-style command line and press Enter (real key events over CDP) */
+  const command = async (text) => {
+    await main.eval(`(() => { const i = document.querySelector('.cmdline input'); i.focus(); i.select(); return 1; })()`);
+    await main.send('Input.insertText', { text });
+    for (const type of ['keyDown', 'keyUp']) await main.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+  };
+
+  await test('command line: MB ETH opens a cross-venue Multibook', async () => {
+    await command('MB ETH');
+    return until(
+      () => main.eval(`(() => { const s = window.__veltrixShared.sessions.get('AGG:ETH'); return s && s.book.ready ? 'AGG:ETH book ready, venues ' + (s.feed?.venues ?? []).map((v) => v.split(':')[0]).join('+') : false; })()`),
+      40_000,
+    );
+  });
+
+  await test('replay: downloads history, and step → rewind → step reproduces the same state', async () => {
+    await command('REPLAY');
+    await until(() => main.eval(`!![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'load')`), 15_000);
+    // 5 minutes of trades ending 2 h ago keeps the download small
+    await main.eval(`(() => {
+      const panel = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'load').closest('.ptools');
+      const dt = panel.querySelector('input[type=datetime-local]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      const start = new Date(Date.now() - 2 * 3600_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+      set.call(dt, start); dt.dispatchEvent(new Event('input', { bubbles: true }));
+      const num = [...panel.querySelectorAll('input')].find((i) => i !== dt && i.type !== 'datetime-local');
+      set.call(num, '5'); num.dispatchEvent(new Event('input', { bubbles: true })); num.dispatchEvent(new Event('change', { bubbles: true }));
+      return 1;
+    })()`);
+    await sleep(300);
+    await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'load').click(); 1`);
+    const id = await until(() => main.eval(`(window.__veltrixShared.sessions.all().find((s) => s.id.startsWith('REPLAY:'))?.id) || false`), 90_000, 1000);
+    const click = (label) => main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(); 1`);
+    const state = () =>
+      main.eval(`(() => { const s = window.__veltrixShared.sessions.get(${JSON.stringify(id)}); const n = s.store.length; return n + '|' + (n ? s.store.price[s.store.idx(n - 1)] : '') + '|' + s.tape.prints.length + '|' + s.now(); })()`);
+    await until(() => main.eval(`!![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '+1m')`), 10_000);
+    await click('⏮');
+    await sleep(300);
+    await click('+1m');
+    await click('+1m');
+    await sleep(500);
+    const a = await state();
+    await click('⏮');
+    await sleep(300);
+    await click('+1m');
+    await click('+1m');
+    await sleep(500);
+    const b = await state();
+    if (a !== b) throw new Error(`state differs after rewind: ${a} vs ${b}`);
+    if (+a.split('|')[0] <= 0) throw new Error('no trades replayed');
+    return `${id}: ${a.split('|')[0]} trades after 2 min, identical after rewind`;
+  });
+
   await test('no uncaught exceptions', async () => {
     if (main.exceptions.length) throw new Error(main.exceptions.slice(0, 3).join(' | '));
     return '';
