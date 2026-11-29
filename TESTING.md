@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 240 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 248 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -22,6 +22,9 @@
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
 | `execPro.test.ts` (11) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger; reduce-only clamp at fill time (no flip, cancel when nothing to reduce, OCO sibling cancelled), brackets on partial fills, cancel rest after partial fill, resize on scale-out, OCO groups after reload | Hand calculations |
+| `renderCost.test.ts` (3) | Bounded top-of-book selection equals a full sort on 200 random books (both sides, bounds, n across the fallback), OrderBook.top / DOM power meters unchanged, render-rate arithmetic | Full sort, hand calculations |
+| `derivStats.test.ts` (3) | IV rank / percentile (flat window → unknown, gaps ignored), funding annualisation, OI-weighted 8-hour funding | Hand calculations |
+| `profileWindows.test.ts` (2) | Anchored profile window bounds, delta per row | Hand calculations |
 | `alertsWiring.test.ts` (6) | The alert engine against a fake session module: price crossing (one-shot), flow rules (kind, size, debounce), funding, absorption template, Large trades — reconstructed tapes with idle flush, Coinbase taker-id tapes, individual trades | Hand calculations |
 | `session13.test.ts` (6) | Large-trade tracker (tape vs trade, idle flush), volatility regime percentile, block-trade auto threshold, workspace import normalisation | Hand calculations |
 | `tradeStats.test.ts` (2) | Flat-to-flat positions incl. scale-in/out and a flip (fee split), MAE/MFE and post-trade excursions, scratch counting, unknown excursions without price data | Hand calculations |
@@ -56,6 +59,12 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Render cost, session 15 (2026-11-29)
+`node scripts/render-cost.mjs [--packaged] [--only <workspace>] [--warm <s>] [--profile]` — desktop app, live data, window 1584×911.
+- Shortly after start (25 s of data): Order Flow 17 %, Execution 16 %, Multibook 20 % main-thread busy; Options/Quant/Terminal 1–2 %.
+- Order Flow after 6 minutes of data, before → after the heatmap fix (D46): heatmap 329 → 108 ms/s, main thread 44.6 → 20.2 % busy.
+- How it was found: the second 8-hour soak reported 0.5–0.74 busy while its window was visible; the renderer had used 1,496 CPU-seconds in 37 minutes. Once the window was covered, Chromium stopped drawing (`document.hidden`, 0 frames/s) and busy fell to 0.03. A CPU profile with the window brought forward showed 90 % busy, 37 % in the heatmap draw.
 
 ## Live verification, session 14 (2026-11-29)
 - Paper on live BINANCEF:BTCUSDT with resize on scale-out: long 0.02 with bracket → TP/SL 0.02; reduce-only sell 0.015 → both resized to 0.005 (logged `RESIZE`); flatten cancelled them.

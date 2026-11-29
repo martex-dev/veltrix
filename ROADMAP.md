@@ -79,9 +79,13 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Paper engine fixes: reduce-only enforced at fill time, brackets on partial fills, OCO groups restored with the account (D45).
 - ✅ Alert engine wiring tests; soak harness keeps samples from interrupted runs and measures retained heap.
 
-## Next (v1.5)
+## Done in session 15
+- ✅ Render cost per panel (Data Diagnostics) and `scripts/render-cost.mjs`; heatmap draw 329 → 108 ms/s on a full 5-minute view (D46).
+- ✅ Tests for IV rank, funding normalisation, anchored/delta profiles, top-of-book selection.
+
+## Next (v1.6)
 1. Record the second 8-hour soak (release/soak8h-run2.log, CSV in release/) and act on any growth.
-2. Remaining logic-bearing "Implemented" features: list them from the registry and test or verify each.
+2. Render cost of the DOM ladder and footprint on long sessions (`render-cost.mjs --warm 1800`).
 3. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)

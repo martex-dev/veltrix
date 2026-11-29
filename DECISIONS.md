@@ -135,6 +135,9 @@ Bookmap alerts on tapes rebuilt from order ids. Only Coinbase publishes taker id
 
 ## D45 — Reduce-only is enforced when an order fills, not only when it is placed (session 14)
 The paper engine checked reduce-only at placement. A bracket stop sized for the whole entry could therefore flip the position after a manual scale-out. Fills now clamp a reduce-only order to the open position and cancel its remainder; with nothing left to reduce it is cancelled, and its OCO sibling with it. Brackets are created on the entry's first fill and grow with later fills, so a partly filled entry is protected. The OCO group counter is restored with the account, so a new bracket cannot share a group with a restored one.
+
+## D46 — Heatmap image rebuilt only when it can change (session 15)
+The 8-hour soak showed the visible Multibook workspace at 0.7 of a core once its 5-minute views had filled (minutes after start it was 20 %). The heatmap rebuilt its whole image on every frame: a new full-size Float32 buffer, `Math.pow` per pixel, and string-keyed maps for the trade bubbles. The image now depends on a key (heatmap version — one new column per 250 ms —, one-pixel scroll steps, view and colour settings) and is rebuilt only when that key changes; the buffer is reused, the gamma curve is a 1024-step table, bubble keys are numbers. Best-of-book selection (`topLevels`) no longer copies and sorts the whole book for a few levels. Measured with `scripts/render-cost.mjs --only "Order Flow" --warm 360`: heatmap 329 → 108 ms/s, main thread 45 → 20 % busy.
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
