@@ -235,3 +235,45 @@ export function splitSegments(first: number, now: number, len: number, merges: [
   return out;
 }
 
+// ───────────────────── Sierra TPO / VbP extras (session 7) ─────────────────────
+
+/**
+ * Poor high / poor low (Sierra TPO "Extend Poor High/Poor Low"): the extreme row of the profile
+ * has two or more TPOs — the auction ended without a single-print tail (no excess), so the
+ * level is often revisited. `tol` = how many rows below the high (above the low) may also be
+ * compared (Sierra "price increments for comparison"; 0 = the extreme row only).
+ */
+export function poorExtremes(t: TPOProfile, tol = 0): { poorHigh: number | null; poorLow: number | null } {
+  if (!t.rows.size) return { poorHigh: null, poorLow: null };
+  const keys = [...t.rows.keys()];
+  const hi = Math.max(...keys),
+    lo = Math.min(...keys);
+  const poor = (r: number, dir: -1 | 1) => {
+    for (let k = 0; k <= tol; k++) if ((t.rows.get(r + dir * k * t.step)?.length ?? 0) < 2) return false;
+    return true;
+  };
+  return { poorHigh: poor(hi, -1) ? hi : null, poorLow: poor(lo, 1) ? lo : null };
+}
+
+/** Initial-balance extension levels (Sierra "IBR 1-4 Extension Percentage"), in rows (price index units) */
+export function ibExtensions(t: TPOProfile, pcts: number[] = [50, 100, 150, 200]): { pct: number; up: number; dn: number }[] {
+  if (!isFinite(t.ibHigh) || !isFinite(t.ibLow)) return [];
+  const range = t.ibHigh + t.step - t.ibLow; // rows are bucket bottoms: IB spans to the top of its high row
+  return pcts.filter((p) => p > 0).map((p) => ({ pct: p, up: t.ibHigh + t.step + (range * p) / 100, dn: t.ibLow - (range * p) / 100 }));
+}
+
+/** volume-weighted mean price and standard deviation of a profile (Sierra VbP "mean price and standard deviation bands"), in price-index units at row centres */
+export function profileMeanSd(vp: VolumeProfile): { mean: number; sd: number } {
+  let w = 0,
+    m = 0;
+  for (const [r, row] of vp.rows) {
+    w += row.vol;
+    m += (r + vp.step / 2) * row.vol;
+  }
+  if (!(w > 0)) return { mean: NaN, sd: NaN };
+  m /= w;
+  let v = 0;
+  for (const [r, row] of vp.rows) v += row.vol * (r + vp.step / 2 - m) ** 2;
+  return { mean: m, sd: Math.sqrt(v / w) };
+}
+

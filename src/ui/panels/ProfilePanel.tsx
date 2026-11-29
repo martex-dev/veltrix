@@ -1,17 +1,20 @@
 import { useRef } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSession, useSetting } from '../hooks';
+import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
-import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments } from '../../engines/profile';
+import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
-import { Badge, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 export default function ProfilePanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
   const { s, err } = useSession(symbol);
   const st = p.settings;
-  const [kind, setKind] = useSetting<'volume' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
+  // Sierra VbP "volume bar calculation": total / bid (sell aggressor) / ask (buy aggressor) / delta; or TPO
+  const [kind, setKind] = useSetting<'volume' | 'bid' | 'ask' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
+  const [sdBands, setSdBands] = useSetting(st, update, 'sdBands', false);
+  const [tpoExtras, setTpoExtras] = useSetting(st, update, 'tpoExtras', true);
   const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor' | 'split'>(st, update, 'period', 'hours');
   // split profiles: one profile per `splitMin` period; `merges` = [firstPeriodStart, lastPeriodStart] ranges drawn as one composite
   const [splitMin, setSplitMin] = useSetting(st, update, 'splitMin', 30);
@@ -23,6 +26,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const [rows, setRows] = useSetting(st, update, 'rows', 80);
   const [va, setVa] = useSetting(st, update, 'va', 70);
   const [tpoMin, setTpoMin] = useSetting(st, update, 'tpoMin', 5);
+  // refresh the toolbar's trade count about once a second
+  useVersion(() => Math.floor((s?.store.length ?? 0) / 500), 1000);
   const canvas = useCanvas(() => poke());
   let last = 0;
   const poke = useRaf(
@@ -42,7 +47,12 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     if (!ci) return;
     const { ctx, w, h } = ci;
     clear(ctx, w, h);
-    if (!s || !s.store.length) return;
+    if (!s || !s.store.length) {
+      ctx.fillStyle = C.tx3;
+      ctx.font = `12px Inter`;
+      ctx.fillText(s?.backfill.state === 'running' ? `Loading trade history… ${s.backfill.count.toLocaleString()}` : 'Waiting for trades…', 16, 26);
+      return;
+    }
     const tick = s.inst.tickSize;
     const now = s.now();
     const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : now - hours * 3600_000;
@@ -100,28 +110,64 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         hline(ctx, Y(r) + rh / 2, 0, plotW, col, [4, 3]);
         axisLabel(ctx, plotW + 1, Y(r) + rh / 2, `${lab} ${fmtPrice(r * tick, tick)}`, col, '#000', axW - 2);
       }
+      if (tpoExtras) {
+        // Sierra TPO: poor high / poor low (no single-print excess at the extreme) and IB extension levels
+        const pe = poorExtremes(t);
+        ctx.font = `9px ${MONO}`;
+        for (const [r, lab] of [
+          [pe.poorHigh, 'poor high'],
+          [pe.poorLow, 'poor low'],
+        ] as const) {
+          if (r == null) continue;
+          hline(ctx, Y(r) + rh / 2, 0, plotW, C.acc2, [6, 2]);
+          ctx.fillStyle = C.acc2;
+          ctx.textAlign = 'right';
+          ctx.fillText(lab, plotW - 8, Y(r) + rh / 2 - 3);
+        }
+        for (const x of ibExtensions(t)) {
+          for (const [lv, sgn] of [
+            [x.up, '+'],
+            [x.dn, '−'],
+          ] as const) {
+            const y = Y(lv - step / 2) + rh / 2; // level is a price index; Y() expects a row bottom
+            if (y < 0 || y > h) continue;
+            hline(ctx, y, plotW * 0.6, plotW - 6, 'rgba(90,169,255,0.45)', [2, 3]);
+            ctx.fillStyle = C.info;
+            ctx.textAlign = 'right';
+            ctx.fillText(`IB ${sgn}${x.pct}%`, plotW * 0.6 - 2, y + 3);
+          }
+        }
+        ctx.font = `10px ${MONO}`;
+      }
       ctx.fillStyle = C.tx3;
       ctx.textAlign = 'left';
       ctx.fillText(`${t.periods} periods × ${tpoMin}m · IB=${TPO_LETTERS[0]}${TPO_LETTERS[1]} · single prints ${t.singlePrints.length}`, 6, h - 8);
       return;
     }
     const vp = profileFromTrades(s.store, t0, now, tick, step, va / 100);
-    let maxD = 0;
-    for (const r of vp.rows.values()) maxD = Math.max(maxD, Math.abs(r.buy - r.sell));
+    let maxD = 0,
+      sideMax = 0;
+    for (const r of vp.rows.values()) {
+      maxD = Math.max(maxD, Math.abs(r.buy - r.sell));
+      sideMax = Math.max(sideMax, kind === 'bid' ? r.sell : r.buy);
+    }
     for (const [r, row] of vp.rows) {
       const y = Y(r);
       const inVa = r <= vp.vah && r >= vp.val;
-      if (kind === 'volume') {
-        const wv = (row.vol / vp.maxVol) * (plotW - 8);
-        ctx.fillStyle = r === vp.poc ? 'rgba(245,181,68,0.85)' : inVa ? 'rgba(90,169,255,0.55)' : 'rgba(90,169,255,0.25)';
+      if (kind !== 'delta') {
+        const val = kind === 'bid' ? row.sell : kind === 'ask' ? row.buy : row.vol;
+        const wv = (val / (kind === 'volume' ? vp.maxVol : sideMax || 1)) * (plotW - 8);
+        ctx.fillStyle = kind === 'bid' ? C.sellA(inVa ? 0.6 : 0.3) : kind === 'ask' ? C.buyA(inVa ? 0.6 : 0.3) : r === vp.poc ? 'rgba(245,181,68,0.85)' : inVa ? 'rgba(90,169,255,0.55)' : 'rgba(90,169,255,0.25)';
         ctx.fillRect(4, y + 0.5, wv, rh - 1);
-        ctx.fillStyle = C.buyA(0.6);
-        ctx.fillRect(4, y + rh - 2.5, wv * (row.buy / row.vol), 2);
+        if (kind === 'volume') {
+          ctx.fillStyle = C.buyA(0.6);
+          ctx.fillRect(4, y + rh - 2.5, wv * (row.buy / row.vol), 2);
+        }
         if (rh >= 11) {
           ctx.fillStyle = C.tx2;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(fmtSize(row.vol), 8 + wv, y + rh / 2);
+          ctx.fillText(fmtSize(val), 8 + wv, y + rh / 2);
         }
       } else {
         const d = row.buy - row.sell;
@@ -130,6 +176,28 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         ctx.fillStyle = d >= 0 ? C.buyA(0.7) : C.sellA(0.7);
         ctx.fillRect(d >= 0 ? mid : mid - wv, y + 0.5, wv, rh - 1);
       }
+    }
+    if (sdBands) {
+      // Sierra VbP mean price and standard-deviation bands (volume weighted)
+      const ms = profileMeanSd(vp);
+      if (isFinite(ms.mean))
+        for (const [k, col] of [
+          [0, 'rgba(255,214,102,0.9)'],
+          [1, 'rgba(255,214,102,0.55)'],
+          [-1, 'rgba(255,214,102,0.55)'],
+          [2, 'rgba(255,214,102,0.3)'],
+          [-2, 'rgba(255,214,102,0.3)'],
+        ] as const) {
+          const lv = ms.mean + k * ms.sd; // price-index units
+          const y = top + ((hiR + step - lv) / step) * rh;
+          if (y < 0 || y > h) continue;
+          hline(ctx, y, 0, plotW, col, k ? [3, 3] : []);
+          ctx.fillStyle = col;
+          ctx.textAlign = 'left';
+          ctx.font = `9px ${MONO}`;
+          ctx.fillText(k ? `${k > 0 ? '+' : '−'}${Math.abs(k)}σ` : 'mean', 4, y - 2);
+          ctx.font = `10px ${MONO}`;
+        }
     }
     for (const r of vp.hvn) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(143,123,255,0.5)', [2, 2]);
     for (const r of vp.lvn) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(255,111,168,0.4)', [1, 3]);
@@ -245,7 +313,9 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       <div className="ptools">
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
-        <Seg value={kind} options={['volume', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', delta: 'Delta', tpo: 'TPO' }} />
+        <Seg value={kind} options={['volume', 'bid', 'ask', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', bid: 'Bid', ask: 'Ask', delta: 'Delta', tpo: 'TPO' }} />
+        {kind !== 'tpo' && kind !== 'delta' && period !== 'split' && <Check v={sdBands} set={setSdBands} label="σ" title="Volume-weighted mean price with ±1σ / ±2σ bands (Sierra VbP)" />}
+        {kind === 'tpo' && period !== 'split' && <Check v={tpoExtras} set={setTpoExtras} label="poor/IB ext" title="Poor high/low (≥ 2 TPOs at the extreme) and initial-balance extensions at 50/100/150/200%" />}
         <Seg value={period} options={['hours', 'session', 'anchor', 'split']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored', split: 'Split' }} />
         {period === 'split' && (
           <>
