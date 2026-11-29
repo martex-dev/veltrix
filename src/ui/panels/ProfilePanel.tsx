@@ -11,7 +11,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const { s, err } = useSession(symbol);
   const st = p.settings;
   const [kind, setKind] = useSetting<'volume' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
-  const [period, setPeriod] = useSetting<'session' | 'hours'>(st, update, 'period', 'hours');
+  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor'>(st, update, 'period', 'hours');
+  const [anchor, setAnchor] = useSetting(st, update, 'anchor', new Date(Date.now() - 2 * 3600_000).toISOString().slice(0, 16));
   const [hours, setHours] = useSetting(st, update, 'hours', 1);
   const [rows, setRows] = useSetting(st, update, 'rows', 80);
   const [va, setVa] = useSetting(st, update, 'va', 70);
@@ -38,7 +39,10 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     if (!s || !s.store.length) return;
     const tick = s.inst.tickSize;
     const now = s.now();
-    const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : now - hours * 3600_000;
+    const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : now - hours * 3600_000;
+    // honesty: the profile only covers trades loaded in this session
+    const loadedFrom = s.store.firstTs();
+    const partial = t0 < loadedFrom;
     // price range → step so that the profile has ~`rows` rows
     let lo = Infinity,
       hi = -Infinity;
@@ -128,6 +132,10 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
     ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · HVN ${vp.hvn.length} (violet) · LVN ${vp.lvn.length} (pink)`, 6, h - 8);
+    if (partial) {
+      ctx.fillStyle = C.acc2;
+      ctx.fillText(`⚠ anchor precedes loaded trades — profile starts ${new Date(loadedFrom).toLocaleTimeString()}`, 6, 14);
+    }
   }
 
   return (
@@ -136,8 +144,9 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Seg value={kind} options={['volume', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', delta: 'Delta', tpo: 'TPO' }} />
-        <Seg value={period} options={['hours', 'session']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day' }} />
+        <Seg value={period} options={['hours', 'session', 'anchor']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored' }} />
         {period === 'hours' && <Num value={hours} step={0.25} min={0.25} max={24} w={50} onChange={setHours} />}
+        {period === 'anchor' && <input type="datetime-local" value={anchor} onChange={(e) => (setAnchor(e.target.value), poke())} title="Anchor: profile from this time to now" />}
         <label>
           rows <Num value={rows} min={10} max={400} w={50} onChange={setRows} />
         </label>
