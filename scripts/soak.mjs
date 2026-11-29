@@ -1,7 +1,11 @@
 /**
  * Soak test — runs the desktop app on live data for a while and records resource use over time.
  *
- *   node scripts/soak.mjs [minutes=30] [--packaged]
+ *   node scripts/soak.mjs [minutes=30] [--packaged] [--app <dir>] [--heavy]
+ *
+ * --app <dir>  run the packaged build from another folder (e.g. a copy, so release/ can be rebuilt meanwhile)
+ * --heavy      also open the Multibook workspace (Binance+Bybit+OKX perps aggregated, Coinbase) so several
+ *              venues stream at once
  *
  * Every 30 s it samples (over CDP) the renderer's JS heap, DOM node count, event listeners and
  * the main thread's busy fraction (Performance.getMetrics TaskDuration delta), plus trade-store
@@ -19,7 +23,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const minutes = +(process.argv.find((a) => /^\d+(\.\d+)?$/.test(a)) ?? 30);
-const packaged = process.argv.includes('--packaged');
+const packaged = process.argv.includes('--packaged') || process.argv.includes('--app');
+const appArg = process.argv.indexOf('--app');
+const appDir = appArg > 0 ? path.resolve(process.argv[appArg + 1]) : path.join(ROOT, 'release', `Veltrix-${process.platform}-${process.arch}`);
+const heavy = process.argv.includes('--heavy');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const port = await new Promise((res) => {
   const s = net.createServer();
@@ -29,7 +36,7 @@ const port = await new Promise((res) => {
   });
 });
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'veltrix-soak-'));
-const cmd = packaged ? path.join(ROOT, 'release', `Veltrix-${process.platform}-${process.arch}`, process.platform === 'win32' ? 'Veltrix.exe' : 'veltrix') : createRequire(import.meta.url)('electron');
+const cmd = packaged ? path.join(appDir, process.platform === 'win32' ? 'Veltrix.exe' : 'veltrix') : createRequire(import.meta.url)('electron');
 const args = [...(packaged ? [] : [path.join(ROOT, 'electron/main.cjs')]), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`];
 const env = { ...process.env };
 delete env.VELTRIX_URL;
@@ -56,15 +63,23 @@ await new Promise((r) => (ws.onopen = r));
 const send = (method, params = {}) => new Promise((r) => (pend.set(++id, r), ws.send(JSON.stringify({ id, method, params }))));
 const evalJ = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
 await send('Performance.enable');
+if (heavy) {
+  // wait for the UI, then create and activate the Multibook workspace via the ＋ menu
+  for (let k = 0; k < 40 && !(await evalJ(`document.querySelectorAll('.wstab').length > 1`)); k++) await sleep(500);
+  await evalJ(`[...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); 1`);
+  await sleep(300);
+  await evalJ(`[...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.trim() === 'Multibook')?.click(); 1`);
+  console.log('[soak] heavy mode: Multibook workspace opened');
+}
 
 const rows = [];
 const t0 = Date.now();
 let lastTask = NaN,
   lastT = NaN;
 const end = t0 + minutes * 60_000;
-console.log(`[soak] ${minutes} min, ${packaged ? 'packaged build' : 'electron + dist'}, sampling every 30 s`);
+console.log(`[soak] ${minutes} min, ${packaged ? 'packaged build ' + appDir : 'electron + dist'}${heavy ? ', heavy' : ''}, sampling every ${minutes > 120 ? 300 : 30} s`);
 while (Date.now() < end) {
-  await sleep(Math.min(30_000, Math.max(0, end - Date.now())));
+  await sleep(Math.min(minutes > 120 ? 300_000 : 30_000, Math.max(0, end - Date.now())));
   const m = Object.fromEntries(((await send('Performance.getMetrics')).result?.metrics ?? []).map((x) => [x.name, x.value]));
   const now = Date.now();
   const busy = isFinite(lastTask) ? (m.TaskDuration - lastTask) / ((now - lastT) / 1000) : NaN;
