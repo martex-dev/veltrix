@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 125 tests, ~2 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 137 tests (incl. `perf.test.ts` benchmarks), ~6 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -32,6 +32,14 @@
 - Multibook BTC: aggregated heatmap/footprint/DOM; venue-tagged tape; venue liquidity share (Binance ≈67 %, Bybit ≈17 %, OKX ≈15 % at the time); initial Coinbase-spot inclusion crossed the book → removed (D16).
 - Coinbase DOM with MBO on: ≈102k resting orders per snapshot; #Ord / MaxOrd columns populated.
 - TBT: 20-minute historical BTC perp window (11,391 events, 20 bars) → stacked-imbalance strategy, 3 trades with fees and assumptions.
+
+## Performance (dev machine, 2026-11-29)
+| Benchmark | Result | Floor asserted |
+|---|---|---|
+| MarketSession ingest, 200k mixed trades + depth diffs | ≈63k events/s | > 20k/s |
+| Footprint rebuild, 500k trades + imbalance/zone analysis | ≈19 ms | < 3 s |
+| Volume profile, 500k trades | ≈11 ms | < 1 s |
+| Heatmap sample, 2,000-level book | ≈32 µs/column | < 1 ms |
 
 ## Not yet covered
 Component tests for panels (rendering), performance benchmarks under synthetic 10k msg/s load, end-to-end browser tests (Playwright).

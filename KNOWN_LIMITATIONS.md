@@ -23,7 +23,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Multibook scope | Aggregates Binance/Bybit/OKX USDT perps only (spot would cross by basis). Trades merged in arrival order with monotonic timestamp clamping. Coinbase public L2 is top-50 levels and has no sequence numbers (gaps undetectable). |
 | Candles for non-Binance venues | Charts/quant use the Binance market of the same base (labelled 'candles: …'). |
 | Historical trade windows | Binance only (other venues expose only recent trades); backfill depth varies by venue (Bybit: last 1000 trades). |
-| Tick backtests | Single instrument, fixed size, market entries only; trades-only data fills at last ± N ticks; short recordings are statistically weak. |
+| Tick backtests | Single instrument, fixed size; passive entries use the MBP queue model (cancellations ahead are not visible); trades-only data fills at last ± N ticks; short recordings are statistically weak. |
 | Order-level fill tracking | Coinbase only; orders placed after the last level-3 snapshot are unknown until the next poll. |
 | Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. |
 | Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |

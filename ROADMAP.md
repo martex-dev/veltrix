@@ -14,7 +14,13 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Tick-backtest parameter sweeps; optimiser & walk-forward in a Web Worker.
 - ✅ Electron desktop shell (`npm run desktop`).
 
-## Next (v0.4)
+## Done in session 4
+- ✅ Research: Jigsaw D&S sub-pages, Bookmap columns/icebergs/replay, DeepCharts indicator articles.
+- ✅ DOM: Snapshot (Delta/raw), power meters, LTQ, trades-per-price, Clear Trades Timer, clear above/below.
+- ✅ Footprint: COT H/L, Δ trades, Vol/s, delta POC, volume clusters, imbalance zones fresh/triggered, UA extension lines.
+- ✅ Iceberg refill heuristic; anchored volume profile; passive limit entries in tick backtests; performance benchmark suite.
+
+## Next (v0.5)
 1. Installer/packaging for the desktop app and cross-window session sharing (one data connection per instrument for all windows).
 2. **Multibook for spot** (Binance spot USDT + Coinbase USD with explicit USDT/USD conversion from a quoted rate) as a separate, labelled aggregate.
 3. **Tick backtest extensions**: limit-order entries with the queue model, walk-forward on recordings, multi-recording batches.
