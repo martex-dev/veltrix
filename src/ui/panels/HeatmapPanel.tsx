@@ -23,6 +23,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [minTrade, setMinTrade] = useSetting(st, update, 'minTrade', 0);
   const [bubble, setBubble] = useSetting(st, update, 'bubble', 1);
   const [showCob, setShowCob] = useSetting(st, update, 'cob', true);
+  // COB column: size per level, or cumulative size from the best bid/ask outward (Bookmap aggregated/cumulative view)
+  const [cobCum, setCobCum] = useSetting(st, update, 'cobCum', false);
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
   const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
   const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none'>(st, update, 'cluster', 'smart');
@@ -345,11 +347,49 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         a[1] += q;
         rowsPx.set(y, a);
       }
+      if (cobCum) {
+        // cumulative depth: running total from the touch outward, drawn as a step area per side
+        const bids = [...s.book.bids].filter(([pi]) => pi >= lo).sort((a, b) => b[0] - a[0]);
+        const asks = [...s.book.asks].filter(([pi]) => pi <= hi).sort((a, b) => a[0] - b[0]);
+        const cum = (lv: [number, number][]) => {
+          let t = 0;
+          return lv.map(([pi, q]) => [pi, (t += q)] as [number, number]);
+        };
+        const cb = cum(bids),
+          ca = cum(asks);
+        const mxc = Math.max(cb.length ? cb[cb.length - 1][1] : 0, ca.length ? ca[ca.length - 1][1] : 0) || 1;
+        const rhc = Math.max(1, V.ppt);
+        for (const [side, arr] of [
+          [1, cb],
+          [-1, ca],
+        ] as const) {
+          ctx.fillStyle = side > 0 ? C.buyA(0.55) : C.sellA(0.55);
+          for (const [pi, c] of arr) {
+            const y = Y(pi);
+            if (y < -rhc || y > plotH + rhc) continue;
+            ctx.fillRect(cobX, y - rhc / 2, (c / mxc) * (COB_W - 4), rhc);
+          }
+        }
+        // totals in view + bid share
+        const tb = cb.length ? cb[cb.length - 1][1] : 0,
+          ta = ca.length ? ca[ca.length - 1][1] : 0;
+        ctx.font = `9px ${MONO}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = C.sell;
+        ctx.fillText(`Σ ${fmtSizeShort(ta)}`, cobX + 2, 2);
+        ctx.fillStyle = C.buy;
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(`Σ ${fmtSizeShort(tb)}`, cobX + 2, plotH - 2);
+        ctx.fillStyle = C.tx3;
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`bid ${tb + ta ? Math.round((tb / (tb + ta)) * 100) : 50}%`, cobX + 2, plotH / 2 + 12);
+      }
       // aggregate into 2px rows to keep bars readable
       let mx = 0;
       for (const [, [b, a]] of rowsPx) mx = Math.max(mx, b, a);
       const rh = Math.max(1, V.ppt - 0.5);
-      for (const [y, [b, a]] of rowsPx) {
+      for (const [y, [b, a]] of cobCum ? [] : rowsPx) {
         if (b > 0) {
           ctx.fillStyle = C.buyA(0.75);
           ctx.fillRect(cobX, y - rh / 2, (b / mx) * (COB_W - 4), Math.max(1, rh));
@@ -494,6 +534,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
         </label>
         <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
+        {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
         <span className="grow" />
         <button
@@ -516,4 +557,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       </div>
     </>
   );
+}
+
+function fmtSizeShort(v: number) {
+  return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 10 ? v.toFixed(0) : v.toFixed(2);
 }

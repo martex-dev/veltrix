@@ -199,3 +199,41 @@ export function buildPalette(name: PaletteName): Uint32Array {
   }
   return lut;
 }
+
+/**
+ * MotiveWave "DOM Power": history of total resting bid and ask size near the market and their
+ * difference (bid − ask), from the recorded heatmap columns (so it covers everything since the
+ * session connected, not just since the panel opened). `frac` limits the depth to ±frac of mid.
+ * Columns are thinned to at most `maxPoints` by taking every n-th column (no averaging).
+ */
+export function domPower(h: HeatmapHistory, frac: number, maxPoints = 1500): { t: number[]; bid: number[]; ask: number[]; delta: number[] } {
+  const n = h.length;
+  const every = Math.max(1, Math.ceil(n / maxPoints));
+  const bt = h.opts.bucketTicks;
+  const t: number[] = [],
+    bid: number[] = [],
+    ask: number[] = [],
+    delta: number[] = [];
+  for (let i = (n - 1) % every; i < n; i += every) {
+    // stepping back from the newest column so it is always included
+    const c = h.col(i);
+    const mid = (c.bestBid + c.bestAsk) / 2;
+    if (!isFinite(mid)) continue;
+    const lo = Math.floor((mid * (1 - frac)) / bt),
+      hi = Math.floor((mid * (1 + frac)) / bt);
+    let b = 0,
+      a = 0;
+    for (let k = 0; k < c.rows.length; k++) {
+      const r = c.rows[k];
+      if (r < lo || r > hi) continue;
+      b += c.bid[k];
+      a += c.ask[k];
+    }
+    t.push(c.ts);
+    bid.push(b);
+    ask.push(a);
+    delta.push(b - a);
+  }
+  return { t, bid, ask, delta };
+}
+

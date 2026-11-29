@@ -342,3 +342,39 @@ describe('split / merged profile segments', () => {
   });
 });
 
+
+describe('Sierra TPO / VbP extras and DOM Power', () => {
+  it('poor highs/lows, IB extensions, profile mean/σ', async () => {
+    const { poorExtremes, ibExtensions, profileMeanSd } = await import('../src/engines/profile');
+    const rows = new Map<number, number[]>([
+      [100, [0, 1]],
+      [101, [0]],
+      [102, [1, 2]],
+    ]);
+    const t = { rows, periods: 3, periodMs: 1, t0: 0, poc: 100, vah: 102, val: 100, ibHigh: 101, ibLow: 100, singlePrints: [101], open: 100, close: 102, step: 1 };
+    expect(poorExtremes(t)).toEqual({ poorHigh: 102, poorLow: 100 });
+    expect(poorExtremes(t, 1)).toEqual({ poorHigh: null, poorLow: null }); // the row next to each extreme is a single print
+    // IB spans 100 … top of row 101 = 102 → range 2; 50% → 103 / 99
+    expect(ibExtensions(t, [50, 100])).toEqual([
+      { pct: 50, up: 103, dn: 99 },
+      { pct: 100, up: 104, dn: 98 },
+    ]);
+    const vp = { rows: new Map([[10, { row: 10, vol: 1, buy: 1, sell: 0 }], [12, { row: 12, vol: 1, buy: 0, sell: 1 }]]), total: 2, poc: 10, vah: 12, val: 10, maxVol: 1, hvn: [], lvn: [], step: 2 };
+    const ms = profileMeanSd(vp as any);
+    expect(ms.mean).toBe(12); // row centres 11 and 13
+    expect(ms.sd).toBe(1);
+  });
+  it('DOM Power sums bid and ask size within ±frac of mid for each recorded column', async () => {
+    const { domPower } = await import('../src/engines/heatmap');
+    const { OrderBook } = await import('../src/engines/orderbook');
+    const { HeatmapHistory } = await import('../src/engines/heatmap');
+    const h = new HeatmapHistory({ intervalMs: 1, capacity: 10, bucketTicks: 1, rangeFrac: 0.5 });
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[99, 2], [90, 5]], asks: [[101, 3], [130, 7]] });
+    h.sample(b, 1);
+    const dp = domPower(h, 0.05); // ±5% of 100 → 95..105: bid 2, ask 3
+    expect([dp.bid[0], dp.ask[0], dp.delta[0]]).toEqual([2, 3, -1]);
+    const wide = domPower(h, 0.4);
+    expect([wide.bid[0], wide.ask[0]]).toEqual([7, 10]);
+  });
+});
