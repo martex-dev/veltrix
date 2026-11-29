@@ -53,13 +53,14 @@ function createWindow(url, opts = {}) {
     height: 950,
     backgroundColor: '#07090d',
     title: 'VELTRIX',
+    icon: path.join(__dirname, 'icon.png'), // window / taskbar icon (scripts/make-icon.mjs); the .exe file icon itself is unchanged (needs rcedit)
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
     ...opts,
   });
   const origin = new URL(url).origin;
   win.webContents.setWindowOpenHandler(({ url: u }) => {
-    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 760, backgroundColor: '#07090d', autoHideMenuBar: true } };
+    if (u.startsWith(origin)) return { action: 'allow', overrideBrowserWindowOptions: { width: 1100, height: 760, backgroundColor: '#07090d', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png') } };
     if (/^https?:\/\//.test(u)) shell.openExternal(u);
     return { action: 'deny' };
   });
