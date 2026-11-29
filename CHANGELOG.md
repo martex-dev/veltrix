@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.7.0 (2026-11-29): Ladder and footprint details
+
+- Ladder engine: snapshots, power meters, last trades
+- Ladder panel: new columns, timed clearing of trades
+- Footprint engine: commitment of traders, delta POC, clusters
+- Footprint panel: imbalance zones and unfinished-auction lines
+
 ## 0.6.0 (2026-11-29): Desktop app
 
 - Desktop app with Electron
