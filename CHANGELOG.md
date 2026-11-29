@@ -4,6 +4,15 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.11.0 (2026-11-29): More chart types, portfolio backtests
+
+- Point and figure, Kagi and line-break charts
+- Cumulative depth on the heatmap
+- Poor highs and lows, profiles by bid, ask and delta
+- Panel: DOM power
+- Portfolio backtests
+- End-to-end tests: command line and replay
+
 ## 0.10.0 (2026-11-29): All footprint colours, split profiles, end-to-end tests
 
 - All twenty footprint colouring methods
