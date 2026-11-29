@@ -31,7 +31,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Trade-size filter |  | ● |  | ● | ● |  | Tested | Exclude small trades from the footprint. | trades |  |
 | Historical footprint from backfilled trades |  | ● |  | ● | ● |  | Verified | REST aggTrades backfill (default 20 min) before live. | historical trades |  |
 | Pullback column / historical pullback delta |  | ● |  |  | ● |  | Verified | Sierra Chart: bid × ask since the developing bar last made a new high/low; resets on each new extreme and new bar. Historical High/Low Pullback Ask/Bid Vol Diff = COT L / COT H. | trades |  |
-| Sierra-style colouring methods (7 of 20) |  | ● |  |  |  |  | In development | volume, delta, dominant %, diagonal ratio, trades, vs close, none | calculated |  |
+| Sierra-style colouring methods (all 20 + delta) |  | ● |  |  |  |  | Tested | Percentage, actual-threshold, diagonal and separate bid/ask-half methods named as in Sierra Numbers Bars; formulas are documented interpretations (ui/canvas/fpColors.ts). | calculated | Sierra publishes names, not formulas; gradient steps differ. |
 | Price ladder with bid/ask depth & depth bars |  | ● | ● | ● | ● |  | Verified | Live L2 ladder. | L2 |  |
 | Pulling / stacking (rolling window, net of executions) |  | ● | ● |  | ● |  | Verified | Δsize per level minus traded volume. | L2 + trades | Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms. |
 | Current traded at bid/ask (since price arrived) |  | ● | ● |  |  |  | Tested | Jigsaw "Current Trades". | trades |  |
@@ -62,7 +62,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
 | Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
 | Anchored volume profile |  |  |  |  | ● |  | Implemented | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
-| Composite / split / merge profiles |  |  |  | ● | ● |  | Planned |  | calculated |  |
+| Split / merged (composite) profiles |  | ● |  | ● | ● |  | Verified | One profile per N-minute period (each scaled to its own max, own POC); merged ranges are drawn as one composite. | trades |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
 | Custom studies via VFL formula language |  | ● |  | ● |  |  | Tested | Safe vectorised expression language (no eval). | calculated |  |
@@ -172,16 +172,18 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Imbalance Rejector |  |  |  |  | ● |  | Tested | Diagonal imbalance against the move within N rows of a lookback-bar high/low → reversal marker. | trades | Heuristic. |
 | Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades |  |  |  | ● |  |  | Verified | IS grid on the first two parameters, best by return, tested on the next segment; every run replays from the first event and trades only inside its window. | recordings / historical trades |  |
 | Multi-recording batch runs |  |  | ● | ● |  |  | Tested | One configuration over every recording of the instrument; per-recording rows, compounded total, failures isolated. | recordings |  |
+| Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop |  |  |  |  |  |  | Verified | The worker loads and caches the events itself (IndexedDB / REST), so only requests and results cross threads; main-thread fallback. | recordings / historical trades |  |
+| End-to-end smoke suite on the real desktop app |  |  |  |  |  |  | Verified | Electron over CDP with a throw-away profile: boot, live data, every preset renders, pop-out sharing, paper fill, news proxy, no uncaught exceptions. | live public data |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
 | Bookmap | 42 | 40 | 0 |
-| Sierra Chart | 54 | 51 | 0 |
+| Sierra Chart | 55 | 53 | 0 |
 | Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 77 | 72 | 0 |
-| DeepCharts | 66 | 63 | 1 |
+| MotiveWave | 77 | 73 | 0 |
+| DeepCharts | 66 | 64 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

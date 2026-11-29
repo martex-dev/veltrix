@@ -6,14 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 58 |
-| Tested | 58 |
+| Verified | 61 |
+| Tested | 59 |
 | Implemented | 42 |
-| In development | 1 |
-| Planned | 5 |
+| Planned | 4 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **168** |
+| **Total** | **170** |
 
 ## Heatmap
 
@@ -52,7 +51,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F025 | Trade-size filter | Tested | FP › size≥ | trades | S |  |  |
 | F026 | Historical footprint from backfilled trades | Verified | session backfill | historical trades | M |  |  |
 | F027 | Pullback column / historical pullback delta | Verified | FP › pullback (column after the last bar) · COT H/L | trades | M | footprint.test.ts › pullback column |  |
-| F028 | Sierra-style colouring methods (7 of 20) | In development | FP › bg: | calculated | M |  |  |
+| F028 | Sierra-style colouring methods (all 20 + delta) | Tested | FP › bg: · thr (actual methods) | calculated | M | fpColors.test.ts | Sierra publishes names, not formulas; gradient steps differ. |
 | F152 | COT High / COT Low, Δ trades, volume per second stats | Tested | FP › stats | trades | S | footprint.test.ts |  |
 | F153 | Delta POC per bar | Tested | FP › ΔPOC | trades | S | footprint.test.ts |  |
 | F154 | Volume clusters | Implemented | FP › cluster≥ | trades | S |  |  |
@@ -107,7 +106,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F143 | Large known-order consumption (order-level, Coinbase) | Tested | OF events · HM ◆ · ALRT | L3 snapshot + matches | M | venues.test.ts | Only orders present in the last snapshot are known; needs MBO polling on. |
 | F157 | Iceberg refill heuristic (Bookmap Resistance-style) | Tested | OF events · HM ◇ | L2 + trades | M | engines.test.ts › Iceberg refill heuristic | Market-maker re-quoting produces the same pattern; heuristic. |
 | F164 | Divergence Detector (volume / delta at zig-zag swing breaks) | Tested | FP › div · zz rows | trades | M | deepIndicators.test.ts | Heuristic; DeepCharts' exact rules are not published. |
-| F165 | Stop Spotter (threshold rule set) | Tested | FP › stops | trades | S | deepIndicators.test.ts | Heuristic. |
+| F165 | Stop Spotter (threshold rule set) | Tested | FP › stops · Δ% vol ×prev body imbs | trades | S | deepIndicators.test.ts | Heuristic. |
 | F166 | Imbalance Rejector | Tested | FP › rejector | trades | S | deepIndicators.test.ts | Heuristic. |
 
 ## Profiles
@@ -121,7 +120,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F056 | Session VWAP with σ bands; daily VWAP study | Tested | OF · GP VWAP | calculated | S |  |  |
 | F057 | Anchored VWAP (click to anchor, ±1σ/±2σ) | Verified | GP › AVWAP tool | calculated | S |  |  |
 | F058 | Anchored volume profile | Implemented | VAP › Anchored | trades | S |  |  |
-| F059 | Composite / split / merge profiles | Planned | — | calculated | M |  |  |
+| F059 | Split / merged (composite) profiles | Verified | VAP › Split · click + shift-click to merge, click ⊕ to split | trades | M | engines.test.ts › split / merged profile segments |  |
 
 ## Charts
 
@@ -199,6 +198,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F158 | Passive limit entries in tick backtests (queue model, timeout) | Tested | TBT › entry | recordings / historical trades | M | tickBacktest.test.ts |  |
 | F167 | Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades | Verified | TBT › Walk-fwd | recordings / historical trades | M | tickBacktest.test.ts › walk-forward |  |
 | F168 | Multi-recording batch runs | Tested | TBT › Batch | recordings | S | tickBacktest.test.ts › batch |  |
+| F169 | Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop | Verified | quant/tbtWorker.ts · TBT › ■ stop | recordings / historical trades | M | tbtWorker.test.ts |  |
 
 ## Replay
 
@@ -249,6 +249,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F146 | Desktop shell (Electron) with local server, news proxy, native pop-out windows | Verified | npm run desktop · electron/main.cjs | — | M |  | No installer/packaging yet; each window runs its own data sessions. |
 | F160 | Cross-window session sharing (one connection per instrument for all windows) | Verified | core/shared.ts · pop-out footer ⇄ shared feed | — | M |  |  |
 | F161 | Portable desktop build (no installer) | Verified | npm run package → release/Veltrix-<os>-<arch>/ | — | M |  | Not code-signed; SmartScreen/Gatekeeper warn on first launch. |
+| F170 | End-to-end smoke suite on the real desktop app | Verified | npm run e2e [-- --packaged] | live public data | M |  |  |
 
 ## Data
 
