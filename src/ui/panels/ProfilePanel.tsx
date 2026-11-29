@@ -4,7 +4,7 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks'
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
 import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd, peaksValleys, volumeSegments, swingStart } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, DataTable } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 export default function ProfilePanel({ p, update }: PanelProps) {
@@ -30,6 +30,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const [rows, setRows] = useSetting(st, update, 'rows', 80);
   const [va, setVa] = useSetting(st, update, 'va', 70);
   const [tpoMin, setTpoMin] = useSetting(st, update, 'tpoMin', 5);
+  const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  const lastVp = useRef<{ vp: ReturnType<typeof profileFromTrades>; tick: number } | null>(null);
   // refresh the toolbar's trade count about once a second
   useVersion(() => Math.floor((s?.store.length ?? 0) / 500), 1000);
   const canvas = useCanvas(() => poke());
@@ -150,6 +152,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       return;
     }
     const vp = profileFromTrades(s.store, t0, now, tick, step, va / 100);
+    lastVp.current = { vp, tick };
     let maxD = 0,
       sideMax = 0;
     for (const r of vp.rows.values()) {
@@ -365,14 +368,20 @@ export default function ProfilePanel({ p, update }: PanelProps) {
             period <Num value={tpoMin} min={1} max={60} w={42} onChange={setTpoMin} />m
           </label>
         )}
+        <Check v={showTable} set={setShowTable} label="table" title="Show the profile as an accessible data table" />
         <span className="dim" title="Profiles are computed from trades loaded in this session (live + backfill)">
           {s ? `${s.store.length.toLocaleString()} trades` : ''}
         </span>
       </div>
       <div className="canvas-host" onClick={onSplitClick}>
-        <canvas ref={canvas.ref} />
+        <canvas ref={canvas.ref} role="img" aria-label={`${kind} profile chart${showTable ? ' — data table below' : ' — enable "table" for a text version'}`} />
         {err && <div className="overlay-msg err">{err}</div>}
       </div>
+      {showTable && lastVp.current && (() => {
+        const { vp, tick } = lastVp.current;
+        const rows = [...vp.rows.entries()].sort((a, b) => b[0] - a[0]).map(([r, x]) => [fmtPrice(r * tick, tick), fmtSize(x.vol), fmtSize(x.buy), fmtSize(x.sell), fmtSize(x.buy - x.sell)]);
+        return <DataTable caption={`Volume profile, ${vp.rows.size} rows — POC ${fmtPrice(vp.poc * tick, tick)}, value area ${fmtPrice(vp.val * tick, tick)}–${fmtPrice(vp.vah * tick, tick)}`} columns={['Price', 'Volume', 'Bought', 'Sold', 'Delta']} rows={rows} mark={(r) => (r[0] === fmtPrice(vp.poc * tick, tick) ? 'point of control' : undefined)} />;
+      })()}
     </>
   );
 }

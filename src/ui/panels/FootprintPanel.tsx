@@ -7,7 +7,7 @@ import { bigTrades } from '../../engines/tape';
 import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, developingValueArea, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
 import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
-import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, SymbolPicker, DataTable } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
@@ -67,6 +67,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
   const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
   const [fpBig, setFpBig] = useSetting(st, update, 'fpBig', false);
+  const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  useVersion(() => (showTable ? Math.floor(Date.now() / 1000) : 0), 1000);
   const [fpBigTiers, setFpBigTiers] = useSetting(st, update, 'fpBigTiers', '5, 10, 25, 50, 100');
   const [showVA, setShowVA] = useSetting(st, update, 'va', true);
   const [minSize, setMinSize] = useSetting(st, update, 'minSize', 0);
@@ -683,6 +685,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
         <Check v={showStats} set={setShowStats} label="stats" />
         <Check v={showPB} set={setShowPB} label="pullback" />
+        <Check v={showTable} set={setShowTable} label="table" title="Show the latest bar as an accessible data table (bid × ask per price)" />
         <Check v={fpBig} set={setFpBig} label="big" title="MotiveWave Big Trades inside the bars (merged within 250 ms, circles by size tier)" />
         {fpBig && <input value={fpBigTiers} onChange={(e) => setFpBigTiers(e.target.value)} style={{ width: 90 }} title="size tiers (base units, ascending)" />}
         <Check v={showDpoc} set={setShowDpoc} label="ΔPOC" title="Delta POC: row with the largest |ask − bid| (dashed)" />
@@ -727,9 +730,21 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         </button>
       </div>
       <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => (view.current.drag = null)} onMouseLeave={() => ((mouse.current = null), (view.current.drag = null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
-        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} />
+        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label="Footprint chart — enable 'table' for a text version of the latest bar" />
         {err && <div className="overlay-msg err">{err}</div>}
       </div>
+      {showTable && s && eng.current && eng.current.bars.length > 0 && (() => {
+        const b = eng.current.bars[eng.current.bars.length - 1];
+        const tick = s.inst.tickSize;
+        const rows = [...b.levels.entries()].sort((x, y) => y[0] - x[0]).map(([r, l]) => [fmtPrice(r * tick, tick), fq(l.bid) || '0', fq(l.ask) || '0', fq(l.ask - l.bid) || '0', String(l.bt + l.at)]);
+        return (
+          <DataTable
+            caption={`Latest footprint bar from ${new Date(b.t0).toLocaleTimeString()}: open ${fmtPrice(b.o * tick, tick)}, high ${fmtPrice(b.h * tick, tick)}, low ${fmtPrice(b.l * tick, tick)}, close ${fmtPrice(b.c * tick, tick)}, volume ${fq(b.vol)}, delta ${fq(b.delta)}`}
+            columns={['Price', 'Sold at bid', 'Bought at ask', 'Delta', 'Trades']}
+            rows={rows}
+          />
+        );
+      })()}
     </>
   );
 }

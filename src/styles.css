@@ -791,3 +791,8 @@ table.t tr.sel td {
   }
 }
 
+
+table.t tr.marked th,
+table.t tr.marked td {
+  background: rgba(245, 181, 68, 0.1);
+}

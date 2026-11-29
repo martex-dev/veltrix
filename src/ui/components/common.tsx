@@ -195,3 +195,36 @@ export function Spark({ data, w = 80, h = 22, color = 'var(--acc)' }: { data: nu
     </svg>
   );
 }
+
+/**
+ * Accessible text alternative for canvas panels: a real <table> with a caption and column
+ * headers, shown under the canvas when the panel's "table" toggle is on.
+ */
+export function DataTable({ caption, columns, rows, mark }: { caption: string; columns: string[]; rows: (string | number)[][]; mark?: (row: (string | number)[], i: number) => string | undefined }) {
+  return (
+    <div className="scroll" style={{ maxHeight: 220, borderTop: '1px solid var(--line)' }}>
+      <table className="t" aria-live="off">
+        <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c} scope="col">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => {
+            const m = mark?.(r, i);
+            return (
+              <tr key={i} className={m ? 'marked' : undefined} aria-label={m}>
+                {r.map((v, k) => (k === 0 ? <th key={k} scope="row">{v}</th> : <td key={k}>{v}</td>))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
