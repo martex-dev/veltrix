@@ -210,6 +210,9 @@ try {
 
   /** type into the Bloomberg-style command line and press Enter (real key events over CDP) */
   const command = async (text) => {
+    // key events only reach a focused page: emulate focus so the run does not depend on the OS window focus
+    await main.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await main.send('Page.bringToFront');
     await main.eval(`(() => { const i = document.querySelector('.cmdline input'); i.focus(); i.select(); return 1; })()`);
     await main.send('Input.insertText', { text });
     for (const type of ['keyDown', 'keyUp']) await main.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
