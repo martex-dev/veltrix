@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 217 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 228 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -21,6 +21,8 @@
 | `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
+| `execPro.test.ts` (5) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger | Hand calculations |
+| `session13.test.ts` (6) | Large-trade tracker (tape vs trade, idle flush), volatility regime percentile, block-trade auto threshold, workspace import normalisation | Hand calculations |
 | `tradeStats.test.ts` (2) | Flat-to-flat positions incl. scale-in/out and a flip (fee split), MAE/MFE and post-trade excursions, scratch counting, unknown excursions without price data | Hand calculations |
 | `mboLens.test.ts` (4) | Per-price order count/size/average, size-range and order-age filters before transforms, row grouping, cancelled-book window, size distribution | Hand calculations |
 | `coverage.test.ts` (6) | Heatmap palettes, near/far liquidity sentiment, liquidity pulled vs added (executions excluded), REST rate limiter refill, perp funding signs, HVN/LVN on a two-hump profile | Hand calculations |
@@ -53,6 +55,13 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 13 (2026-11-29)
+- Bookmap Large Trades Alert and Execution Pro read in Chrome.
+- Paper on live BINANCEF:BTCUSDT: long 0.01 with a bracket stop 800 below, trailing 200 ticks after 1 tick → the stop followed the best price (59,088 → 59,879.8) and later closed the position; moves were logged once per tick, now merged into one line.
+- Found while checking persistence: paper settings edits (fees, leverage, limits, automation) were only saved when the account traded — they now bump the account version; the edited trailing trigger was saved without a trade.
+- ALRT large trades ≥ 1 BTC on Binance futures for 45 s: 8 tape and 8 trade alerts; over the last 22 minutes of stored trades, 1,095 of 5,600 same-timestamp groups had several fills.
+- Soak: at minute ~30 the soak window's active workspace changed to a new "Blank" workspace with three panels (most likely by hand — the app did not reload, `performance.now()` was continuous); switched back to Multibook at minute 38.
 
 ## Live verification, session 12 (2026-11-29)
 - Bookmap Tradermap Pro and Trading Statistics read in Chrome.

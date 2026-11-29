@@ -69,10 +69,15 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Trading Statistics for the paper account (TSTAT); MBO Lens with cancelled book (MBOL, Coinbase).
 - ✅ Coverage pass: 8 "Implemented" features now unit-tested; 8-hour heavy soak started (`scripts/soak.mjs --app --heavy`).
 
-## Next (v1.3)
+## Done in session 13
+- ✅ Research: Bookmap Large Trades Alert and Execution Pro.
+- ✅ Order automation on the paper account (breakeven, trailing stop, cancel all on flat); Large Trades alerts on tapes or trades.
+- ✅ Tests for volatility regime, block-trade threshold and workspace import (import now re-ids panels and validates the file); paper settings now persist without a trade.
+
+## Next (v1.4)
 1. Record and act on the 8-hour soak results.
-2. Unit tests for the remaining logic-bearing "Implemented" features (volatility regime, block-trade highlight, alerts engine wiring, workspace import/export).
-3. Remaining Bookmap pages (Market Pulse, Large Trades Alert, Execution Pro) where they fit crypto.
+2. Execution Pro remainder where it is safe on a simulator: bracket resize on scale-out, order rules after partial fills.
+3. Alerts engine wiring tests (hooks → rules) with a fake session.
 4. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)

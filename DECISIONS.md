@@ -126,6 +126,12 @@ MAE/MFE need the price path while a position was open. The app keeps only the tr
 ## D42 — Cancelled book from level-3 snapshot differences
 Coinbase's streaming order feed needs authentication; its public level-3 REST snapshot does not. An order present in one snapshot and absent from the next, not fully filled by the public matches in between, was cancelled (or reduced) in that interval — observed, but only at the 20-second snapshot resolution, which the MBO Lens states.
 
+
+## D43 — Order automation lives in the paper engine and only tightens stops (session 13)
+Bookmap's Execution Pro runs beside the order entry. Veltrix evaluates breakeven / trailing rules inside the simulated engine on every trade, right after stop triggers and limit fills, so a moved stop is effective from the next print and replay behaves the same as live. A rule may only move a protective stop in the position's favour; it never loosens one the user placed. Payup and VWAP orders are left out: both send new orders on the user's behalf and need execution semantics the simulator would only guess.
+
+## D44 — Large-trade alerts on reconstructed tapes, labelled (session 13)
+Bookmap alerts on tapes rebuilt from order ids. Only Coinbase publishes taker ids; there the alert uses those tapes. Elsewhere one aggressive order shows up as fills sharing side and matching timestamp, so the alert merges those (as the tape engine does) and says "reconstructed" in the message. A live check on Binance futures found 1,095 of 5,600 same-timestamp groups with several fills (up to 124) in 22 minutes.
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
