@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 70 |
-| Tested | 65 |
-| Implemented | 43 |
+| Verified | 76 |
+| Tested | 66 |
+| Implemented | 44 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **183** |
+| **Total** | **191** |
 
 ## Heatmap
 
@@ -112,6 +112,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F165 | Stop Spotter (threshold rule set) | Tested | FP › stops · Δ% vol ×prev body imbs | trades | S | deepIndicators.test.ts | Heuristic. |
 | F166 | Imbalance Rejector | Tested | FP › rejector | trades | S | deepIndicators.test.ts | Heuristic. |
 | F171 | DOM Power (bid vs ask resting size history) | Verified | DOMP | L2 | S | engines.test.ts › DOM Power |  |
+| F184 | Absorption indicator (Bookmap) | Verified | HM › absorb · win · A≥ · σ× | trades | M | bookmapAddons.test.ts |  |
+| F185 | Sweeps indicator (Bookmap) | Verified | HM › sweeps · S≥ · lv | trades | M | bookmapAddons.test.ts |  |
+| F186 | Liquidity Tracker (Bookmap) | Verified | DOMP › Liquidity Tracker | L2 | M | bookmapAddons.test.ts | Order-size filter needs MBO (not available on crypto MBP feeds). |
+| F187 | Stops & Icebergs accumulation sub-chart (Bookmap) | Tested | DOMP › Stops & Icebergs | L2 + trades | M | bookmapAddons.test.ts | Events are heuristics on MBP data (Bookmap uses MBO). |
 
 ## Profiles
 
@@ -144,6 +148,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F066 | Point & figure, Kagi, three-line break | Verified | GP › type · box% / rev / lines | klines | M | altCharts.test.ts | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | F067 | Elliott-wave auto analysis / harmonic scanner | Researched | research/MOTIVEWAVE_RESEARCH.md | calculated | XL |  |  |
 | F181 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies | Tested | GP › + study | klines | S | indicators.test.ts › causality; mwStrategies.test.ts |  |
+| F188 | Drawing tools: parallel channel, Fibonacci extension, Gann fan, text notes | Verified | GP toolbar ⫽ FibX Gann ✎ | klines | M |  |  |
+| F190 | Big Trades on the candle chart and footprint | Verified | GP › big trades · FP › big | trades | S |  |  |
 
 ## Options
 
@@ -210,6 +216,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F168 | Multi-recording batch runs | Tested | TBT › Batch | recordings | S | tickBacktest.test.ts › batch |  |
 | F169 | Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop | Verified | quant/tbtWorker.ts · TBT › ■ stop | recordings / historical trades | M | tbtWorker.test.ts |  |
 | F180 | MotiveWave indicator strategies (10) | Tested | BT / PORT › strategy "MW · …" | klines | M | mwStrategies.test.ts (formulas, determinism, no look-ahead) |  |
+| F189 | Portfolio strategy parameters and optimisation | Verified | PORT › params · Optimise | klines | M | portfolio.test.ts › optimisation |  |
 
 ## Replay
 
@@ -263,6 +270,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F161 | Portable desktop build (no installer) | Verified | npm run package → release/Veltrix-<os>-<arch>/ | — | M |  | Not code-signed; SmartScreen/Gatekeeper warn on first launch. |
 | F170 | End-to-end smoke suite on the real desktop app | Verified | npm run e2e [-- --packaged] | live public data | M |  |  |
 | F183 | Zip distribution of the portable build | Verified | npm run package:zip | — | S |  |  |
+| F191 | App window / taskbar icon | Implemented | electron/icon.png (scripts/make-icon.mjs) | — | S |  |  |
 
 ## Data
 

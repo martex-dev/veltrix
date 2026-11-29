@@ -187,15 +187,23 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies |  |  |  | ● |  |  | Tested | Causal implementations used by the MotiveWave strategies. | klines |  |
 | Jump by number of trades, skip empty periods, 1k×/4k× speed |  | ● |  |  |  |  | Tested | Sierra Chart Replay controls: jump N trades, skip gaps ≥ 65 s while playing or stepping. | recordings / historical trades |  |
 | Zip distribution of the portable build |  |  |  |  |  |  | Verified | release/Veltrix-<version>-<os>-<arch>.zip via the OS tar (Windows System32 tar.exe; .tar.gz elsewhere). | — |  |
+| Absorption indicator (Bookmap) | ● |  |  |  |  |  | Verified | Volume at one price and side within the window ≥ size; automatic size = σ-multiplier × σ of window volumes over the last 5 min; markers in passive-side colours. | trades |  |
+| Sweeps indicator (Bookmap) | ● |  |  |  |  |  | Verified | Volume across all prices of one side within the window ≥ size on ≥ N distinct levels; marker spans the swept range with VWAP volume label. | trades |  |
+| Liquidity Tracker (Bookmap) | ● |  |  |  |  |  | Verified | LT = Σ size·2^(−distance/half-life) per side from the touch (published formula), money-units and per-level-average options, imbalance line; history since connect from the recorded book. | L2 | Order-size filter needs MBO (not available on crypto MBP feeds). |
+| Stops & Icebergs accumulation sub-chart (Bookmap) | ● |  |  |  |  |  | Tested | Stop-run and iceberg event volumes accumulated as SUM / EXPONENTIAL / RESET / SLIDING / SAME_SIDE_SUM. | L2 + trades | Events are heuristics on MBP data (Bookmap uses MBO). |
+| Drawing tools: parallel channel, Fibonacci extension, Gann fan, text notes |  | ● |  | ● |  |  | Verified | Channel width fitted to the highs/lows between its points; Fib extension 1–2.618 of A→B; Gann fan 8×1…1×8 from the 1×1 drag; notes anchored at time/price. | klines |  |
+| Portfolio strategy parameters and optimisation |  |  |  | ● |  |  | Verified | 5 × 5 grid of the first two parameters on the whole portfolio, ranked by portfolio Sharpe, click a row to run it; in-sample warning shown. | klines |  |
+| Big Trades on the candle chart and footprint |  |  |  | ● |  |  | Verified | Same merging/tiers as the heatmap mode, from the trades loaded in the session. | trades |  |
+| App window / taskbar icon |  |  |  |  |  |  | Implemented | Rasterised from the favicon design without image libraries; the .exe file icon is unchanged (needs rcedit). | — |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 44 | 43 | 0 |
-| Sierra Chart | 63 | 62 | 0 |
+| Bookmap | 48 | 47 | 0 |
+| Sierra Chart | 64 | 63 | 0 |
 | Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 81 | 79 | 0 |
+| MotiveWave | 84 | 82 | 0 |
 | DeepCharts | 67 | 65 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 
