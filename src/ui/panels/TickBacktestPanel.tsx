@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting } from '../hooks';
 import { C, clear, xyChart } from '../canvas/draw';
-import { listSessions, loadEvents, type RecEvent, type RecSession } from '../../data/recorder';
-import { historicalTrades } from '../../data/replay';
-import { getInstrument } from '../../data/instruments';
-import { runTickBacktest, tickSweep, sweepAxis, tickWalkForward, tickBatch, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult, type SweepCell, type WFResult, type BatchRow } from '../../quant/tickBacktest';
+import { listSessions, type RecSession } from '../../data/recorder';
+import { sweepAxis, TICK_STRATEGIES, DEFAULT_TICK_BT, type TickBTResult, type SweepCell, type WFResult, type BatchRow } from '../../quant/tickBacktest';
+import { runTickJob, cancelTickJobs } from '../../quant/tbtClient';
+import type { TbtSource } from '../../quant/tbtWorker';
 import type { BarType } from '../../engines/footprint';
-import type { Instrument } from '../../core/types';
 import { fmtDateTime, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
@@ -40,93 +39,51 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
   const [wfFolds, setWfFolds] = useSetting(st, update, 'wfFolds', 4);
   const [wfAnchored, setWfAnchored] = useSetting(st, update, 'wfAnchored', false);
   const [sweep, setSweep] = useState<{ cells: SweepCell[]; keys: string[] } | null>(null);
-  const loaded = useRef<{ key: string; inst: Instrument; events: RecEvent[] } | null>(null);
   useEffect(() => {
     listSessions().then(setRecs).catch(() => {});
   }, []);
   const def = TICK_STRATEGIES[strat]();
   const P = { ...def.params, ...params };
 
-  const srcKey = source === 'recording' ? `rec:${recId}` : `hist:${symbol}:${histStart}:${histMin}`;
-  const load = async (): Promise<{ key: string; inst: Instrument; events: RecEvent[] }> => {
-    if (loaded.current?.key === srcKey) return loaded.current;
-    let inst: Instrument, events: RecEvent[];
-    {
-      if (source === 'recording') {
-        const meta = recs.find((r) => r.id === recId);
-        if (!meta) throw new Error('choose a recording');
-        setBusy('loading recording…');
-        inst = await getInstrument(meta.instrument);
-        events = await loadEvents(meta.id);
-      } else {
-        inst = await getInstrument(symbol);
-        const t0 = new Date(histStart).getTime();
-        events = (await historicalTrades(symbol, t0, t0 + histMin * 60_000, 2_000_000, (n) => setBusy(`downloading trades… ${n.toLocaleString()}`))).map((d) => ({ k: 't' as const, d }));
-      }
+  // all heavy work runs in the tick-backtest worker (quant/tbtWorker.ts), which loads and caches the events itself
+  const srcNow = (): TbtSource => {
+    if (source === 'recording') {
+      if (!recs.find((r) => r.id === recId)) throw new Error('choose a recording');
+      return { kind: 'recording', id: recId };
     }
-    loaded.current = { key: srcKey, inst, events };
-    return loaded.current;
+    const t0 = new Date(histStart).getTime();
+    return { kind: 'history', symbol, t0, t1: t0 + histMin * 60_000 };
   };
   const cfgNow = () => ({ spec: { type: barType, value: barVal }, qty, latencyMs: lat, takerBps: fee, slipTicks: slip, maxHoldBars: hold, entry, limitOffsetTicks: offset, limitTimeoutMs: timeoutS * 1000 });
-  const runSweep = async () => {
+  const axesNow = () => Object.keys(P).slice(0, 2).map((k) => sweepAxis(k, P[k]));
+  const job = async (kind: 'run' | 'sweep' | 'wf' | 'batch', done: (out: any) => void) => {
     try {
-      const { inst, events } = await load();
-      const keys = Object.keys(P).slice(0, 2);
-      const cells = await tickSweep(inst, events, () => TICK_STRATEGIES[strat](), cfgNow(), P, keys.map((k) => sweepAxis(k, P[k])), (d, t) => setBusy(`sweeping ${d}/${t}…`));
-      setSweep({ cells, keys });
-      setTab('sweep');
-      setBusy('');
-    } catch (e: any) {
-      setBusy('error: ' + (e?.message ?? e));
-    }
-  };
-  const runWf = async () => {
-    try {
-      const { inst, events } = await load();
-      const keys = Object.keys(P).slice(0, 2);
-      const r = await tickWalkForward(inst, events, () => TICK_STRATEGIES[strat](), cfgNow(), P, keys.map((k) => sweepAxis(k, P[k])), { folds: wfFolds, anchored: wfAnchored, objective: 'ret', minTrades: 2 }, (d, t) => setBusy(`walk-forward ${d}/${t}…`));
-      setWf(r);
-      setTab('wf');
-      setBusy('');
-    } catch (e: any) {
-      setBusy('error: ' + (e?.message ?? e));
-    }
-  };
-  const runBatch = async () => {
-    try {
+      setBusy('starting…');
       const meta = recs.find((r) => r.id === recId);
-      const instId = source === 'recording' && meta ? meta.instrument : symbol;
-      const same = recs.filter((r) => r.instrument === instId);
-      if (!same.length) throw new Error(`no recordings of ${instId}`);
-      const inst = await getInstrument(instId);
-      const r = await tickBatch(
-        same.map((m) => ({ label: `${new Date(m.start).toLocaleString()} · ${m.events.toLocaleString()} ev`, inst, events: () => loadEvents(m.id) })),
-        () => TICK_STRATEGIES[strat](),
-        cfgNow(),
-        P,
-        (d, t) => setBusy(`batch ${d}/${t}…`),
+      const { out, note } = await runTickJob(
+        {
+          kind,
+          source: kind === 'batch' ? { kind: 'recording', id: '' } : srcNow(),
+          strat,
+          cfg: cfgNow(),
+          params: P,
+          axes: axesNow(),
+          wf: { folds: wfFolds, anchored: wfAnchored, objective: 'ret', minTrades: 2 },
+          instrument: source === 'recording' && meta ? meta.instrument : symbol,
+        },
+        setBusy,
       );
-      setBatch(r);
-      setTab('batch');
-      setBusy('');
+      done(out);
+      setBusy(note ?? '');
     } catch (e: any) {
-      setBusy('error: ' + (e?.message ?? e));
+      setBusy(e?.message === 'cancelled' ? 'cancelled' : 'error: ' + (e?.message ?? e));
     }
   };
-  const run = async () => {
-    setRes(null);
-    try {
-      const { inst, events } = await load();
-      {
-      if (def.needsBook && !events.some((e) => e.k === 's')) setBusy('note: this strategy needs a recorded order book — running without book signals');
-      }
-      const r = await runTickBacktest(inst, events, def, cfgNow(), P, (f) => setBusy(`replaying… ${(f * 100).toFixed(0)}%`));
-      setRes(r);
-      setBusy('');
-    } catch (e: any) {
-      setBusy('error: ' + (e?.message ?? e));
-    }
-  };
+  const runSweep = () => job('sweep', (cells) => (setSweep({ cells, keys: Object.keys(P).slice(0, 2) }), setTab('sweep')));
+  const runWf = () => job('wf', (r) => (setWf(r), setTab('wf')));
+  const runBatch = () => job('batch', (r) => (setBatch(r), setTab('batch')));
+  const run = () => (setRes(null), job('run', (r) => (setRes(r), setTab((t) => (t === 'trades' ? t : 'equity')))));
+  const working = !!busy && !busy.startsWith('error') && !busy.startsWith('note') && busy !== 'cancelled';
 
   const canvas = useCanvas(() => poke());
   const poke = useRaf(
@@ -220,22 +177,27 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
             </label>
           </>
         )}
-        <button className="on" onClick={run} disabled={busy.startsWith('downloading') || busy.startsWith('replaying')}>
+        <button className="on" onClick={run} disabled={working}>
           ▶ Run
         </button>
-        <button onClick={runSweep} disabled={busy.startsWith('downloading') || busy.startsWith('replaying') || busy.startsWith('sweeping')} title="Grid of the first two strategy parameters (five values each), same events">
+        <button onClick={runSweep} disabled={working} title="Grid of the first two strategy parameters (five values each), same events">
           Sweep
         </button>
-        <button onClick={runWf} disabled={!!busy && !busy.startsWith('error') && !busy.startsWith('note')} title="Walk-forward: optimise the first two parameters in sample, test the winner on the next segment (out of sample)">
+        <button onClick={runWf} disabled={working} title="Walk-forward: optimise the first two parameters in sample, test the winner on the next segment (out of sample)">
           Walk-fwd
         </button>
         <label title="walk-forward folds (segments = folds + 1)">
           <Num value={wfFolds} min={2} max={12} w={36} onChange={setWfFolds} />f
         </label>
         <Check v={wfAnchored} set={setWfAnchored} label="anch" title="Anchored in-sample windows (grow from the start) instead of rolling" />
-        <button onClick={runBatch} disabled={!!busy && !busy.startsWith('error') && !busy.startsWith('note')} title="Run this configuration on every recording of the same instrument">
+        <button onClick={runBatch} disabled={working} title="Run this configuration on every recording of the same instrument">
           Batch
         </button>
+        {working && (
+          <button onClick={cancelTickJobs} title="Stop the running job (terminates the backtest worker)">
+            ■ stop
+          </button>
+        )}
         {busy && <span className={busy.startsWith('error') ? 'err' : 'warn-t'}>{busy}</span>}
         <span className="grow" />
         <Seg value={tab} options={['equity', 'trades', 'sweep', 'wf', 'batch']} onChange={setTab} labels={{ equity: 'equity', trades: 'trades', sweep: 'sweep', wf: 'walk-fwd', batch: 'batch' }} />
