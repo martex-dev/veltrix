@@ -3,6 +3,7 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
+import { bigTrades } from '../../engines/tape';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
@@ -25,9 +26,14 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [showCob, setShowCob] = useSetting(st, update, 'cob', true);
   // COB column: size per level, or cumulative size from the best bid/ask outward (Bookmap aggregated/cumulative view)
   const [cobCum, setCobCum] = useSetting(st, update, 'cobCum', false);
+  // Sierra Market Depth Historical Graph: per pixel column show the MAX size seen (default) or the LAST sampled size
+  const [depthLast, setDepthLast] = useSetting(st, update, 'depthLast', false);
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
   const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
-  const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none'>(st, update, 'cluster', 'smart');
+  const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none' | 'big'>(st, update, 'cluster', 'smart');
+  // MotiveWave Big Trades: aggregation window and up to five size tiers (base units)
+  const [bigAgg, setBigAgg] = useSetting(st, update, 'bigAgg', 250);
+  const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', '1, 5, 10, 25, 50');
   const lut = useMemo(() => buildPalette(palette), [palette]);
   useVersion(() => Math.floor((s?.heat.length ?? 0) / 20), 1000);
   const view = useRef({ follow: true, end: 0, center: NaN, ppt: NaN as number, drag: null as null | { x: number; y: number; end: number; center: number; mode: 'pan' | 'price' } });
@@ -104,6 +110,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       if (xb <= 0 || xa >= IW) continue;
       xa = Math.max(0, xa);
       xb = Math.min(IW, Math.max(xb, xa + 1));
+      if (depthLast) for (let y = 0; y < IH; y++) buf.fill(0, y * IW + xa, y * IW + xb); // later samples replace earlier ones in this pixel column
       for (let j = 0; j < c.rows.length; j++) {
         const v = c.bid[j] + c.ask[j];
         if (v <= 0) continue;
@@ -113,10 +120,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         if (yb <= 0 || ya >= IH) continue;
         ya = Math.max(0, ya);
         yb = Math.min(IH, Math.max(yb, ya + 1));
-        const per = (yb - ya) > 1 ? v : v; // liquidity per row bucket
+        const per = v; // liquidity per row bucket
         for (let y = ya; y < yb; y++) {
           const o = y * IW;
-          for (let x = xa; x < xb; x++) if (buf[o + x] < per) buf[o + x] = per;
+          for (let x = xa; x < xb; x++) if (depthLast || buf[o + x] < per) buf[o + x] = per;
         }
       }
     }
@@ -203,7 +210,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       const xb = Math.floor(X(ts) / colPx);
       if (st0.side[i] > 0) volBuy[xb] += sz;
       else volSell[xb] += sz;
-      if (!showTrades || sz < minTrade) continue;
+      if (!showTrades || sz < minTrade || cluster === 'big') continue;
       const pi = st0.price[i] / tick;
       const pr = cluster === 'none' ? `${k}` : cluster === 'price' ? `${xb}|${Math.round(pi)}` : `${xb}|${Math.round((pi * V.ppt) / 4)}`;
       let b = bubs.get(pr);
@@ -242,6 +249,36 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(fmtSize(b.v, 1), b.x, y);
+        }
+      }
+      ctx.restore();
+    }
+    if (showTrades && cluster === 'big') {
+      // MotiveWave Big Trades: merged same-price/same-aggressor prints, circles sized by tier, larger on top
+      const tiers = bigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+      const bt = bigTrades(st0, t0, t1, bigAgg, tiers);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      const nT = Math.max(1, tiers.length);
+      const drawn = bt.sort((a, b) => a.tier - b.tier || a.size - b.size).slice(-500); // MotiveWave draws at most 500
+      for (const b of drawn) {
+        const r = (4 + (b.tier / Math.max(1, nT - 1)) * 16) * bubble;
+        const x = X(b.t),
+          y = Y(b.price / tick);
+        ctx.fillStyle = b.side > 0 ? C.buyA(0.35 + 0.1 * b.tier) : C.sellA(0.35 + 0.1 * b.tier);
+        ctx.strokeStyle = b.side > 0 ? C.buy : C.sell;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (r >= 10) {
+          ctx.fillStyle = '#fff';
+          ctx.font = `bold 9px ${MONO}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(fmtSize(b.size, 1), x, y);
         }
       }
       ctx.restore();
@@ -525,15 +562,27 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         <label title="Minimum trade size for bubbles">
           ≥ <Num value={minTrade} step={0.01} min={0} w={56} onChange={setMinTrade} />
         </label>
+        {cluster === 'big' && (
+          <>
+            <label title="Merge prints at the same price with the same aggressor within this window (ms)">
+              agg <Num value={bigAgg} step={50} min={0} max={10000} w={50} onChange={setBigAgg} />ms
+            </label>
+            <label title="Size tiers (ascending, base units): trades below the first tier are hidden; circle size grows by tier">
+              tiers <input value={bigTiers} onChange={(e) => setBigTiers(e.target.value)} style={{ width: 96 }} />
+            </label>
+          </>
+        )}
         <select value={cluster} onChange={(e) => setCluster(e.target.value as any)} title="Volume-dot clustering">
           <option value="smart">smart</option>
           <option value="price">by price</option>
           <option value="none">none</option>
+          <option value="big">Big Trades (tiers)</option>
         </select>
         <label title="Bubble scale">
           size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
         </label>
         <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
+ <Check v={depthLast} set={setDepthLast} label="last" title="Show the last sampled size per pixel column instead of the maximum (Sierra Market Depth Historical Graph 'use last quantity')" />
         {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
         <span className="grow" />

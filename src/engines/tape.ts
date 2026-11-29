@@ -181,3 +181,55 @@ export function summaryTape(trades: { ts: number; price: number; size: number; s
   }
   return rows;
 }
+
+// ───────────────────────── Big Trades (MotiveWave) ─────────────────────────
+
+export interface BigTrade {
+  /** time of the first print in the aggregate */
+  t: number;
+  price: number;
+  side: 1 | -1;
+  size: number;
+  prints: number;
+  /** index into the tiers list (0 = smallest qualifying tier) */
+  tier: number;
+}
+
+/**
+ * MotiveWave "Big Trades": prints at the same price and with the same aggressor inside
+ * `aggMs` (measured from the first print of the group) are merged into one trade; trades
+ * below the smallest tier are dropped; each is tagged with the highest tier it reaches.
+ * `tiers` must be ascending (up to five in MotiveWave; any number here).
+ */
+export function bigTrades(store: { lowerBound(t: number): number; length: number; idx(k: number): number; ts: ArrayLike<number>; price: ArrayLike<number>; size: ArrayLike<number>; side: ArrayLike<number> }, t0: number, t1: number, aggMs: number, tiers: number[]): BigTrade[] {
+  const out: BigTrade[] = [];
+  const tiersS = tiers.filter((x) => x > 0).sort((a, b) => a - b);
+  if (!tiersS.length) return out;
+  const open = new Map<string, BigTrade>();
+  const flush = (b: BigTrade) => {
+    if (b.size < tiersS[0]) return;
+    let k = 0;
+    while (k + 1 < tiersS.length && b.size >= tiersS[k + 1]) k++;
+    b.tier = k;
+    out.push(b);
+  };
+  for (let k = store.lowerBound(t0); k < store.length; k++) {
+    const i = store.idx(k);
+    const ts = store.ts[i];
+    if (ts > t1) break;
+    const side = store.side[i] > 0 ? 1 : -1;
+    const key = `${store.price[i]}|${side}`;
+    const cur = open.get(key);
+    if (cur && ts - cur.t <= aggMs) {
+      cur.size += store.size[i];
+      cur.prints++;
+      continue;
+    }
+    if (cur) flush(cur);
+    open.set(key, { t: ts, price: store.price[i], side, size: store.size[i], prints: 1, tier: 0 });
+    // close groups whose window has passed so `open` stays small
+    if (open.size > 256) for (const [kk, b] of open) if (ts - b.t > aggMs) (flush(b), open.delete(kk));
+  }
+  for (const b of open.values()) flush(b);
+  return out.sort((a, b) => a.t - b.t);
+}
