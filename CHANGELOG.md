@@ -4,6 +4,10 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.15.1 (2026-11-29): Ladder clicks
+
+- Ladder: click offset, move an order with one click
+
 ## 0.15.0 (2026-11-29): Trade impact, ladder tools, data tables
 
 - Trade impact from Coinbase order ids
