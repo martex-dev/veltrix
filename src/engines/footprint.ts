@@ -40,9 +40,17 @@ export class FPBar {
   /** running delta extremes inside the bar */
   maxDelta = 0;
   minDelta = 0;
-  /** DeepCharts COT H: cumulative delta since the bar last made a new low; COT L: since its last new high */
+  /** DeepCharts COT H: cumulative delta since the bar last made a new low; COT L: since its last new high.
+   *  (= Sierra "Low Pullback Ask/Bid Vol Diff" and "High Pullback Ask/Bid Vol Diff" respectively.) */
   cotHigh = 0;
   cotLow = 0;
+  /**
+   * Sierra Chart "Pullback Column": volume at price accumulated since the developing bar last made
+   * a new high or new low (reset on each new extreme and on a new bar). Only kept for the developing
+   * bar — released when the bar closes. `pbFrom` says which extreme started the current pullback.
+   */
+  pb: Map<number, FPLevel> | null = new Map();
+  pbFrom: 'open' | 'high' | 'low' = 'open';
   levels = new Map<number, FPLevel>();
   closed = false;
   /** cumulative delta at bar close (session/all, set by engine) */
@@ -61,8 +69,16 @@ export class FPBar {
 
   add(ts: number, pi: number, row: number, size: number, side: number) {
     this.t1 = ts;
-    if (pi < this.l) this.cotHigh = 0;
-    if (pi > this.h) this.cotLow = 0;
+    if (pi < this.l) {
+      this.cotHigh = 0;
+      if (this.pb) this.pb.clear();
+      this.pbFrom = 'low';
+    }
+    if (pi > this.h) {
+      this.cotLow = 0;
+      if (this.pb) this.pb.clear();
+      this.pbFrom = 'high';
+    }
     const sd = side > 0 ? size : -size;
     this.cotHigh += sd;
     this.cotLow += sd;
@@ -81,6 +97,17 @@ export class FPBar {
       this.sell += size;
       lv.bid += size;
       lv.bt++;
+    }
+    if (this.pb) {
+      let pl = this.pb.get(row);
+      if (!pl) this.pb.set(row, (pl = { bid: 0, ask: 0, bt: 0, at: 0 }));
+      if (side > 0) {
+        pl.ask += size;
+        pl.at++;
+      } else {
+        pl.bid += size;
+        pl.bt++;
+      }
     }
     const d = this.buy - this.sell;
     if (d > this.maxDelta) this.maxDelta = d;
@@ -130,6 +157,7 @@ export class FootprintEngine {
 
   private closeBar(b: FPBar) {
     b.closed = true;
+    b.pb = null; // pullback column only exists for the developing bar
   }
 
   /** feed one trade; returns true when a new bar was started */

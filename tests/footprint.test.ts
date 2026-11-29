@@ -190,6 +190,25 @@ describe('DeepCharts-style bar analytics', () => {
     const b = f.bars[0];
     expect([b.cotHigh, b.cotLow]).toEqual([3, 1]);
   });
+  it('Sierra pullback column: volume since the latest new high/low, released when the bar closes', () => {
+    const f = new FootprintEngine({ spec: { type: 'tick', value: 6 }, tick: 1, group: 1 });
+    f.onTrade(0, 100, 1, 1); // open → pb {100}
+    f.onTrade(1, 101, 2, 1); // new high → reset → pb {101: ask 2}
+    f.onTrade(2, 100, 3, -1); // pullback 1 tick → two levels (Sierra doc example)
+    let b = f.bars[0];
+    expect(b.pbFrom).toBe('high');
+    expect([...b.pb!.keys()].sort()).toEqual([100, 101]);
+    expect(b.pb!.get(100)!.bid).toBe(3);
+    f.onTrade(3, 99, 4, -1); // new low → reset
+    expect(b.pbFrom).toBe('low');
+    expect([...b.pb!.entries()]).toEqual([[99, { bid: 4, ask: 0, bt: 1, at: 0 }]]);
+    f.onTrade(4, 100, 1, 1);
+    f.onTrade(5, 100, 1, 1);
+    f.onTrade(6, 100, 1, 1); // 7th trade → new bar, previous pb released
+    expect(f.bars[0].pb).toBeNull();
+    b = f.bars[1];
+    expect(b.pb!.size).toBe(1);
+  });
   it('delta trades and delta POC', () => {
     const f = new FootprintEngine({ spec: { type: 'time', value: 1e12 }, tick: 1, group: 1 });
     f.onTrade(0, 100, 1, 1);
