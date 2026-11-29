@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
+import { cellFill, barColorCtx, COLOR_METHODS, type ColorBy } from '../canvas/fpColors';
 import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
 import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
@@ -19,7 +20,6 @@ type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
  *  lastrel   — rows above / at-or-below the bar close ("Based on Above/At or Below Last")
  *  none      — transparent
  */
-type ColorBy = 'volume' | 'delta' | 'dominant' | 'diagonal' | 'trades' | 'lastrel' | 'none';
 const AXIS_W = 66;
 const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'COT H', 'COT L', 'Trades', 'Δ Trades', 'Vol/s', 'Duration'];
 
@@ -51,6 +51,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   // DeepCharts-style overlays (heuristics)
   const [dynN, setDynN] = useSetting(st, update, 'dynPocN', 0); // bars, 0 = off
   const [showStops, setShowStops] = useSetting(st, update, 'stopSpot', false);
+  const [stopRules, setStopRules] = useSetting(st, update, 'stopRules', DEFAULT_STOP_RULES);
+  const setRule = (k: keyof typeof DEFAULT_STOP_RULES, v: number) => setStopRules({ ...DEFAULT_STOP_RULES, ...stopRules, [k]: v });
   const [showRej, setShowRej] = useSetting(st, update, 'rejector', false);
   const [showDiv, setShowDiv] = useSetting(st, update, 'divergence', false);
   const [zzRows, setZzRows] = useSetting(st, update, 'zzRows', 8); // zig-zag reversal in footprint rows
@@ -58,6 +60,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [clusterMin, setClusterMin] = useSetting(st, update, 'cluster', 0);
   const [uaLines, setUaLines] = useSetting(st, update, 'uaLines', true);
   const [colorBy, setColorBy] = useSetting<ColorBy>(st, update, 'colorBy', 'volume');
+  const [colorThr, setColorThr] = useSetting(st, update, 'colorThr', 0); // "actual" methods: 0 = auto (visible max)
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
   const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
   const [showVA, setShowVA] = useSetting(st, update, 'va', true);
@@ -153,13 +156,17 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     // global max for intensity scaling across visible bars
     let maxLv = 0,
       maxD = 0,
-      maxT = 0;
+      maxT = 0,
+      maxSide = 0;
     for (let i = firstIdx; i <= lastIdx && i < bars.length; i++)
       for (const l of bars[i].levels.values()) {
         maxLv = Math.max(maxLv, l.bid + l.ask);
         maxD = Math.max(maxD, Math.abs(l.ask - l.bid));
         maxT = Math.max(maxT, l.at + l.bt);
+        maxSide = Math.max(maxSide, l.ask, l.bid);
       }
+    const colorCx = { maxLv, maxD, maxT, maxSide, thr: colorThr };
+    const needBar = colorBy === 'diagdiffrange' || colorBy === 'diffmaxdom';
 
     ctx.save();
     ctx.beginPath();
@@ -196,6 +203,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const imbSet = new Map(imbs.map((m) => [`${m.row}|${m.side}`, m]));
       const ua = unfinishedAuction(b, g);
       const dpoc = deltaPocRow(b);
+      const barCx = needBar ? barColorCtx(b, g) : null;
       for (const [r, l] of b.levels) {
         const y = Y(r);
         if (y + rowH < 0 || y > plotH) continue;
@@ -207,10 +215,20 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ctx.fillStyle = d >= 0 ? C.buyA(0.08 + a * 0.55) : C.sellA(0.08 + a * 0.55);
           ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
         } else if (mode === 'volume' || mode === 'bidask') {
-          const fill = cellColor(colorBy, l, r, b, maxLv, maxD, maxT, g, tot, d);
-          if (fill) {
+          const fill = cellFill(colorBy, l, r, b, g, colorCx, barCx);
+          if (typeof fill === 'string') {
             ctx.fillStyle = fill;
             ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
+          } else if (fill) {
+            // Sierra "Separate" methods: bid half (left) and ask half (right) coloured independently
+            if (fill.bid) {
+              ctx.fillStyle = fill.bid;
+              ctx.fillRect(tx, y + 0.5, tw / 2, rowH - 1);
+            }
+            if (fill.ask) {
+              ctx.fillStyle = fill.ask;
+              ctx.fillRect(tx + tw / 2, y + 0.5, tw / 2, rowH - 1);
+            }
           }
         } else if (mode === 'profile') {
           const a = maxLv ? tot / maxLv : 0;
@@ -367,7 +385,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         if (!b.closed) continue;
         const x = xOf(i) + V.barW / 2;
         if (showStops) {
-          const sd = stopSpotter(bars, i, DEFAULT_STOP_RULES, g);
+          const sd = stopSpotter(bars, i, { ...DEFAULT_STOP_RULES, ...stopRules, imbRatio }, g);
           if (sd) {
             const y = sd === 'buy' ? Y(Math.floor(b.h / g) * g) - 12 : Y(Math.floor(b.l / g) * g) + rowH + 12;
             ctx.fillStyle = sd === 'buy' ? C.buy : C.sell;
@@ -570,15 +588,18 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           <option value="profile">Profile</option>
         </select>
         {(mode === 'bidask' || mode === 'volume') && (
-          <select value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)} title="Cell background colouring method">
-            <option value="volume">bg: volume</option>
-            <option value="delta">bg: delta</option>
-            <option value="dominant">bg: dominant %</option>
-            <option value="diagonal">bg: diagonal ratio</option>
-            <option value="trades">bg: trades</option>
-            <option value="lastrel">bg: vs close</option>
-            <option value="none">bg: none</option>
+          <select value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)} title="Cell background colouring method (Sierra Chart Numbers Bars names; formulas are Veltrix interpretations)">
+            {COLOR_METHODS.map((m) => (
+              <option key={m.id} value={m.id}>
+                bg: {m.label}
+              </option>
+            ))}
           </select>
+        )}
+        {(mode === 'bidask' || mode === 'volume') && COLOR_METHODS.find((m) => m.id === colorBy)?.actual && (
+          <label title="Threshold for the 'actual' colouring methods: full colour at this value (0 = auto: largest visible value)">
+            thr <Num value={colorThr} step={0.5} min={0} w={48} onChange={setColorThr} />
+          </label>
         )}
         <label title="Imbalance ratio">
           imb <Num value={imbRatio} step={0.5} min={1} w={44} onChange={setImbRatio} />×
@@ -603,7 +624,26 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <label title="Dynamic POC: POC of the last N bars with ±0.10/0.25/0.50% envelopes (0 = off)">
           dPOC <Num value={dynN} min={0} max={500} w={42} onChange={setDynN} />
         </label>
-        <Check v={showStops} set={setShowStops} label="stops" title="Stop Spotter (HEURISTIC): |Δ|/vol ≥ 35%, volume ≥ 2× previous bar, body agrees with delta" />
+        <Check v={showStops} set={setShowStops} label="stops" title="Stop Spotter (HEURISTIC): every enabled rule must pass and the bar body must agree with delta; 0 disables a rule" />
+        {showStops && (
+          <span className="row" style={{ gap: 3 }} title="Stop Spotter rules — 0 = rule off">
+            <label title="|delta| ÷ volume ≥ (%)">
+              Δ% <Num value={Math.round((stopRules.deltaPct ?? 0) * 100)} min={0} max={100} w={36} onChange={(v) => setRule('deltaPct', v / 100)} />
+            </label>
+            <label title="bar volume ≥">
+              vol <Num value={stopRules.minVolume ?? 0} step={1} min={0} w={44} onChange={(v) => setRule('minVolume', v)} />
+            </label>
+            <label title="volume ≥ × previous bar">
+              ×prev <Num value={stopRules.volIncrease ?? 0} step={0.5} min={0} w={36} onChange={(v) => setRule('volIncrease', v)} />
+            </label>
+            <label title="|close − open| ≥ ticks">
+              body <Num value={stopRules.bodyTicks ?? 0} min={0} w={36} onChange={(v) => setRule('bodyTicks', v)} />
+            </label>
+            <label title="≥ consecutive diagonal imbalances on the delta side (uses the imb ratio)">
+              imbs <Num value={stopRules.consecImb ?? 0} min={0} w={32} onChange={(v) => setRule('consecImb', v)} />
+            </label>
+          </span>
+        )}
         <Check v={showRej} set={setShowRej} label="rejector" title="Imbalance Rejector (HEURISTIC): diagonal imbalance against the move within 1 row of a 10-bar extreme" />
         <Check v={showDiv} set={setShowDiv} label="div" title="Divergence Detector (HEURISTIC): price breaks the previous zig-zag swing while volume (V) and/or delta (Δ) of the breaking bar is weaker than the swing bar's" />
         {showDiv && (
@@ -629,36 +669,3 @@ export default function FootprintPanel({ p, update }: PanelProps) {
 
 export type { FPBar };
 
-function cellColor(by: ColorBy, l: { bid: number; ask: number; bt: number; at: number }, r: number, b: FPBar, maxLv: number, maxD: number, maxT: number, g: number, tot: number, d: number): string | null {
-  switch (by) {
-    case 'none':
-      return null;
-    case 'volume':
-      return `rgba(90,169,255,${0.04 + (maxLv ? tot / maxLv : 0) * 0.32})`;
-    case 'delta': {
-      const a = maxD ? Math.min(1, Math.abs(d) / maxD) : 0;
-      return d >= 0 ? C.buyA(0.05 + a * 0.45) : C.sellA(0.05 + a * 0.45);
-    }
-    case 'dominant': {
-      // 50% = balanced → transparent; 100% = one-sided → saturated
-      const dom = tot > 0 ? Math.max(l.ask, l.bid) / tot : 0.5;
-      const a = Math.max(0, (dom - 0.5) * 2);
-      return l.ask >= l.bid ? C.buyA(a * 0.5) : C.sellA(a * 0.5);
-    }
-    case 'diagonal': {
-      const below = b.levels.get(r - g)?.bid ?? 0,
-        above = b.levels.get(r + g)?.ask ?? 0;
-      const rb = below > 0 ? l.ask / below : l.ask > 0 ? 4 : 0;
-      const rs = above > 0 ? l.bid / above : l.bid > 0 ? 4 : 0;
-      const k = Math.max(rb, rs);
-      const a = Math.min(1, Math.max(0, (k - 1) / 4)); // 1× → 0, 5× → full
-      return rb >= rs ? C.buyA(a * 0.5) : C.sellA(a * 0.5);
-    }
-    case 'trades':
-      return `rgba(143,123,255,${0.04 + (maxT ? (l.at + l.bt) / maxT : 0) * 0.4})`;
-    case 'lastrel': {
-      const cr = Math.floor(b.c / g) * g;
-      return r > cr ? C.sellA(0.12) : C.buyA(0.12);
-    }
-  }
-}
