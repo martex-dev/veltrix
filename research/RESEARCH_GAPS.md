@@ -5,7 +5,8 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 ## Bookmap
 - [x] Iceberg Orders Tracker, VWAP/POC, Run modes, Columns, Indicator display (session 4)
 - [ ] Anchored VWAP add-on page, keyboard hotkeys appendix
-- [ ] Colour settings, Indicators display settings, Multibook customizer, Absorption indicator, Liquidity Tracker, Market Pulse, DOM Pro, Tradermap Pro (session 8: knowledge base is client-rendered; needs a browser to read)
+- [x] Absorption, Sweeps, Liquidity Tracker, Stops & Icebergs Sub-Chart (session 9, read in a browser)
+- [ ] Colour settings, Indicators display settings, Multibook customizer, Market Pulse, DOM Pro, Tradermap Pro, Liquidity Marker, Outside Liquidity, Correlation Tracker, Execution Pro
 - [ ] Bookmap API (L0/L1 add-on API) documentation
 
 ## Sierra Chart
