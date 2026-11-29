@@ -60,15 +60,14 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 
 ## Done in session 11
 - ✅ Research: Bookmap DOM Pro and Trade Impact; Trade Impact built on Coinbase order ids.
-- ✅ DOM Pro: VPS/VPB/VPD with range reset, depth highlight ≥ % of average, PIQ column, theo (breakeven) price.
+- ✅ DOM Pro: VPS/VPB/VPD with range reset, depth highlight ≥ % of average, PIQ column, theo (breakeven) price, click offset and single-click move.
 - ✅ Drawing endpoint handles, colours, channel-edge alerts.
 - ✅ Data tables for DOM / profile / footprint / chart / heatmap; soak-test script and a 30-minute run of the packaged app.
 
 ## Next (v1.2)
 1. Longer soak (8 h) on the packaged app with several workspaces open; fix anything that grows.
 2. Remaining Bookmap pages (Market Pulse, Tradermap, Trading Statistics) where they fit crypto.
-3. Execution-side DOM Pro features for the paper engine: click offset, single-click-move.
-4. **Installer** and exe resources only if a route without downloads appears.
+3. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.
