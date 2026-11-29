@@ -6,6 +6,7 @@
  *  - Coinbase `level2_batch` (served as top-50 `level2_50`), `matches` side = MAKER side (taker is opposite);
  *    `full`/`level3` WS now require auth, but REST `book?level=3` (every resting order) is public → polled.
  */
+import { TradeImpactTracker } from '../engines/bookmapAddons';
 import type { DepthDiff, Instrument, LevelUpdate, Trade } from '../core/types';
 import { registerFeed, type FeedHandlers, type MarketFeed, type MboSnapshot } from './feeds';
 import { provenance } from './provenance';
@@ -246,6 +247,9 @@ export class CoinbaseFeed implements MarketFeed {
   orders = new Map<string, { side: 1 | -1; price: number; size: number; exec: number; seen: number }>();
   /** size at/above which a resting order counts as "large": max(p99, 10× median) of the snapshot */
   largeOrder = Infinity;
+  /** Trade Impact: groups matches by taker order id; large = the snapshot's large-order size */
+  impact = new TradeImpactTracker(0, Infinity, 20, (t) => this.h.onTape?.(t));
+  private impactTimer: any = null;
   makerStats = { matched: 0, unmatched: 0 };
   constructor(public inst: Instrument, private h: FeedHandlers) {
     this.keys = reg(inst.id, 'Coinbase', inst.symbol, { depth: 'WebSocket level2_batch (served as level2_50)', trades: 'WebSocket matches', depthLimits: ['top 50 levels per side only (public channel)', 'no sequence numbers on public L2 — gaps cannot be detected'], tradeLimits: ['match side is the MAKER side; Veltrix converts to aggressor side', 'maker/taker order ids published'], depthFreq: '≈50 ms batches' });
@@ -298,6 +302,12 @@ export class CoinbaseFeed implements MarketFeed {
         // Coinbase `side` is the MAKER side → aggressor is the opposite
         const ts = Date.parse(m.time);
         this.h.onTrade({ id: m.trade_id, ts, price: +m.price, size: +m.size, side: m.side === 'buy' ? 'sell' : 'buy' });
+        if (m.type === 'match' && m.taker_order_id && m.maker_order_id) {
+          // resting order as known BEFORE this fill (from the last level-3 snapshot, if polled)
+          const o = this.orders.get(m.maker_order_id);
+          this.impact.fill(m.taker_order_id, m.maker_order_id, ts, +m.price, +m.size, m.side === 'buy' ? -1 : 1, o ? { size: o.size, exec: o.exec, placed: o.seen } : undefined);
+          this.impactTimer ??= setInterval(() => this.impact.flushIfIdle(Date.now(), 300), 300);
+        }
         if (m.type === 'match' && m.maker_order_id && this.orders.size) this.onMakerMatch(m.maker_order_id, ts, +m.price, +m.size);
         break;
       }
@@ -320,6 +330,7 @@ export class CoinbaseFeed implements MarketFeed {
     sizes.sort((a, b) => a - b);
     // "large" = top 1% AND at least 10× the median order (guards against degenerate distributions)
     this.largeOrder = sizes.length ? Math.max(sizes[Math.floor(sizes.length * 0.99)], 10 * sizes[sizes.length >> 1]) : Infinity;
+    this.impact.largeSize = this.largeOrder;
     this.orders = next;
   }
 
@@ -389,6 +400,9 @@ export class CoinbaseFeed implements MarketFeed {
   stop() {
     this.stopped = true;
     clearInterval(this.mboTimer);
+    clearInterval(this.impactTimer);
+    this.impactTimer = null;
+    this.impact.flush();
     this.ws?.close();
     for (const k of Object.values(this.keys)) provenance.status(k, 'idle');
   }

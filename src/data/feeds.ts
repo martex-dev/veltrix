@@ -6,6 +6,7 @@
 import type { DepthDiff, DepthSnapshot, Instrument, Trade } from '../core/types';
 import type { ReconnectingWS } from './ws';
 import type { FlowEvent } from '../engines/orderflow';
+import type { Tape } from '../engines/bookmapAddons';
 
 export interface MboSnapshot {
   ts: number;
@@ -23,6 +24,8 @@ export interface FeedHandlers {
   onMbo?: (m: MboSnapshot) => void;
   /** a fill against a KNOWN resting order (venue publishes maker order ids) */
   onMakerFill?: (e: Omit<FlowEvent, 'id'>) => void;
+  /** Bookmap Trade Impact tape: all fills of one aggressive order (venues with taker/maker ids) */
+  onTape?: (t: Tape) => void;
   onStatus?: (s: string) => void;
 }
 

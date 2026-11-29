@@ -120,3 +120,39 @@ describe('Bookmap Liquidity Marker / Outside Liquidity', () => {
     expect(hl.ask).toBeCloseTo(2 + 3 * Math.pow(2, -5 / 5) + 6 * Math.pow(2, -11 / 5), 10);
   });
 });
+
+describe('Bookmap Trade Impact (order-level)', () => {
+  it('groups fills by taker order and classes tapes by the resting orders hit', async () => {
+    const { TradeImpactTracker } = await import('../src/engines/bookmapAddons');
+    const out: any[] = [];
+    const tr = new TradeImpactTracker(5, 10, 2, (t) => out.push(t));
+    // tape 1: buy taker A hits 3 small makers → fragmented (fragN = 2)
+    tr.fill('A', 'm1', 0, 100, 2, 1, { size: 2, exec: 0 });
+    tr.fill('A', 'm2', 0, 101, 2, 1, { size: 3, exec: 0 });
+    tr.fill('A', 'm3', 1, 102, 2, 1);
+    // tape 2: sell taker B hits a large order (12) for 7 → survived with 5 left
+    tr.fill('B', 'L1', 5, 99, 7, -1, { size: 12, exec: 0, placed: 0 });
+    // tape 3: taker C finishes L1 (5 left) → consumed
+    tr.fill('C', 'L1', 9, 99, 5, -1, { size: 12, exec: 7 });
+    // tape 4: below the volume threshold → not reported
+    tr.fill('D', 'm9', 10, 99, 1, 1);
+    tr.flush();
+    expect(out.map((t) => [t.cls, t.side, t.volume, t.fills, t.makers])).toEqual([
+      ['fragmented', 1, 6, 3, 3],
+      ['large-survived', -1, 7, 1, 1],
+      ['large-consumed', -1, 5, 1, 1],
+    ]);
+    expect(out[0].vwap).toBeCloseTo(101, 10);
+    expect(out[1].large).toEqual({ size: 12, filled: 7, remaining: 5, age: 5 });
+    expect(out[2].large.remaining).toBe(0);
+  });
+  it('a tape hitting few small orders is concentrated', async () => {
+    const { TradeImpactTracker } = await import('../src/engines/bookmapAddons');
+    const out: any[] = [];
+    const tr = new TradeImpactTracker(1, 100, 20, (t) => out.push(t));
+    tr.fill('X', 'a', 0, 100, 3, 1, { size: 3, exec: 0 });
+    tr.fill('X', 'b', 0, 100, 3, 1, { size: 4, exec: 0 });
+    tr.flush();
+    expect(out[0].cls).toBe('concentrated');
+  });
+});

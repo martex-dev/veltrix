@@ -27,6 +27,7 @@ import { getInstrument } from './instruments';
 import { createFeed, type MarketFeed, type MboSnapshot } from './feeds';
 import type { LevelChange } from '../engines/orderbook';
 import { Recorder, type RecEvent } from './recorder';
+import type { Tape } from '../engines/bookmapAddons';
 import { provenance } from './provenance';
 
 export interface MarkInfo {
@@ -66,6 +67,8 @@ export class MarketSession extends Emitter<Events> {
   private vwapDay = -1;
   mark: MarkInfo | null = null;
   liqs: Liq[] = [];
+  /** Trade Impact tapes (order-level venues only: Coinbase) */
+  tapes: Tape[] = [];
   feed: MarketFeed | null = null;
   /** latest market-by-order summary (Coinbase L3 snapshot polling) */
   mbo: MboSnapshot | null = null;
@@ -213,6 +216,10 @@ export class MarketSession extends Emitter<Events> {
         this.ingestTrade(t);
       },
       onMakerFill: (f) => this.flow.observe(f),
+      onTape: (t) => {
+        this.tapes.push(t);
+        if (this.tapes.length > 20_000) this.tapes.splice(0, 5_000);
+      },
       onMbo: (m) => {
         this.mbo = m;
         this.version++;
@@ -321,6 +328,7 @@ export class MarketSession extends Emitter<Events> {
 
   /** wipe derived state (used by replay seek) */
   resetState() {
+    this.tapes = [];
     this.store.clear();
     this.book.reset();
     this.dom.reset();

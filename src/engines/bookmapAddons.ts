@@ -315,3 +315,76 @@ export function outsideLiquidity(col: { rows: Int32Array; bid: Float32Array; ask
     bid = sum(bids);
   return { ask, bid, diff: bid - ask };
 }
+
+// ───────────────────────── Trade Impact (session 11) ─────────────────────────
+
+export type ImpactClass = 'fragmented' | 'concentrated' | 'large-survived' | 'large-consumed';
+
+export interface Tape {
+  t0: number;
+  t1: number;
+  side: 1 | -1; // aggressor
+  volume: number;
+  vwap: number;
+  fills: number;
+  /** distinct resting orders hit */
+  makers: number;
+  cls: ImpactClass;
+  /** the largest known large resting order hit (size before the tape) and what is left of it */
+  large?: { size: number; filled: number; remaining: number; age?: number };
+}
+
+/**
+ * Bookmap Trade Impact on order-level data: all fills of one aggressive (taker) order form a
+ * tape. A tape is classed by the resting (maker) orders it hit: a large order (known size ≥
+ * `largeSize`) → consumed or survived; otherwise more than `fragN` makers → fragmented, else
+ * concentrated. Tapes below `minVolume` are not reported. Feed fills in arrival order; a new
+ * taker id (or `flush`) closes the current tape.
+ */
+export class TradeImpactTracker {
+  private cur: { taker: string; t0: number; t1: number; side: 1 | -1; vol: number; pv: number; fills: number; makers: Set<string>; large?: Tape['large'] } | null = null;
+  constructor(
+    public minVolume: number,
+    public largeSize: number,
+    public fragN = 20,
+    private emit: (t: Tape) => void = () => {},
+  ) {}
+
+  /**
+   * one match. `maker` = what is known about the resting order before this fill
+   * (size = its total known size, exec = volume already filled before this fill, placed = time seen).
+   */
+  fill(takerId: string, makerId: string, ts: number, price: number, size: number, side: 1 | -1, maker?: { size: number; exec: number; placed?: number }) {
+    if (!this.cur || this.cur.taker !== takerId) {
+      this.flush();
+      this.cur = { taker: takerId, t0: ts, t1: ts, side, vol: 0, pv: 0, fills: 0, makers: new Set() };
+    }
+    const c = this.cur;
+    this.lastWall = Date.now();
+    c.t1 = ts;
+    c.vol += size;
+    c.pv += price * size;
+    c.fills++;
+    c.makers.add(makerId);
+    if (maker && maker.size >= this.largeSize) {
+      const remaining = Math.max(0, maker.size - maker.exec - size);
+      // keep the LARGEST large order hit; accumulate if the same order is hit again
+      if (!c.large || maker.size > c.large.size) c.large = { size: maker.size, filled: size, remaining, age: maker.placed !== undefined ? ts - maker.placed : undefined };
+      else if (maker.size === c.large.size) (c.large.filled += size), (c.large.remaining = remaining);
+    }
+  }
+
+  /** close the open tape when no fill arrived for `idleMs` (wall clock) */
+  flushIfIdle(now: number, idleMs: number) {
+    if (this.cur && now - this.lastWall >= idleMs) this.flush();
+  }
+  private lastWall = 0;
+
+  flush() {
+    const c = this.cur;
+    this.cur = null;
+    if (!c || c.vol < this.minVolume) return;
+    const cls: ImpactClass = c.large ? (c.large.remaining <= 1e-12 ? 'large-consumed' : 'large-survived') : c.makers.size > this.fragN ? 'fragmented' : 'concentrated';
+    this.emit({ t0: c.t0, t1: c.t1, side: c.side, volume: c.vol, vwap: c.pv / c.vol, fills: c.fills, makers: c.makers.size, cls, large: c.large });
+  }
+}
