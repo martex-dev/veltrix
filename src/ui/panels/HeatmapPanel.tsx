@@ -4,7 +4,7 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks'
 import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
 import { bigTrades } from '../../engines/tape';
-import { absorptionMarks, sweepMarks, autoThreshold } from '../../engines/bookmapAddons';
+import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
@@ -37,6 +37,14 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [swMin, setSwMin] = useSetting(st, update, 'swMin', 0);
   const [swLevels, setSwLevels] = useSetting(st, update, 'swLevels', 3);
   const [sdMult, setSdMult] = useSetting(st, update, 'sdMult', 4);
+  // Bookmap Liquidity Marker / Max Liquidity Levels / Outside Liquidity
+  const [lmOn, setLmOn] = useSetting(st, update, 'lmOn', false);
+  const [lmTop, setLmTop] = useSetting(st, update, 'lmTop', 20);
+  const [lmMin, setLmMin] = useSetting(st, update, 'lmMin', 0);
+  const [lmBbo, setLmBbo] = useSetting(st, update, 'lmBbo', 3);
+  const [maxLiqN, setMaxLiqN] = useSetting(st, update, 'maxLiqN', 0);
+  const [outOn, setOutOn] = useSetting(st, update, 'outOn', false);
+  const lmCache = useRef<{ at: number; key: string; data: LiquidityChange[] }>({ at: 0, key: '', data: [] });
   const thrCache = useRef<{ at: number; key: string; abs: number; sw: number }>({ at: 0, key: '', abs: NaN, sw: NaN });
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
   const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
@@ -323,6 +331,85 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.font = `9px ${MONO}`;
       ctx.textAlign = 'left';
       ctx.fillText(`${absOn ? `absorption ≥ ${isFinite(thrA) ? fmtSize(thrA, 2) : '…'}${abMin > 0 ? '' : ' (auto)'} ` : ''}${swOn ? `sweeps ≥ ${isFinite(thrS) ? fmtSize(thrS, 2) : '…'}${swMin > 0 ? '' : ' (auto)'} on ≥${swLevels} levels ` : ''}in ${abWin} ms`, 6, plotH - 6);
+    }
+    // ── Bookmap Liquidity Marker: size changes within 5 s (cached ≤ 1 s) ──
+    if (lmOn) {
+      const loRow = Math.floor(PI(plotH) / bt),
+        hiRow = Math.ceil(PI(0) / bt);
+      const key = `${Math.round(t0 / 1000)}|${Math.round(t1 / 1000)}|${loRow}|${hiRow}|${lmTop}|${lmMin}|${lmBbo}|${s.id}`;
+      if (now - lmCache.current.at > 1000 || lmCache.current.key !== key) lmCache.current = { at: now, key, data: liquidityChanges(hm, t0, t1, { windowMs: 5000, topN: lmTop, minChange: lmMin, bboLevels: lmBbo, loRow, hiRow }) };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const m of lmCache.current.data) {
+        const x = X(m.t),
+          y = Y(m.row * bt + bt / 2);
+        const col = m.change > 0 ? '#3fe0ff' : '#ffb03a';
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 5);
+        ctx.lineTo(x + 5, y);
+        ctx.lineTo(x, y + 5);
+        ctx.lineTo(x - 5, y);
+        ctx.fill();
+        ctx.fillStyle = C.tx;
+        ctx.fillText(`${m.change > 0 ? '+' : '−'}${fmtSize(Math.abs(m.change), 1)}`, x + 7, y);
+      }
+      ctx.restore();
+    }
+    // ── Bookmap Max Liquidity Levels: the N largest resting levels now ──
+    if (maxLiqN > 0 && s.book.ready) {
+      const top = maxLiquidityLevels([...s.book.bids, ...s.book.asks], maxLiqN);
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (const [pi, q] of top) {
+        const y = Y(pi);
+        if (y < 0 || y > plotH) continue;
+        const isBid = pi <= s.book.bestBid;
+        ctx.fillStyle = isBid ? C.buyA(0.85) : C.sellA(0.85);
+        ctx.fillRect(plotW - 46, y - 5, 44, 10);
+        ctx.fillStyle = '#000';
+        ctx.fillText(fmtSize(q, 1), plotW - 4, y);
+      }
+    }
+    // ── Bookmap Outside Liquidity: depth beyond the visible range at the left and right edges ──
+    if (outOn && hm.length) {
+      const loPi = PI(plotH),
+        hiPi = PI(0);
+      const iL = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t0))),
+        iR = Math.max(0, Math.min(hm.length - 1, hm.lowerBound(t1) - 1));
+      ctx.font = `bold 10px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      for (const [i, left] of [
+        [iL, true],
+        [iR, false],
+      ] as const) {
+        const x = left ? 6 : plotW - 6;
+        // no recorded book at the left edge (recording started later) → say so instead of showing a later column
+        const missing = left && hm.col(i).ts > t0 + span * 0.02;
+        const o = missing ? { ask: NaN, bid: NaN, diff: NaN } : outsideLiquidity(hm.col(i), bt, loPi, hiPi);
+        ctx.textAlign = left ? 'left' : 'right';
+        const box = (y: number, txt: string, col: string) => {
+          const tw = ctx.measureText(txt).width;
+          ctx.fillStyle = 'rgba(7,9,13,0.8)';
+          ctx.fillRect(left ? x - 3 : x - tw - 3, y - 8, tw + 6, 16);
+          ctx.fillStyle = col;
+          ctx.fillText(txt, x, y);
+        };
+        if (missing) {
+          box(12, '▲ ask — (no book recorded)', C.tx3);
+          box(plotH - 12, '▼ bid — (no book recorded)', C.tx3);
+          continue;
+        }
+        box(12, `▲ ask ${fmtSize(o.ask, 1)}`, C.sell);
+        box(plotH - 30, `▼ bid ${fmtSize(o.bid, 1)}`, C.buy);
+        box(plotH - 12, `Δ ${o.diff >= 0 ? '+' : '−'}${fmtSize(Math.abs(o.diff), 1)}`, o.diff >= 0 ? C.buy : C.sell);
+      }
     }
     if (showTrades && cluster === 'big') {
       // MotiveWave Big Trades: merged same-price/same-aggressor prints, circles sized by tier, larger on top
@@ -682,6 +769,24 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
             )}
           </>
         )}
+ <Check v={lmOn} set={setLmOn} label="liq marks" title="Bookmap Liquidity Marker: resting size changed by ≥ threshold within 5 s (cyan = added, amber = removed); top N, not within N levels of the BBO" />
+        {lmOn && (
+          <>
+            <label title="show only the N largest changes">
+              top <Num value={lmTop} min={1} max={500} w={40} onChange={setLmTop} />
+            </label>
+            <label title="minimum change (0 = auto: just the top N)">
+              ≥ <Num value={lmMin} step={0.5} min={0} w={44} onChange={setLmMin} />
+            </label>
+            <label title="hide markers within N buckets of the best bid/ask">
+              BBO± <Num value={lmBbo} min={0} max={100} w={36} onChange={setLmBbo} />
+            </label>
+          </>
+        )}
+        <label title="Bookmap Max Liquidity Levels: highlight the N largest resting levels at the right edge (0 = off)">
+          max liq <Num value={maxLiqN} min={0} max={50} w={36} onChange={setMaxLiqN} />
+        </label>
+        <Check v={outOn} set={setOutOn} label="outside" title="Bookmap Outside Liquidity: resting ask size above and bid size below the visible price range, at the left and right edges of the view (within the recorded ±3% band)" />
  <Check v={depthLast} set={setDepthLast} label="last" title="Show the last sampled size per pixel column instead of the maximum (Sierra Market Depth Historical Graph 'use last quantity')" />
         {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
