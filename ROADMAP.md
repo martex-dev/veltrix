@@ -20,12 +20,19 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Footprint: COT H/L, Δ trades, Vol/s, delta POC, volume clusters, imbalance zones fresh/triggered, UA extension lines.
 - ✅ Iceberg refill heuristic; anchored volume profile; passive limit entries in tick backtests; performance benchmark suite.
 
-## Next (v0.5)
-1. Installer/packaging for the desktop app and cross-window session sharing (one data connection per instrument for all windows).
-2. **Multibook for spot** (Binance spot USDT + Coinbase USD with explicit USDT/USD conversion from a quoted rate) as a separate, labelled aggregate.
-3. **Tick backtest extensions**: limit-order entries with the queue model, walk-forward on recordings, multi-recording batches.
-4. **Footprint**: remaining 14 Sierra colouring methods, pullback columns, composite/split/merge profiles, anchored volume profile.
-5. **Workers** for live footprint rebuilds and tick backtests; performance benchmark suite (synthetic 10k msg/s).
+## Done in session 5
+- ✅ Cross-window session sharing (one connection per instrument for every window; verified in Electron).
+- ✅ Portable desktop build (`npm run package`), verified by launching the packaged exe.
+- ✅ Spot Multibook `AGGS:` with explicit USDT→USD conversion and residual-basis display.
+- ✅ Sierra pullback column; DeepCharts Dynamic POC, Divergence Detector, Stop Spotter, Imbalance Rejector.
+- ✅ Tick-backtest walk-forward (rolling/anchored) and multi-recording batches.
+
+## Next (v0.6)
+1. **Footprint**: remaining 13 Sierra colouring methods (names confirmed), composite/split/merge profiles, Stop Spotter thresholds in the UI.
+2. **Workers** for live footprint rebuilds and tick backtests (walk-forward replays the prefix once per combo).
+3. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
+4. **Research gaps**: Sierra TPO / VbP verbatim inputs, MotiveWave strategies & DOM Power, Jigsaw Auction Vista settings, DeepCharts deep-profile / DeepGamma.
+5. Playwright E2E suite (workspace presets, pop-out sharing, replay).
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

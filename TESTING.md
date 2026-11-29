@@ -1,18 +1,19 @@
 # Testing
 
-`npm test` — Vitest, 137 tests (incl. `perf.test.ts` benchmarks), ~6 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 148 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
 | `orderbook.test.ts` (9) | Book updates, best bid/ask, crossed-book cleanup, market-order book walking; Binance depth-sync procedure for spot (`U == u+1`) and futures (`pu == u`), stale/gap handling, first-event straddle rule after a fresh snapshot | Binance documented procedure; hand-built sequences incl. the live regression |
-| `footprint.test.ts` (17) | Aggressor split, delta, running max/min delta; time/tick/volume/range/delta bars; price grouping; size filter; deterministic rebuild; diagonal & horizontal imbalances incl. zeros-as-ones; stacked zones; unfinished auctions; value area; POC tie-break; naked POCs; absorption & delta-divergence heuristics | Hand-computed bars |
+| `footprint.test.ts` (21) | Sierra pullback column (reset on new high/low and new bar, released on close); Aggressor split, delta, running max/min delta; time/tick/volume/range/delta bars; price grouping; size filter; deterministic rebuild; diagonal & horizontal imbalances incl. zeros-as-ones; stacked zones; unfinished auctions; value area; POC tie-break; naked POCs; absorption & delta-divergence heuristics | Hand-computed bars |
 | `indicators.test.ts` (22) | SMA/EMA/WMA, Wilder RSI, Bollinger (population σ), TR/ATR, HV, stochastic, MACD, Williams %R, OBV, linear-regression slope, Heikin-Ashi; **causality of all 35 registered studies** (value at *i* unchanged by appending future bars); VFL parsing, precedence, history operator, delta variable, logic/ternary, crossover, error reporting, injection rejection | Wilder's RSI example; textbook values; hand calculations |
 | `options.test.ts` (12) | Normal CDF; Black-76 vs Hull's example; put–call parity; delta/gamma/vega/theta/vanna/charm vs finite differences (both C and P); IV round-trip; arbitrage bounds; max pain, P/C, GEX sign conventions, smile construction & interpolation, 25Δ RR sign, payoff at expiry | Hull (Black's model), analytic identities, finite differences |
 | `quant.test.ts` (20) | Mean/σ/skew/excess kurtosis, quantiles, correlation/beta, drawdown, VaR/CVaR, invNorm, perf metrics, Hurst on random noise; backtester next-open fills with exact fee arithmetic, **no-look-ahead** (strategy sees only bars ≤ i), stop-before-target, funding charges, daily loss halt, determinism; grid, genetic (seeded) optimisation, walk-forward OOS separation, seeded Monte Carlo | Excel KURT/PERCENTILE.INC, closed-form equity arithmetic |
 | `engines.test.ts` (21) | DOM pulling/stacking with and without fill compensation, rolling expiry, "current traded since arrival"; reconstructed tape; pace & balance; OBI; observed vs heuristic events; heatmap bucketing and ring buffer; VWAP & σ; TPO counts, IB, single prints; volume profile; paper engine: book-walking market fills with fees, limit queue model, post-only, brackets/OCO with realised P&L, stop trigger, risk rejection, funding | Hand calculations |
 | `replay.test.ts` (4) | **Replay determinism**: two independent replays → identical state hash (book, DOM volumes, tape, heatmap, VWAP, footprint); seek backwards then forward reproduces state; step-by-trade; replay clock follows event time | Self-consistency |
-| `venues.test.ts` (5) | Bybit snapshot/delta/gap + taker & liquidation side; OKX contract→base conversion, order counts, seqId chain; Coinbase maker→aggressor inversion, L2 batches, L3 summarisation; Multibook bucketing (bids floored / asks ceiled), updates, venue tags, monotonic clamp | Hand-built venue messages |
-| `tickBacktest.test.ts` (4) | Determinism; execution only after latency; trades-only disclosure and fees; bracket exits; built-in tick strategies run on a book recording | Synthetic event streams |
+| `venues.test.ts` (7) | Spot Multibook: USDT→USD conversion of book and trades, re-bucketing on a rate change;  Bybit snapshot/delta/gap + taker & liquidation side; OKX contract→base conversion, order counts, seqId chain; Coinbase maker→aggressor inversion, L2 batches, L3 summarisation; Multibook bucketing (bids floored / asks ceiled), updates, venue tags, monotonic clamp | Hand-built venue messages |
+| `tickBacktest.test.ts` (9) | Active trading window (warm-up / flat after); walk-forward IS selection, OOS tiling, determinism, anchored windows; batch runs with failure isolation; passive limit entries;  Determinism; execution only after latency; trades-only disclosure and fees; bracket exits; built-in tick strategies run on a book recording | Synthetic event streams |
+| `deepIndicators.test.ts` (6) | Dynamic POC rolling window; zig-zag confirmation index; divergence (volume/delta) incl. no-look-ahead; stop-spotter rule conjunction; imbalance rejector at swing highs | Hand-built bars |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -32,6 +33,13 @@
 - Multibook BTC: aggregated heatmap/footprint/DOM; venue-tagged tape; venue liquidity share (Binance ≈67 %, Bybit ≈17 %, OKX ≈15 % at the time); initial Coinbase-spot inclusion crossed the book → removed (D16).
 - Coinbase DOM with MBO on: ≈102k resting orders per snapshot; #Ord / MaxOrd columns populated.
 - TBT: 20-minute historical BTC perp window (11,391 events, 20 bars) → stacked-imbalance strategy, 3 trades with fees and assumptions.
+
+## Live verification, session 5 (2026-11-29)
+- **Cross-window sharing in Electron** (driven over the Chrome DevTools Protocol, `--remote-debugging-port`): a DOM pop-out reused the main window's `BINANCEF:BTCUSDT` session (refs 5 → 6, no registry of its own, footer "⇄ shared feed"); closing it restored refs to 5; an ETH pop-out created its session in the host; after the host reloaded, the pop-out reloaded and re-attached.
+- **Packaged build**: `release/Veltrix-win32-x64/Veltrix.exe` served the app on 127.0.0.1, Binance book ready, news proxy 200, pop-out shared.
+- **Spot Multibook** `AGGS:BTC`: rate 0.99907 (Coinbase USDT-USD), Binance 52% / Coinbase 48% of liquidity within ±0.5%, both venues in the tape, residual basis 1.1–1.3 bps (book crossed by ≈ $6 — expected, see D24).
+- **Footprint overlays** on 85 live 400-tick bars: dynamic POC + envelopes drawn; 12 divergences, 4 rejections, 1 stop bar; pullback column rendered after the last bar.
+- **Tick walk-forward** on 20 min of Binance BTCUSDT trades, 3 folds: per-fold IS window, chosen parameters, OOS return/trades; folds without enough IS trades fall back to the base parameters.
 
 ## Performance (dev machine, 2026-11-29)
 | Benchmark | Result | Floor asserted |

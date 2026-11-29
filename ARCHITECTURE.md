@@ -45,17 +45,19 @@
 | Application shell | `ui/shell/App.tsx`, `ui/shell/Layout.tsx`, `main.tsx` |
 | Workspace management | `workspace/store.ts`, `workspace/commands.ts` |
 | Charting engine | `ui/canvas/draw.ts`, `ui/panels/ChartPanel.tsx` |
-| Footprint engine | `engines/footprint.ts` |
+| Footprint engine | `engines/footprint.ts` (incl. Sierra pullback column), `engines/deepIndicators.ts` (dynamic POC, divergence, stop spotter, imbalance rejector) |
 | DOM engine | `engines/dom.ts`, `engines/orderbook.ts` |
 | Heatmap engine | `engines/heatmap.ts` |
 | Time & sales | `engines/tape.ts` |
 | Order-flow analytics | `engines/orderflow.ts`, `engines/profile.ts` |
 | Indicator engine & scripting | `engines/indicators.ts`, `engines/formula.ts` |
-| Market data infra | `data/ws.ts`, `data/provenance.ts`, `data/session.ts` |
+| Market data infra | `data/ws.ts`, `data/provenance.ts`, `data/session.ts`, `core/shared.ts` (one SessionManager / paper account / provenance registry for all windows) |
 | Exchange integrations | `data/binance.ts`, `data/deribit.ts`, `data/crossex.ts`, `data/news.ts` |
 | Options & derivatives analytics | `options/blackscholes.ts`, `options/analytics.ts` |
 | Quant research / backtesting / strategies | `quant/stats.ts`, `quant/backtest.ts`, `quant/optimize.ts`, `quant/strategies.ts` |
 | Paper trading | `paper/engine.ts`, `paper/instance.ts` |
+| Multibooks | `data/aggregate.ts` (`AGG:` USDT perps, `AGGS:` spot with USDT→USD conversion) |
+| Desktop | `electron/main.cjs`, `scripts/package-desktop.mjs` |
 | Alerting | `alerts/alerts.ts` |
 | Persistence | localStorage (workspaces, paper account, alerts, BT runs), IndexedDB (`data/recorder.ts`) |
 | Replay | `data/replay.ts` |

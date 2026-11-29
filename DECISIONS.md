@@ -63,6 +63,18 @@ Coinbase public `matches` carry `maker_order_id`; joining them to the level-3 sn
 ## D20 — Electron shell serves the build from a local HTTP server
 Instead of `file://` (which breaks module workers and relative fetches) the main process serves `dist/` on 127.0.0.1 with a random port, plus the same allow-listed news proxy as the dev server (shared `config/news-feeds.json`). Same-origin `window.open` becomes a native window (multi-monitor pop-outs); everything else opens in the system browser. Electron's install script was approved individually in npm `allowScripts` (only `electron@33.2.1`).
 
+## D22 — Cross-window sharing through `window.opener` (session 5)
+Pop-outs are same-origin windows opened by the main window, so they can use the main window's objects directly. `core/shared.ts` returns the host's `SessionManager`, paper engine and provenance registry when they exist; a guest never puts its own objects into the host (they would die with its realm). Guests unmount React on `pagehide`, so every effect cleanup removes its listeners and releases its session refs in the host. If the host reloads (new registry) or closes, guests reload and fall back to their own connections. `sessionHooks` and the alert engine are deliberately NOT shared: hooks fire in the host's realm, and sharing them would let a guest register handlers that outlive it. Alternatives rejected: BroadcastChannel/SharedWorker (would need the whole engine moved off the main thread and every panel to read serialised snapshots — a rewrite for no user-visible gain while panels already render from shared memory).
+
+## D23 — Portable desktop build without a packager dependency
+`scripts/package-desktop.mjs` copies `node_modules/electron/dist` (already downloaded by `npm install`), removes `default_app.asar`, adds `resources/app` (dist, electron, config, minimal package.json) and renames the executable. Nothing new is downloaded. Not done: signing, icon/version resources, installer, auto-update, asar.
+
+## D24 — Spot Multibook converts USDT with a quoted rate, not an implied one
+`AGGS:<base>` = Binance spot (USDT) × Coinbase USDT-USD mid + Coinbase spot (USD). A rate implied from the two BTC books would align them by construction and hide the cross-venue basis; the quoted rate keeps the composite honest. The remaining gap (~1 bp observed 2026-11-29) is shown as "residual basis" next to the rate, and the book may cross by that amount. The USDT leg is re-bucketed whenever the rate changes.
+
+## D25 — DeepCharts indicators as transparent re-implementations
+Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector follow the behaviour described in DeepCharts' articles; their exact formulas are not public, so every rule is written down in `engines/deepIndicators.ts`, exposed in tooltips, and labelled HEURISTIC. Zig-zag swings are only used after the bar that confirmed them (no look-ahead).
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
