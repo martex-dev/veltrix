@@ -210,12 +210,13 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Accessible data tables for canvas panels |  |  |  |  |  |  | Verified | Real HTML tables with captions and header cells (ladder ±20 ticks, profile rows with POC marked, latest footprint bar, last 30 chart bars with every study value, recorded book every 10 s with depth within ±0.25 %), refreshed every 1–2 s; canvases carry a role and label. | — |  |
 | Soak test (resource use over time) |  |  |  |  |  |  | Verified | Samples JS heap, DOM nodes, listeners, main-thread busy fraction and session sizes every 30 s over CDP; CSV + heap-growth slope. | — |  |
 | Theo (breakeven) price of the simulated position | ● |  |  |  |  |  | Tested | Exit price at which the overall P&L on the symbol (realized − fees − funding + open position − taker exit fee) is zero. | paper |  |
+| Click offset and single-click move (simulated orders) | ● |  |  |  |  |  | Verified | Limit orders N ticks further from the market than the clicked price; with single-click move a new click replaces the working order of the same side and type (cancel + new, queue position lost). | paper |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 58 | 57 | 0 |
+| Bookmap | 59 | 58 | 0 |
 | Sierra Chart | 67 | 66 | 0 |
 | Jigsaw | 35 | 33 | 1 |
 | MotiveWave | 87 | 85 | 0 |

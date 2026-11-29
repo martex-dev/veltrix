@@ -260,5 +260,6 @@ export const FEATURES: Feature[] = [
   f('Workspace', 'Accessible data tables for canvas panels', [], 'Verified', 'DOM / VAP / FP / GP / HM › table', 'Real HTML tables with captions and header cells (ladder ±20 ticks, profile rows with POC marked, latest footprint bar, last 30 chart bars with every study value, recorded book every 10 s with depth within ±0.25 %), refreshed every 1–2 s; canvases carry a role and label.', '—', 'M'),
   f('Workspace', 'Soak test (resource use over time)', [], 'Verified', 'node scripts/soak.mjs [min] [--packaged]', 'Samples JS heap, DOM nodes, listeners, main-thread busy fraction and session sizes every 30 s over CDP; CSV + heap-growth slope.', '—', 'S'),
   f('DOM', 'Theo (breakeven) price of the simulated position', [B], 'Tested', 'DOM footer · dashed line', 'Exit price at which the overall P&L on the symbol (realized − fees − funding + open position − taker exit fee) is zero.', 'paper', 'S', { tests: 'engines.test.ts › paper theo price' }),
+  f('DOM', 'Click offset and single-click move (simulated orders)', [B], 'Verified', 'DOM › off N t · 1-click move', 'Limit orders N ticks further from the market than the clicked price; with single-click move a new click replaces the working order of the same side and type (cancel + new, queue position lost).', 'paper', 'S'),
 ];
 

@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 87 |
+| Verified | 88 |
 | Tested | 68 |
 | Implemented | 46 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **206** |
+| **Total** | **207** |
 
 ## Heatmap
 
@@ -88,6 +88,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F201 | Depth highlight ≥ % of average visible depth | Verified | DOM › hl% | L2 | S |  |  |
 | F202 | Position in queue (PIQ) for simulated limit orders | Implemented | DOM › column piq | L2 + trades | S |  | MBP: cancellations ahead are not visible. |
 | F206 | Theo (breakeven) price of the simulated position | Tested | DOM footer · dashed line | paper | S | engines.test.ts › paper theo price |  |
+| F207 | Click offset and single-click move (simulated orders) | Verified | DOM › off N t · 1-click move | paper | S |  |  |
 
 ## Tape
 
