@@ -327,6 +327,14 @@ export function PaperPanel({ p, update }: PanelProps) {
               <span>
                 <Check v={au.cancelAllOnFlat} set={(b) => ((au.cancelAllOnFlat = b), force())} label="cancel all orders on the symbol" />
               </span>
+              <span>When scaling out</span>
+              <span>
+                <Check v={au.resizeOnScaleOut} set={(b) => ((au.resizeOnScaleOut = b), force())} label="shrink exit orders to the position" />
+              </span>
+              <span>After a partial fill</span>
+              <span>
+                <Check v={au.cancelRestOnPartial} set={(b) => ((au.cancelRestOnPartial = b), force())} label="cancel the rest of a resting entry" />
+              </span>
             </div>
             <button onClick={() => confirm('Reset the simulated account? All simulated orders, fills and positions are cleared.') && paper.reset()}>Reset simulated account</button>
             <div className="note">Fill model: market orders walk the live L2 book; limit orders queue behind displayed size and fill on prints at/through price; stops trigger on last trade. Funding is applied at the exchange's funding timestamps using the live rate.</div>
