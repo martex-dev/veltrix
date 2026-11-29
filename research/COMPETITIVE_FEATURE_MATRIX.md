@@ -44,13 +44,13 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Queue position estimate for working orders |  | ● | ● |  |  |  | Tested | Displayed size ahead at placement, reduced by prints at price. | simulated |  |
 | Time & sales with filters (size range, side) |  | ● | ● | ● | ● | ● | Verified |  | trades |  |
 | Reconstructed tape (merge fills of one taker order) |  |  | ● |  |  |  | Verified | Same ms & aggressor side → one print with VWAP, fills, levels. | reconstructed |  |
-| Block / large trade highlight (auto percentile) |  |  | ● | ● | ● |  | Implemented |  | trades |  |
+| Block / large trade highlight (auto percentile) |  |  | ● | ● | ● |  | Tested |  | trades |  |
 | Pace of tape & market balance |  |  | ● | ● | ● |  | Verified | Trades/s vs distribution; buy−sell balance. | calculated |  |
 | Summary tape (one row per price move) |  |  | ● |  |  |  | Verified | Bought/sold, row delta and cumulative delta per price visit, coloured by move direction. | trades | Rows by traded-price change (Jigsaw uses inside bid/ask area changes). |
 | CVD (cumulative volume delta) | ● | ● | ● | ● | ● |  | Verified | Tick-level CVD; historical CVD from exchange taker-buy volume in klines. | trades / klines |  |
 | Order-book imbalance (distance-weighted) | ● |  |  |  | ● |  | Verified | Half-life weighting by level distance. | L2 |  |
 | Near / far liquidity sentiment |  |  |  |  | ● |  | Tested | Transparent formula: (bid−ask)/(bid+ask) near vs far. | L2 |  |
-| Volatility regime meter |  |  |  |  | ● |  | Implemented | Percentile of 30-min RV among rolling windows. | trades |  |
+| Volatility regime meter |  |  |  |  | ● |  | Tested | Percentile of 30-min RV among rolling windows. | trades |  |
 | Large trade & sweep detection | ● |  |  | ● | ● |  | Verified | Observed events from reconstructed prints. | trades |  |
 | Iceberg candidates (MBP heuristic) | ● |  | ● | ● | ● |  | Tested | Executed ≫ visible at a standing level. | estimated | Heuristic; true iceberg detection needs MBO. |
 | Liquidity pulled / added events | ● |  |  |  | ● |  | Tested | Large level removed without executions (observable cancellation; no intent claimed). | L2 + trades |  |
@@ -135,7 +135,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Multiple named workspaces + 5 presets, persistence & restore |  | ● |  | ● |  | ● | Implemented | localStorage persistence. | — |  |
 | Link groups (symbol & crosshair sync) | ● |  |  | ● |  | ● | Implemented |  | — |  |
 | Pop-out window for multi-monitor | ● | ● |  | ● |  | ● | Verified | Opens the panel standalone in a new window (native window in the desktop app). | — |  |
-| Workspace import/export (JSON) |  |  |  | ● |  |  | Implemented |  | — |  |
+| Workspace import/export (JSON) |  |  |  | ● |  |  | Tested | Import validates the file, gives panels and layout nodes fresh ids (no clash with the workspace it came from) and drops tabs that reference missing panels. | — |  |
 | Data provenance registry & diagnostics (DIAG) |  |  |  |  |  |  | Verified | Every stream labelled live/historical/reconstructed/calculated/estimated/simulated/replay/unavailable. | — |  |
 | Binance depth sync with sequence-gap detection & resync |  |  |  |  |  |  | Verified | Documented snapshot+diff procedure (spot & futures variants). | L2 |  |
 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog |  |  |  |  |  |  | Implemented |  | — |  |
@@ -213,14 +213,16 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Click offset and single-click move (simulated orders) | ● |  |  |  |  |  | Verified | Limit orders N ticks further from the market than the clicked price; with single-click move a new click replaces the working order of the same side and type (cancel + new, queue position lost). | paper |  |
 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | ● |  |  |  |  |  | Verified | Global P&L, fees, wins/losses/scratches, longs/shorts, orders cancelled; per position: held time, average in/out, max size, fills, P&L, MAE/MFE while open and over N s after exit; CSV export. Excursions are shown only when the loaded trades cover the whole interval. | paper + trades |  |
 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | ● |  |  |  |  |  | Verified | Size-range and order-age filters, then orders / size / average order size per price, cancelled book (orders that vanished unfilled between level-3 snapshots), distribution of orders by size. | L3 snapshots (Coinbase) | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
+| Order automation (Bookmap Execution Pro): breakeven stop, trailing stop, cancel all on flat | ● |  |  |  |  |  | Verified | Evaluated on every trade. After N ticks in favour the protective stops (bracket SL / reduce-only stops) move to entry ± M ticks; after a trigger they trail N ticks behind the best price reached; stops only ever tighten. Consecutive moves are merged into one log line. Settings persist with the account. | simulated | Payup, VWAP orders, bracket resizing on scale-out and order-after-partial-fill rules not implemented. |
+| Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | ● |  | ● |  |  |  | Verified | Tape = all fills of one aggressive order: by taker order id on Coinbase (observed); elsewhere fills with the same side and matching timestamp (reconstructed, labelled). Option to alert on individual trade events instead. | trades / L3 ids |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 61 | 60 | 0 |
+| Bookmap | 63 | 62 | 0 |
 | Sierra Chart | 67 | 66 | 0 |
-| Jigsaw | 35 | 33 | 1 |
+| Jigsaw | 36 | 34 | 1 |
 | MotiveWave | 87 | 85 | 0 |
 | DeepCharts | 67 | 65 | 1 |
 | Bloomberg | 40 | 37 | 3 |

@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 90 |
-| Tested | 76 |
-| Implemented | 38 |
+| Verified | 92 |
+| Tested | 79 |
+| Implemented | 35 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **209** |
+| **Total** | **211** |
 
 ## Heatmap
 
@@ -96,7 +96,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F039 | Time & sales with filters (size range, side) | Verified | QR | trades | S |  |  |
 | F040 | Reconstructed tape (merge fills of one taker order) | Verified | QR › reconstruct | reconstructed | M | engines.test.ts › TapeEngine |  |
-| F041 | Block / large trade highlight (auto percentile) | Implemented | QR › block | trades | S |  |  |
+| F041 | Block / large trade highlight (auto percentile) | Tested | QR › block | trades | S | session13.test.ts › block / large trade highlight threshold |  |
 | F042 | Pace of tape & market balance | Verified | QR header · OF panel | calculated | M |  |  |
 | F043 | Summary tape (one row per price move) | Verified | QR › Summary | trades | S | engines.test.ts › Summary tape | Rows by traded-price change (Jigsaw uses inside bid/ask area changes). |
 | F141 | Venue-tagged multi-venue tape | Verified | QR on AGG: | trades | S |  |  |
@@ -108,7 +108,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F044 | CVD (cumulative volume delta) | Verified | OF · GP study · FP stats | trades / klines | M |  |  |
 | F045 | Order-book imbalance (distance-weighted) | Verified | OF · DOM | L2 | S |  |  |
 | F046 | Near / far liquidity sentiment | Tested | OF | L2 | S | coverage.test.ts › near / far liquidity sentiment |  |
-| F047 | Volatility regime meter | Implemented | OF | trades | S |  |  |
+| F047 | Volatility regime meter | Tested | OF | trades | S | session13.test.ts › volatility regime |  |
 | F048 | Large trade & sweep detection | Verified | OF events · HM markers · ALRT | trades | M |  |  |
 | F049 | Iceberg candidates (MBP heuristic) | Tested | OF events · HM ◇ | estimated | M |  | Heuristic; true iceberg detection needs MBO. |
 | F050 | Liquidity pulled / added events | Tested | OF events · HM ✕ | L2 + trades | M | coverage.test.ts › liquidity pulled / added events |  |
@@ -252,6 +252,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F116 | Execution log & equity curve | Implemented | PAPER | simulated | S |  |  |
 | F117 | Real-money execution | Planned | — | exchange API keys | XL |  |  |
 | F208 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | Verified | TSTAT | paper + trades | M | tradeStats.test.ts |  |
+| F210 | Order automation (Bookmap Execution Pro): breakeven stop, trailing stop, cancel all on flat | Verified | PAPER › Account › Order automation | simulated | M | execPro.test.ts | Payup, VWAP orders, bracket resizing on scale-out and order-after-partial-fill rules not implemented. |
 
 ## Terminal
 
@@ -268,6 +269,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F126 | Bloomberg proprietary news, research, chat, fundamentals | Blocked by external limitation | — | licensed | XL |  |  |
 | F196 | Alerts on drawn lines (horizontal, trend ray) | Verified | GP › select line › 🔔 alert | live | M | alertRules.test.ts › line alerts |  |
 | F197 | Burst alerts with message templates (Bookmap) | Tested | ALRT › Burst | trades / flow events | M | alertRules.test.ts › burst alerts, templates | Iceberg/stop bursts use MBP heuristics; ${multi} aggregation not used (one alert per burst). |
+| F211 | Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | Verified | ALRT › Large trades | trades / L3 ids | S | session13.test.ts › Large Trades Alert tracker |  |
 
 ## Workspace
 
@@ -278,7 +280,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F129 | Multiple named workspaces + 5 presets, persistence & restore | Implemented | workspace tabs | — | M |  |  |
 | F130 | Link groups (symbol & crosshair sync) | Implemented | tab colour squares | — | M |  |  |
 | F131 | Pop-out window for multi-monitor | Verified | tab menu › Pop out | — | M |  |  |
-| F132 | Workspace import/export (JSON) | Implemented | workspace menu | — | S |  |  |
+| F132 | Workspace import/export (JSON) | Tested | workspace menu | — | S | session13.test.ts › workspace import |  |
 | F145 | Optimiser & walk-forward in a Web Worker | Verified | quant/optWorker.ts | — | S |  |  |
 | F146 | Desktop shell (Electron) with local server, news proxy, native pop-out windows | Verified | npm run desktop · electron/main.cjs | — | M |  | No installer/packaging yet; each window runs its own data sessions. |
 | F160 | Cross-window session sharing (one connection per instrument for all windows) | Verified | core/shared.ts · pop-out footer ⇄ shared feed | — | M |  |  |
