@@ -16,6 +16,8 @@ import type { Candle } from '../../core/types';
 import { fmtPrice, fmtSize, fmtDateTime } from '../../core/format';
 import { Badge, Check, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
+import { useAlerts } from '../../alerts/alerts';
+import { isGuestWindow } from '../../core/shared';
 
 interface StudyInst {
   id: string;
@@ -25,7 +27,7 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string };
+type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** id of a line-cross alert attached to this drawing */ alertId?: string };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
@@ -54,6 +56,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const { s: tradeSes } = useSession(bigOn ? chosen : null);
   const [lbN, setLbN] = useSetting(st, update, 'lbN', 3);
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
+  // drawing editing: selected index; geometry of the last frame for hit-testing
+  const [sel, setSel] = useState<number | null>(null);
+  const geo = useRef<{ X: (i: number) => number; Y: (p: number) => number; idxOfT: (t: number) => number; plotW: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [vfl, setVfl] = useState('ema(close, 9) - ema(close, 21)');
   const [vflErr, setVflErr] = useState<string | null>(null);
@@ -61,7 +66,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [err, setErr] = useState('');
   const data = useRef<Candle[]>([]);
   const ver = useRef(0);
-  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null });
+  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null, move: null as null | { idx: number; t: number; p: number; orig: Drawing; draft: Drawing } });
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
@@ -152,7 +157,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     },
     20,
   );
-  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke]);
+  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel]);
 
   function draw() {
     const ci = canvas.get();
@@ -354,7 +359,19 @@ export default function ChartPanel({ p, update }: PanelProps) {
     ctx.lineWidth = 1;
     // drawings
     const idxOfT = (t: number) => tIndex(t) + (t - bars[Math.min(n - 1, tIndex(t))].t) / (INTERVAL_MS[interval] ?? 60000);
-    const all = [...drawings, ...(V.pending ? [V.pending] : [])];
+    geo.current = { X, Y, idxOfT, plotW };
+    const placed = V.move ? drawings.map((d, i) => (i === V.move!.idx ? V.move!.draft : d)) : drawings;
+    const all = [...placed, ...(V.pending ? [V.pending] : [])];
+    // selection handles
+    if (sel !== null && placed[sel]) {
+      const d = placed[sel];
+      ctx.fillStyle = '#fff';
+      for (const [t, pp] of [[d.t1, d.p1], ...(d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
+      if (d.alertId) {
+        ctx.font = `11px ${SANS}`;
+        ctx.fillText('🔔', X(idxOfT(d.t1)) + 6, Y(d.p1) + 14);
+      }
+    }
     for (const d of all) {
       const x1 = X(idxOfT(d.t1)),
         y1 = Y(d.p1);
@@ -663,10 +680,66 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const fv = f(V.yLo) + ((mainH - y) / mainH) * (f(V.yHi) - f(V.yLo));
     return { t: bars[i].t + (fi - i) * (INTERVAL_MS[interval] ?? 60000), p: log ? Math.exp(fv) : fv };
   };
+  /** index of the drawing under (x, y) in canvas pixels, using the last frame's geometry */
+  const hitTest = (x: number, y: number): number | null => {
+    const g = geo.current;
+    if (!g) return null;
+    const segD = (ax: number, ay: number, bx: number, by: number) => {
+      const dx = bx - ax,
+        dy = by - ay;
+      const t = dx || dy ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy))) : 0;
+      return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+    };
+    for (let i = drawings.length - 1; i >= 0; i--) {
+      const d = drawings[i];
+      const x1 = g.X(g.idxOfT(d.t1)),
+        y1 = g.Y(d.p1);
+      if (d.kind === 'hline' && Math.abs(y - y1) <= 6) return i;
+      if (d.kind === 'avwap' && Math.abs(x - x1) <= 6) return i;
+      if (d.kind === 'note' && x >= x1 - 4 && x <= x1 + 160 && y >= y1 - 18 && y <= y1 + 4) return i;
+      if (d.t2 === undefined || d.p2 === undefined) continue;
+      const x2 = g.X(g.idxOfT(d.t2)),
+        y2 = g.Y(d.p2);
+      if (d.kind === 'rect') {
+        const inX = x >= Math.min(x1, x2) - 6 && x <= Math.max(x1, x2) + 6,
+          inY = y >= Math.min(y1, y2) - 6 && y <= Math.max(y1, y2) + 6;
+        if (inX && inY) return i;
+      } else if (segD(x1, y1, x2, y2) <= 6) return i;
+    }
+    return null;
+  };
+  const removeDrawing = (i: number) => {
+    const d = drawings[i];
+    if (d?.alertId) useAlerts.getState().remove(d.alertId);
+    setDrawings(drawings.filter((_, k) => k !== i));
+    setSel(null);
+  };
+  /** attach a "price crosses this line" alert (horizontal line or trend ray) on the panel's instrument */
+  const alertOnDrawing = (i: number) => {
+    const d = drawings[i];
+    if (!d || (d.kind !== 'hline' && d.kind !== 'trend')) return;
+    const st = useAlerts.getState();
+    const before = new Set(st.rules.map((r) => r.id));
+    const label = d.kind === 'hline' ? `line at ${fmtPrice(d.p1, 0.01)}` : 'trend line';
+    st.add({ symbol: chosen, kind: 'line-cross', value: d.p1, line: d.kind === 'hline' ? { kind: 'hline', t1: d.t1, p1: d.p1 } : { kind: 'ray', t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2 }, note: label, repeat: true, sound: true });
+    const id = useAlerts.getState().rules.find((r) => !before.has(r.id))?.id;
+    if (id) setDrawings(drawings.map((x, k) => (k === i ? { ...x, alertId: id } : x)));
+  };
   const onDown = (e: React.MouseEvent) => {
     const V = view.current;
     const x = e.nativeEvent.offsetX,
       y = e.nativeEvent.offsetY;
+    if (tool === 'none') {
+      const hi = hitTest(x, y);
+      if (hi !== null) {
+        const d = toData(x, y);
+        setSel(hi);
+        if (d) V.move = { idx: hi, t: d.t, p: d.p, orig: drawings[hi], draft: drawings[hi] };
+        poke();
+        return;
+      }
+      if (sel !== null) setSel(null);
+    }
     if (tool !== 'none') {
       const d = toData(x, y);
       if (!d) return;
@@ -685,6 +758,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const onMove = (e: React.MouseEvent) => {
     mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
     const V = view.current;
+    if (V.move) {
+      const d = toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+      if (d) {
+        const dt = d.t - V.move.t,
+          dp = d.p - V.move.p;
+        const o = V.move.orig;
+        V.move.draft = { ...o, t1: o.t1 + dt, p1: o.p1 + dp, ...(o.t2 !== undefined && o.p2 !== undefined ? { t2: o.t2 + dt, p2: o.p2 + dp } : {}) };
+      }
+      poke();
+      return;
+    }
     if (V.pending) {
       const d = toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
       if (d) {
@@ -715,6 +799,18 @@ export default function ChartPanel({ p, update }: PanelProps) {
   };
   const onUp = () => {
     const V = view.current;
+    if (V.move) {
+      const { idx, orig, draft } = V.move;
+      V.move = null;
+      if (draft !== orig) {
+        setDrawings(drawings.map((d, k) => (k === idx ? draft : d)));
+        // keep an attached alert on the moved line
+        if (draft.alertId) {
+          const line = draft.kind === 'hline' ? { kind: 'hline' as const, t1: draft.t1, p1: draft.p1 } : { kind: 'ray' as const, t1: draft.t1, p1: draft.p1, t2: draft.t2, p2: draft.p2 };
+          useAlerts.setState((s) => ({ rules: s.rules.map((r) => (r.id === draft.alertId ? { ...r, line, value: draft.p1 } : r)) }));
+        }
+      }
+    }
     if (V.pending) {
       setDrawings([...drawings, V.pending]);
       V.pending = null;
@@ -785,8 +881,28 @@ export default function ChartPanel({ p, update }: PanelProps) {
             {{ hline: '—', trend: '╱', rect: '▭', channel: '⫽', fib: 'Fib', fibext: 'FibX', gann: 'Gann', note: '✎', avwap: 'AVWAP' }[t]}
           </button>
         ))}
+        {sel !== null && drawings[sel] && (
+          <>
+            {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend') && !drawings[sel].alertId && !isGuestWindow() && (
+              <button className="ghost" onClick={() => alertOnDrawing(sel)} title="Alert when price crosses this line (trend lines are extended to the right)">
+                🔔 alert
+              </button>
+            )}
+            <button className="ghost" onClick={() => removeDrawing(sel)} title="Delete the selected drawing (Delete key)">
+              🗑 delete
+            </button>
+          </>
+        )}
         {drawings.length > 0 && (
-          <button className="ghost" onClick={() => setDrawings([])} title="Clear drawings">
+          <button
+            className="ghost"
+            onClick={() => {
+              for (const d of drawings) if (d.alertId) useAlerts.getState().remove(d.alertId);
+              setDrawings([]);
+              setSel(null);
+            }}
+            title="Clear all drawings (and their alerts)"
+          >
             ✕ draw
           </button>
         )}
@@ -842,6 +958,15 @@ export default function ChartPanel({ p, update }: PanelProps) {
       )}
       <div
         className="canvas-host"
+        tabIndex={0}
+        aria-label="Price chart. Click a drawing to select it, drag to move it, Delete to remove it, Escape to deselect."
+        onKeyDown={(e) => {
+          if (sel === null) return;
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault();
+            removeDrawing(sel);
+          } else if (e.key === 'Escape') setSel(null);
+        }}
         onWheel={(e) => {
           const V = view.current;
           V.barW = Math.max(1.5, Math.min(40, V.barW * (e.deltaY > 0 ? 0.88 : 1.13)));
