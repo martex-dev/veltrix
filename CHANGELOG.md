@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.16.0 (2026-11-29): Trading statistics, market-by-order lens
+
+- Trading statistics
+- Market-by-order lens with the cancelled book
+- Tests for features that had none
+- Endurance test over hours
+
 ## 0.15.2 (2026-11-29): First endurance test
 
 - Docs: results of the 30-minute endurance test
