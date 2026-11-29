@@ -10,6 +10,8 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 
 ## Sierra Chart
 - [ ] Verify Numbers Bars text types verbatim (middle of page was only summarised)
+- [x] Pullback Column definition read verbatim (session 5): VAP since the last bar's latest new high/low, resets on new extreme or new bar, up to 3 columns, drawn after the last bar; historical High/Low Pullback Ask/Bid Vol Diff need "Historical Pullback Data"
+- [x] Colouring-method names confirmed from the doc's table of contents (20 background methods + None; same 20 for text)
 - [ ] TPO Profile Chart, Volume by Price study input list, Market Depth Historical Graph, Chart Replay, Trade simulation, Spreadsheets, ACSIL
 - [ ] DOM per-column descriptions (GlobalTradeSettings full text)
 

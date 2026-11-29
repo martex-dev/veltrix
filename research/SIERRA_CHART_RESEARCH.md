@@ -43,3 +43,9 @@ Spreadsheets (formula studies), ACSIL C++ custom studies (DLL), chart replay, Tr
 
 ## Crypto applicability
 All footprint/DOM/bar-type features are fully reproducible from free exchange trade + depth streams. "Number of orders" columns need MBO/L3 (Coinbase/Kraken L3 publicly available; Binance/Bybit/OKX: OKX books show order count per level — usable for "Number of Orders" on OKX).
+
+## Session-5 additions (doc/NumbersBars.php re-read 2026-11-29)
+- **Pullback Column**: a Numbers Bar drawn after the last bar from volume-at-price accumulated since the most recent new high or new low of the last bar; resets on each new high/low and when a new bar starts (one price level right after a new extreme; two after a one-tick pullback). Up to three pullback columns, each with its own text type, background type and colouring method. Related inputs: show historical pullback ask/bid difference, historical high/low pullback colours, pullback separator, highlight non-zero bid&ask at high/low in pullback columns.
+- **High / Low Pullback Ask/Bid Vol Diff** (Calculated Values): ask − bid volume since the bar's last new high (low); historical bars only, needs *Historical Pullback Data* in chart settings. Veltrix: identical to DeepCharts COT L / COT H.
+- **Colouring methods** (background; text uses the same list): Volume %, Trades %, AskVol/BidVol %, Dominant AskVol BidVol to VAP %, Above/At or Below Last, Dominant Side %, Diagonal Dominant Side %, Diagonal Dominant to VAP %, Diagonal Dominant Difference – Actual, Diagonal Difference % of Bar Range, Volume – Actual, Trades – Actual, Dominant – Actual, AskVol BidVol Difference – Actual, Separate Ask/Bid – Actual, Separate Diagonal %, Separate %, Dominant Total Volume – Actual, Difference % of Max Dominant Side, Diagonal Dominant – Actual (+ None). Earlier dossier count of 21 included "None".
+
