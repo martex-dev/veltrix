@@ -107,3 +107,54 @@ export function renderTemplate(tpl: string, v: { type: string; symbol: string; e
   };
   return body.replace(/\$\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
 }
+
+export interface LargeHit {
+  side: 1 | -1;
+  size: number;
+  /** VWAP of the tape (or the trade price) */
+  price: number;
+  fills: number;
+  levels: number;
+  t0: number;
+  t1: number;
+}
+
+/**
+ * Bookmap Large Trades Alert. `unit: 'trade'` checks every individual trade event;
+ * `unit: 'tape'` first merges consecutive same-side fills that share one matching timestamp
+ * (one aggressive order on crypto venues — a reconstruction, as in the tape engine) and checks
+ * the merged tape when it closes: on the next differing fill, or via `flush` after `idleMs`.
+ */
+export class LargeTradeTracker {
+  private cur: { side: 1 | -1; ts: number; size: number; pv: number; fills: number; px: Set<number>; wall: number } | null = null;
+  constructor(
+    public unit: 'tape' | 'trade',
+    public minSize: number,
+  ) {}
+  push(ts: number, price: number, size: number, side: 1 | -1, wall = ts): LargeHit | null {
+    if (this.unit === 'trade') return size >= this.minSize ? { side, size, price, fills: 1, levels: 1, t0: ts, t1: ts } : null;
+    const c = this.cur;
+    if (c && c.side === side && c.ts === ts) {
+      c.size += size;
+      c.pv += price * size;
+      c.fills++;
+      c.px.add(price);
+      c.wall = wall;
+      return null;
+    }
+    const out = this.close();
+    this.cur = { side, ts, size, pv: price * size, fills: 1, px: new Set([price]), wall };
+    return out;
+  }
+  /** close the open tape if no fill arrived for `idleMs` (wall clock) */
+  flush(wallNow: number, idleMs: number): LargeHit | null {
+    return this.cur && wallNow - this.cur.wall >= idleMs ? this.close() : null;
+  }
+  private close(): LargeHit | null {
+    const c = this.cur;
+    this.cur = null;
+    if (!c || c.size < this.minSize) return null;
+    return { side: c.side, size: c.size, price: c.pv / c.size, fills: c.fills, levels: c.px.size, t0: c.ts, t1: c.ts };
+  }
+}
+

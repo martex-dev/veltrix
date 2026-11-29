@@ -49,6 +49,8 @@ export const sessionHooks = {
   trade: new Set<(s: MarketSession, t: Trade) => void>(),
   mark: new Set<(s: MarketSession, m: MarkInfo) => void>(),
   flow: new Set<(s: MarketSession, e: FlowEvent) => void>(),
+  /** observed tapes (all fills of one taker order id; Coinbase) */
+  tape: new Set<(s: MarketSession, t: Tape) => void>(),
 };
 
 type Events = { trade: Trade; book: number; levels: { ts: number; changes: LevelChange[]; snapshot: boolean }; flow: FlowEvent; mark: MarkInfo; liq: Liq; status: string; reset: void; mbo: MboSnapshot };
@@ -219,6 +221,7 @@ export class MarketSession extends Emitter<Events> {
       onTape: (t) => {
         this.tapes.push(t);
         if (this.tapes.length > 20_000) this.tapes.splice(0, 5_000);
+        for (const h of sessionHooks.tape) h(this, t);
       },
       onMbo: (m) => {
         this.mbo = m;

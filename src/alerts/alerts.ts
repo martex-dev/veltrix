@@ -14,9 +14,9 @@ import { compile } from '../engines/formula';
 import { klines } from '../data/binance';
 import { useToasts } from '../ui/components/common';
 import type { FlowEventKind } from '../engines/orderflow';
-import { BurstTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
+import { BurstTracker, LargeTradeTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
 
-export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst';
+export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst' | 'large';
 
 export interface AlertRule {
   id: string;
@@ -40,6 +40,8 @@ export interface AlertRule {
   windowMs?: number;
   levels?: number;
   template?: string;
+  /** large: alert on whole tapes (one aggressive order) or on individual trade events */
+  unit?: 'tape' | 'trade';
 }
 
 export interface AlertHit {
@@ -133,6 +135,33 @@ function burstText(r: AlertRule, h: { type: string; side: string; size: number; 
   return renderTemplate(r.template || DEFAULT_TEMPLATE, { ...h, type: label, symbol: sym ?? symbol, exchange: exchange ?? '' });
 }
 
+/** Large Trades: one tracker per rule; on order-level venues tapes come from taker ids instead */
+const larges = new Map<string, { sig: string; tr: LargeTradeTracker }>();
+function largeFor(r: AlertRule) {
+  const sig = `${r.unit}|${r.value}`;
+  let x = larges.get(r.id);
+  if (!x || x.sig !== sig) larges.set(r.id, (x = { sig, tr: new LargeTradeTracker(r.unit ?? 'tape', r.value) }));
+  return x.tr;
+}
+const observedTapes = (symbol: string) => symbol.startsWith('COINBASE:');
+function fireLarge(r: AlertRule, h: { side: 1 | -1; size: number; price: number; fills: number; levels: number }, ts: number, how: string) {
+  const sym = r.symbol.split(':')[1] ?? r.symbol;
+  const what = r.unit === 'trade' ? 'trade' : `tape (${h.fills} fill${h.fills > 1 ? 's' : ''}${h.levels > 1 ? `, ${h.levels} levels` : ''}, ${how})`;
+  fire(r, `Large ${h.side > 0 ? 'buy' : 'sell'} ${what} at ${sym}: ${+h.size.toFixed(4)} @ ${+h.price.toFixed(2)}`, ts);
+}
+sessionHooks.tape.add((s, t) => {
+  for (const r of useAlerts.getState().rules)
+    if (r.enabled && r.kind === 'large' && r.symbol === s.id && (r.unit ?? 'tape') === 'tape' && t.volume >= r.value) fireLarge(r, { side: t.side, size: t.volume, price: t.vwap, fills: t.fills, levels: t.makers }, t.t1, 'by order id');
+});
+setInterval(() => {
+  const now = Date.now();
+  for (const r of useAlerts.getState().rules) {
+    if (!r.enabled || r.kind !== 'large' || (r.unit ?? 'tape') !== 'tape' || observedTapes(r.symbol)) continue;
+    const h = largeFor(r).flush(now, 300);
+    if (h) fireLarge(r, h, h.t1, 'reconstructed');
+  }
+}, 250);
+
 const lastPx = new Map<string, number>();
 const lastTs = new Map<string, number>();
 sessionHooks.trade.add((s, t) => {
@@ -144,6 +173,12 @@ sessionHooks.trade.add((s, t) => {
     if (!r.enabled || r.symbol !== s.id || r.kind !== 'burst' || (r.burstKind !== 'absorption' && r.burstKind !== 'sweep')) continue;
     const h = trackerFor(r).push(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1);
     if (h && !(r.lastFired && t.ts - r.lastFired < 1000)) fire(r, burstText(r, h, s.id), t.ts);
+  }
+  for (const r of useAlerts.getState().rules) {
+    if (!r.enabled || r.symbol !== s.id || r.kind !== 'large') continue;
+    if ((r.unit ?? 'tape') === 'tape' && observedTapes(s.id)) continue; // taker-id tapes arrive via the tape hook
+    const h = largeFor(r).push(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1, Date.now());
+    if (h) fireLarge(r, h, t.ts, 'reconstructed');
   }
   if (prev === undefined) return;
   for (const r of useAlerts.getState().rules) {
