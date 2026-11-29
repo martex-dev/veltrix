@@ -4,6 +4,8 @@
  * RSI/ATR/ADX, population std-dev for Bollinger, etc.) and are validated
  * against reference values in tests/indicators.test.ts.
  */
+// MotiveWave strategy indicators live in their own module (they import the primitives from here; the cycle is safe: only used at call time)
+import * as MWI from './mwIndicators';
 export type S = number[];
 
 const nan = (n: number) => new Array(n).fill(NaN);
@@ -511,6 +513,14 @@ export const STUDIES: StudyDef[] = [
   { id: 'wr', name: 'Williams %R', pane: 'sub', category: 'Oscillators', params: [P('n', 14)], calc: (d, p) => ({ wr: williamsR(d.h, d.l, d.c, p.n) }) },
   { id: 'adx', name: 'ADX / DMI', pane: 'sub', category: 'Trend', params: [P('n', 14)], calc: (d, p) => adx(d.h, d.l, d.c, p.n) },
   { id: 'aroon', name: 'Aroon', pane: 'sub', category: 'Trend', params: [P('n', 25)], calc: (d, p) => aroon(d.h, d.l, p.n) },
+  { id: 'vortex', name: 'Vortex', pane: 'sub', category: 'Trend', params: [P('n', 21)], calc: (d, p) => { const v = MWI.vortex(d.h, d.l, d.c, p.n); return { 'VI+': v.viPlus, 'VI−': v.viMinus }; } },
+  { id: 'coppock', name: 'Coppock', pane: 'sub', category: 'Oscillators', params: [P('r1', 14), P('r2', 11), P('w', 10)], calc: (d, p) => ({ coppock: MWI.coppock(d.c, p.r1, p.r2, p.w) }) },
+  { id: 'elder', name: 'Elder Ray', pane: 'sub', category: 'Oscillators', params: [P('n', 13)], calc: (d, p) => { const e = MWI.elderRay(d.h, d.l, p.n); return { bull: e.bull, bear: e.bear }; } },
+  { id: 'klinger', name: 'Klinger', pane: 'sub', category: 'Volume', params: [P('fast', 34), P('slow', 55), P('sig', 13)], calc: (d, p) => { const k = MWI.klinger(d.h, d.l, d.c, d.v, p.fast, p.slow, p.sig); return { ko: k.ko, signal: k.signal }; } },
+  { id: 'cog', name: 'Center of Gravity', pane: 'sub', category: 'Oscillators', params: [P('n', 10), P('sig', 5)], calc: (d, p) => { const g = MWI.centerOfGravity(d.h, d.l, p.n, p.sig); return { cog: g.cog, signal: g.signal }; } },
+  { id: 'eom', name: 'Ease of Movement', pane: 'sub', category: 'Volume', params: [P('n', 14)], calc: (d, p) => ({ eom: MWI.easeOfMovement(d.h, d.l, d.v, p.n) }) },
+  { id: 'vidya', name: 'VIDYA', pane: 'overlay', category: 'Moving averages', params: [P('alpha', 0.2), P('n', 20)], calc: (d, p) => ({ vidya: MWI.vidya(d.c, p.alpha, p.n) }) },
+  { id: 'fisher', name: 'Fisher Transform', pane: 'sub', category: 'Oscillators', params: [P('n', 10)], calc: (d, p) => { const f = MWI.fisherTransform(d.h, d.l, p.n, 1); return { fisher: f.fisher, signal: f.signal }; } },
   { id: 'trix', name: 'TRIX', pane: 'sub', category: 'Oscillators', params: [P('n', 15)], calc: (d, p) => ({ trix: trix(d.c, p.n) }) },
   { id: 'roc', name: 'Rate of Change', pane: 'sub', category: 'Oscillators', params: [P('n', 10)], calc: (d, p) => ({ roc: roc(d.c, p.n) }) },
   { id: 'mom', name: 'Momentum', pane: 'sub', category: 'Oscillators', params: [P('n', 10)], calc: (d, p) => ({ mom: momentum(d.c, p.n) }) },
