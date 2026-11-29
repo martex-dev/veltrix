@@ -65,6 +65,9 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [hlPct, setHlPct] = useSetting(st, update, 'hlPct', 0); // DOM Pro: highlight depth ≥ % of the average visible depth (0 = off)
   const [rangeTicks, setRangeTicks] = useSetting(st, update, 'rangeTicks', 0); // DOM Pro split profile range reset (0 = session)
   const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  // DOM Pro execution helpers (simulated): limit orders N ticks further from the market than the click; one order per side/type
+  const [clickOff, setClickOff] = useSetting(st, update, 'clickOff', 0);
+  const [oneClickMove, setOneClickMove] = useSetting(st, update, 'oneClickMove', false);
   useVersion(() => (showTable ? Math.floor(Date.now() / 1000) : 0), 1000);
   const rp = useRef<RangeProfile | null>(null);
   useEffect(() => {
@@ -520,13 +523,20 @@ export default function DomPanel({ p, update }: PanelProps) {
     const now = Date.now();
     const best = s.book;
     const base = { symbol: s.id, qty, reduceOnly: false, postOnly: false, tif: 'GTC' as const };
+    const off = Math.max(0, Math.round(clickOff)) * s.inst.tickSize;
+    /** single-click move: an existing working order of the same side and type is replaced (cancel + new; queue position is lost, as on an exchange) */
+    const replaceSame = (side: 'buy' | 'sell', kind: 'limit' | 'stop') => {
+      if (!oneClickMove) return;
+      for (const o of paper.orders)
+        if (o.symbol === s.id && o.side === side && (kind === 'limit' ? o.type === 'limit' : o.type === 'stop' || o.type === 'stop-limit') && ['working', 'partial', 'pending-trigger'].includes(o.status) && !o.parentId) paper.cancel(o.id, now, 'single-click move');
+    };
     if (c === 'bid' || c === 'curBid' || c === 'psBid' || c === 'recBid' || c === 'volBid') {
-      // below market → buy limit; above → buy stop
-      if (r <= best.bestAsk - 1) paper.place({ ...base, side: 'buy', type: 'limit', price }, best, now);
-      else paper.place({ ...base, side: 'buy', type: 'stop', stopPx: price }, best, now);
+      // below market → buy limit (offset further below by the click offset); above → buy stop
+      if (r <= best.bestAsk - 1) (replaceSame('buy', 'limit'), paper.place({ ...base, side: 'buy', type: 'limit', price: +(price - off).toFixed(10) }, best, now));
+      else (replaceSame('buy', 'stop'), paper.place({ ...base, side: 'buy', type: 'stop', stopPx: price }, best, now));
     } else if (c === 'ask' || c === 'curAsk' || c === 'psAsk' || c === 'recAsk' || c === 'volAsk') {
-      if (r >= best.bestBid + 1) paper.place({ ...base, side: 'sell', type: 'limit', price }, best, now);
-      else paper.place({ ...base, side: 'sell', type: 'stop', stopPx: price }, best, now);
+      if (r >= best.bestBid + 1) (replaceSame('sell', 'limit'), paper.place({ ...base, side: 'sell', type: 'limit', price: +(price + off).toFixed(10) }, best, now));
+      else (replaceSame('sell', 'stop'), paper.place({ ...base, side: 'sell', type: 'stop', stopPx: price }, best, now));
     } else if (c === 'orders' || c === 'price') {
       for (const o of paper.orders) if (o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status) && Math.abs((o.price ?? o.stopPx ?? 0) - price) < s.inst.tickSize * group) paper.cancel(o.id, now, 'ladder click');
     }
@@ -558,6 +568,10 @@ export default function DomPanel({ p, update }: PanelProps) {
           range <Num value={rangeTicks} min={0} max={100000} step={10} w={56} onChange={setRangeTicks} />t
         </label>
         <Check v={showTable} set={setShowTable} label="table" title="Show the ladder as an accessible data table (20 levels each side, updated every second)" />
+        <label title="DOM Pro click offset: limit orders are placed this many ticks further from the market than the clicked price (stops unaffected)">
+          off <Num value={clickOff} min={0} max={1000} w={40} onChange={setClickOff} />t
+        </label>
+        <Check v={oneClickMove} set={setOneClickMove} label="1-click move" title="DOM Pro single-click move: at most one working order per side and type — a new click moves it (cancel + replace)" />
         <span className="sep" />
         <label title="Order quantity for click-trading (SIMULATED)">
           qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
