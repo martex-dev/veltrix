@@ -14,7 +14,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Current order book (COB) column | ● |  |  |  | ● |  | Implemented | Live resting size histogram beside the heatmap. | L2 |  |
 | Time & price zoom, pan, auto-recentre, follow | ● |  |  |  |  |  | Implemented | Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live. | — |  |
 | Crosshair data tooltip (resting size at cursor) | ● |  |  |  |  |  | Implemented | Time, price, resting size and bucket. | L2 |  |
-| Aggregated / cumulative depth view | ● |  |  |  |  |  | Planned | Each level shows cumulative size to BBO. | L2 |  |
+| Aggregated / cumulative depth view | ● |  |  |  |  |  | Verified | COB column shows the running total of resting size from the best bid/ask outward, with in-view totals and bid share. | L2 |  |
 | Multibook (cross-exchange aggregated book) | ● |  |  |  |  |  | Verified | Synthetic book across Binance/Bybit/OKX. | L2 multi-venue |  |
 | Large Lot Tracker (largest single order) | ● |  |  |  | ● |  | Verified | Needs MBO; an MBP heuristic is planned. | MBO | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | Bid × Ask footprint |  | ● | ● | ● | ● |  | Verified | Volume at bid (sell aggressors) × at ask (buy aggressors) per price row. | trades |  |
@@ -69,7 +69,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Drawing tools: horizontal, trend, rectangle, Fibonacci | ● | ● |  | ● | ● |  | Implemented | Persisted per panel. | — |  |
 | Log scale, auto/manual price scale, follow |  | ● |  | ● |  |  | Implemented |  | — |  |
 | Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Implemented | Colour link groups sync instrument and crosshair time. | — |  |
-| Point & figure, Kagi, three-line break |  | ● |  | ● |  |  | Planned |  | klines |  |
+| Point & figure, Kagi, three-line break |  | ● |  | ● |  |  | Verified | P&F on a fixed box grid (high/low method, N-box reversal, box rounded to 1/2/2.5/5×10ⁿ); Kagi on closes with yang/yin at shoulders/waists; N-line break on closes. | klines | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | Elliott-wave auto analysis / harmonic scanner |  |  |  | ● |  |  | Researched | Zig-zag primitive exists (indicators.zigzag). | calculated |  |
 | Options chain (OMON) |  |  |  |  |  | ● | Verified | Deribit bid/ask/mark, IV, OI, volume per strike & expiry. | Deribit REST |  |
 | Greeks: delta, gamma, vega, theta, rho, vanna, charm |  |  |  |  |  | ● | Tested | Black-76; finite-difference & parity verified. | calculated |  |
@@ -109,7 +109,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Strategy templates (5) + formula strategies |  |  |  | ● |  |  | Verified | MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules. | calculated |  |
 | Saved runs / strategy versioning & comparison |  |  |  | ● |  |  | Implemented |  | — |  |
 | Tick-level / order-book backtesting on recordings |  |  |  | ● | ● |  | Verified | Replay engine provides deterministic event stream to build on. | recordings |  |
-| Portfolio-level (multi-asset) backtests |  |  |  | ● |  |  | Planned |  | klines |  |
+| Portfolio-level (multi-asset) backtests |  |  |  | ● |  |  | Verified | One strategy over weighted capital sleeves, optional periodic rebalancing, union timeline, P&L attribution excluding rebalancing transfers, sleeve-return correlation, buy-and-hold benchmark. | klines |  |
 | Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Implemented |  | recorded |  |
 | Deterministic replay with speed, pause, step, seek | ● |  | ● | ● | ● |  | Verified | Drives every panel on link group 4. | replay |  |
 | Historical trade-window replay (REST) |  |  |  | ● |  |  | Verified | Flagged "trades only — no order-book history". | historical trades |  |
@@ -173,16 +173,19 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades |  |  |  | ● |  |  | Verified | IS grid on the first two parameters, best by return, tested on the next segment; every run replays from the first event and trades only inside its window. | recordings / historical trades |  |
 | Multi-recording batch runs |  |  | ● | ● |  |  | Tested | One configuration over every recording of the instrument; per-recording rows, compounded total, failures isolated. | recordings |  |
 | Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop |  |  |  |  |  |  | Verified | The worker loads and caches the events itself (IndexedDB / REST), so only requests and results cross threads; main-thread fallback. | recordings / historical trades |  |
-| End-to-end smoke suite on the real desktop app |  |  |  |  |  |  | Verified | Electron over CDP with a throw-away profile: boot, live data, every preset renders, pop-out sharing, paper fill, news proxy, no uncaught exceptions. | live public data |  |
+| End-to-end smoke suite on the real desktop app |  |  |  |  |  |  | Verified | Electron over CDP with a throw-away profile, 10 checks: boot, live data, every preset renders, pop-out sharing, paper fill, news proxy, command line (MB ETH), replay download + rewind determinism, no uncaught exceptions. | live public data |  |
+| DOM Power (bid vs ask resting size history) |  |  |  | ● |  |  | Verified | Total bid and ask size within ±x% of mid per recorded book column (asks up, bids down) with the bid − ask delta line; history since the session connected. | L2 |  |
+| TPO poor high / poor low and initial-balance extensions |  | ● |  |  |  |  | Verified | Extreme rows with ≥ 2 TPOs are marked poor; IB extension levels at 50/100/150/200 % of the IB range. | trades |  |
+| Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands |  | ● |  |  |  |  | Tested | Sierra VbP volume bar calculation methods and the volume-weighted mean price with ±1σ/±2σ bands. | trades |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 42 | 40 | 0 |
-| Sierra Chart | 55 | 53 | 0 |
+| Bookmap | 42 | 41 | 0 |
+| Sierra Chart | 57 | 56 | 0 |
 | Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 77 | 73 | 0 |
+| MotiveWave | 78 | 76 | 0 |
 | DeepCharts | 66 | 64 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 

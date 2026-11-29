@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 61 |
-| Tested | 59 |
+| Verified | 66 |
+| Tested | 60 |
 | Implemented | 42 |
-| Planned | 4 |
+| Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **170** |
+| **Total** | **173** |
 
 ## Heatmap
 
@@ -28,7 +28,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F008 | Current order book (COB) column | Implemented | HM › COB | L2 | S |  |  |
 | F009 | Time & price zoom, pan, auto-recentre, follow | Implemented | HM | — | M |  |  |
 | F010 | Crosshair data tooltip (resting size at cursor) | Implemented | HM | L2 | S |  |  |
-| F011 | Aggregated / cumulative depth view | Planned | — | L2 | S |  |  |
+| F011 | Aggregated / cumulative depth view | Verified | HM › COB › cum | L2 | S |  |  |
 | F012 | Multibook (cross-exchange aggregated book) | Verified | AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts | L2 multi-venue | L |  |  |
 | F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | F162 | Spot Multibook with explicit USDT→USD conversion | Verified | AGGS:<base> · MBS · OF dashboard rate & residual basis | L2 multi-venue | M | venues.test.ts › spot composite | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
@@ -108,6 +108,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F164 | Divergence Detector (volume / delta at zig-zag swing breaks) | Tested | FP › div · zz rows | trades | M | deepIndicators.test.ts | Heuristic; DeepCharts' exact rules are not published. |
 | F165 | Stop Spotter (threshold rule set) | Tested | FP › stops · Δ% vol ×prev body imbs | trades | S | deepIndicators.test.ts | Heuristic. |
 | F166 | Imbalance Rejector | Tested | FP › rejector | trades | S | deepIndicators.test.ts | Heuristic. |
+| F171 | DOM Power (bid vs ask resting size history) | Verified | DOMP | L2 | S | engines.test.ts › DOM Power |  |
 
 ## Profiles
 
@@ -121,6 +122,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F057 | Anchored VWAP (click to anchor, ±1σ/±2σ) | Verified | GP › AVWAP tool | calculated | S |  |  |
 | F058 | Anchored volume profile | Implemented | VAP › Anchored | trades | S |  |  |
 | F059 | Split / merged (composite) profiles | Verified | VAP › Split · click + shift-click to merge, click ⊕ to split | trades | M | engines.test.ts › split / merged profile segments |  |
+| F172 | TPO poor high / poor low and initial-balance extensions | Verified | VAP › TPO › poor/IB ext | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
+| F173 | Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands | Tested | VAP › Volume/Bid/Ask/Delta · σ | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
 
 ## Charts
 
@@ -132,7 +135,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F063 | Drawing tools: horizontal, trend, rectangle, Fibonacci | Implemented | GP toolbar | — | M |  |  |
 | F064 | Log scale, auto/manual price scale, follow | Implemented | GP | — | S |  |  |
 | F065 | Linked crosshair & symbol across panels | Implemented | link groups | — | M |  |  |
-| F066 | Point & figure, Kagi, three-line break | Planned | — | klines | M |  |  |
+| F066 | Point & figure, Kagi, three-line break | Verified | GP › type · box% / rev / lines | klines | M | altCharts.test.ts | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | F067 | Elliott-wave auto analysis / harmonic scanner | Researched | research/MOTIVEWAVE_RESEARCH.md | calculated | XL |  |  |
 
 ## Options
@@ -192,7 +195,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F103 | Strategy templates (5) + formula strategies | Verified | BT | calculated | M |  |  |
 | F104 | Saved runs / strategy versioning & comparison | Implemented | BT › Runs | — | S |  |  |
 | F105 | Tick-level / order-book backtesting on recordings | Verified | TBT · quant/tickBacktest.ts | recordings | XL |  |  |
-| F106 | Portfolio-level (multi-asset) backtests | Planned | — | klines | L |  |  |
+| F106 | Portfolio-level (multi-asset) backtests | Verified | PORT | klines | L | portfolio.test.ts |  |
 | F142 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI | Tested | TBT | recordings / historical trades | M | tickBacktest.test.ts |  |
 | F144 | Tick-backtest parameter sweep (grid heat map) | Tested | TBT › Sweep | recordings / historical trades | S | tickBacktest.test.ts |  |
 | F158 | Passive limit entries in tick backtests (queue model, timeout) | Tested | TBT › entry | recordings / historical trades | M | tickBacktest.test.ts |  |

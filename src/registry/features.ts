@@ -51,7 +51,7 @@ export const FEATURES: Feature[] = [
   f('Heatmap', 'Current order book (COB) column', [B, D], 'Implemented', 'HM › COB', 'Live resting size histogram beside the heatmap.', 'L2', 'S'),
   f('Heatmap', 'Time & price zoom, pan, auto-recentre, follow', [B], 'Implemented', 'HM', 'Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live.', '—'),
   f('Heatmap', 'Crosshair data tooltip (resting size at cursor)', [B], 'Implemented', 'HM', 'Time, price, resting size and bucket.', 'L2', 'S'),
-  f('Heatmap', 'Aggregated / cumulative depth view', [B], 'Planned', '—', 'Each level shows cumulative size to BBO.', 'L2', 'S'),
+  f('Heatmap', 'Aggregated / cumulative depth view', [B], 'Verified', 'HM › COB › cum', 'COB column shows the running total of resting size from the best bid/ask outward, with in-view totals and bid share.', 'L2', 'S'),
   f('Heatmap', 'Multibook (cross-exchange aggregated book)', [B], 'Verified', 'AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts', 'Synthetic book across Binance/Bybit/OKX.', 'L2 multi-venue', 'L'),
   f('Heatmap', 'Large Lot Tracker (largest single order)', [B, D], 'Verified', 'DOM › MaxOrd (Coinbase MBO snapshot)', 'Needs MBO; an MBP heuristic is planned.', 'MBO', 'M', { limits: 'Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only.' }),
   // ─── footprint ───
@@ -112,7 +112,7 @@ export const FEATURES: Feature[] = [
   f('Charts', 'Drawing tools: horizontal, trend, rectangle, Fibonacci', [S, M, D, B], 'Implemented', 'GP toolbar', 'Persisted per panel.', '—'),
   f('Charts', 'Log scale, auto/manual price scale, follow', [S, M], 'Implemented', 'GP', '', '—', 'S'),
   f('Charts', 'Linked crosshair & symbol across panels', [M, BB, B], 'Implemented', 'link groups', 'Colour link groups sync instrument and crosshair time.', '—'),
-  f('Charts', 'Point & figure, Kagi, three-line break', [S, M], 'Planned', '—', '', 'klines', 'M'),
+  f('Charts', 'Point & figure, Kagi, three-line break', [S, M], 'Verified', 'GP › type · box% / rev / lines', 'P&F on a fixed box grid (high/low method, N-box reversal, box rounded to 1/2/2.5/5×10ⁿ); Kagi on closes with yang/yin at shoulders/waists; N-line break on closes.', 'klines', 'M', { tests: 'altCharts.test.ts', limits: 'Built from candles: intrabar order is unknown (P&F uses each bar\'s high before its low only when that extends the column).' }),
   f('Charts', 'Elliott-wave auto analysis / harmonic scanner', [M], 'Researched', 'research/MOTIVEWAVE_RESEARCH.md', 'Zig-zag primitive exists (indicators.zigzag).', 'calculated', 'XL'),
   // ─── options ───
   f('Options', 'Options chain (OMON)', [BB], 'Verified', 'OMON', 'Deribit bid/ask/mark, IV, OI, volume per strike & expiry.', 'Deribit REST', 'M'),
@@ -155,7 +155,7 @@ export const FEATURES: Feature[] = [
   f('Backtesting', 'Strategy templates (5) + formula strategies', [M], 'Verified', 'BT', 'MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules.', 'calculated', 'M'),
   f('Backtesting', 'Saved runs / strategy versioning & comparison', [M], 'Implemented', 'BT › Runs', '', '—', 'S'),
   f('Backtesting', 'Tick-level / order-book backtesting on recordings', [M, D], 'Verified', 'TBT · quant/tickBacktest.ts', 'Replay engine provides deterministic event stream to build on.', 'recordings', 'XL'),
-  f('Backtesting', 'Portfolio-level (multi-asset) backtests', [M], 'Planned', '—', '', 'klines', 'L'),
+  f('Backtesting', 'Portfolio-level (multi-asset) backtests', [M], 'Verified', 'PORT', 'One strategy over weighted capital sleeves, optional periodic rebalancing, union timeline, P&L attribution excluding rebalancing transfers, sleeve-return correlation, buy-and-hold benchmark.', 'klines', 'L', { tests: 'portfolio.test.ts' }),
   // ─── replay ───
   f('Replay', 'Record live trades + order book (IndexedDB)', [B, M, D], 'Implemented', 'REPLAY › record', '', 'recorded', 'M'),
   f('Replay', 'Deterministic replay with speed, pause, step, seek', [B, M, D, J], 'Verified', 'REPLAY · data/replay.ts', 'Drives every panel on link group 4.', 'replay', 'L', { tests: 'replay.test.ts' }),
@@ -223,5 +223,8 @@ export const FEATURES: Feature[] = [
   f('Backtesting', 'Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades', [M], 'Verified', 'TBT › Walk-fwd', 'IS grid on the first two parameters, best by return, tested on the next segment; every run replays from the first event and trades only inside its window.', 'recordings / historical trades', 'M', { tests: 'tickBacktest.test.ts › walk-forward' }),
   f('Backtesting', 'Multi-recording batch runs', [M, J], 'Tested', 'TBT › Batch', 'One configuration over every recording of the instrument; per-recording rows, compounded total, failures isolated.', 'recordings', 'S', { tests: 'tickBacktest.test.ts › batch' }),
   f('Backtesting', 'Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop', [], 'Verified', 'quant/tbtWorker.ts · TBT › ■ stop', 'The worker loads and caches the events itself (IndexedDB / REST), so only requests and results cross threads; main-thread fallback.', 'recordings / historical trades', 'M', { tests: 'tbtWorker.test.ts' }),
-  f('Workspace', 'End-to-end smoke suite on the real desktop app', [], 'Verified', 'npm run e2e [-- --packaged]', 'Electron over CDP with a throw-away profile: boot, live data, every preset renders, pop-out sharing, paper fill, news proxy, no uncaught exceptions.', 'live public data', 'M'),
+  f('Workspace', 'End-to-end smoke suite on the real desktop app', [], 'Verified', 'npm run e2e [-- --packaged]', 'Electron over CDP with a throw-away profile, 10 checks: boot, live data, every preset renders, pop-out sharing, paper fill, news proxy, command line (MB ETH), replay download + rewind determinism, no uncaught exceptions.', 'live public data', 'M'),
+  f('Order-flow analytics', 'DOM Power (bid vs ask resting size history)', [M], 'Verified', 'DOMP', 'Total bid and ask size within ±x% of mid per recorded book column (asks up, bids down) with the bid − ask delta line; history since the session connected.', 'L2', 'S', { tests: 'engines.test.ts › DOM Power' }),
+  f('Profiles', 'TPO poor high / poor low and initial-balance extensions', [S], 'Verified', 'VAP › TPO › poor/IB ext', 'Extreme rows with ≥ 2 TPOs are marked poor; IB extension levels at 50/100/150/200 % of the IB range.', 'trades', 'S', { tests: 'engines.test.ts › Sierra TPO / VbP extras' }),
+  f('Profiles', 'Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands', [S], 'Tested', 'VAP › Volume/Bid/Ask/Delta · σ', 'Sierra VbP volume bar calculation methods and the volume-weighted mean price with ±1σ/±2σ bands.', 'trades', 'S', { tests: 'engines.test.ts › Sierra TPO / VbP extras' }),
 ];
