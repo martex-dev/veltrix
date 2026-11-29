@@ -7,8 +7,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | Status | Count |
 |---|---|
 | Verified | 92 |
-| Tested | 79 |
-| Implemented | 35 |
+| Tested | 80 |
+| Implemented | 34 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
@@ -246,13 +246,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F110 | Simulated account, positions, P&L, fees | Verified | PAPER · paper/engine.ts | simulated | L | engines.test.ts › PaperEngine |  |
 | F111 | Order types: market, limit, stop, stop-limit; GTC/IOC/FOK; post/reduce-only | Tested | PAPER | simulated | M |  |  |
 | F112 | Fills by walking live L2 book; queue model for limits | Verified | PAPER | simulated | M |  |  |
-| F113 | Brackets / OCO | Tested | PAPER › TP/SL | simulated | M |  |  |
+| F113 | Brackets / OCO | Tested | PAPER › TP/SL | simulated | M | engines.test.ts, execPro.test.ts |  |
 | F114 | Funding on perps at real funding times | Tested | paper/instance.ts | simulated | S | coverage.test.ts › perpetual funding on the paper account |  |
 | F115 | Risk limits (order size, notional, daily loss, margin) | Tested | PAPER › Account | simulated | S |  |  |
 | F116 | Execution log & equity curve | Implemented | PAPER | simulated | S |  |  |
 | F117 | Real-money execution | Planned | — | exchange API keys | XL |  |  |
 | F208 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | Verified | TSTAT | paper + trades | M | tradeStats.test.ts |  |
-| F210 | Order automation (Bookmap Execution Pro): breakeven stop, trailing stop, cancel all on flat | Verified | PAPER › Account › Order automation | simulated | M | execPro.test.ts | Payup, VWAP orders, bracket resizing on scale-out and order-after-partial-fill rules not implemented. |
+| F210 | Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | Verified | PAPER › Account › Order automation | simulated | M | execPro.test.ts | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
 
 ## Terminal
 
@@ -264,7 +264,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F121 | Screener (MOST/EQS analogue) | Verified | SCRN | Binance REST | M |  |  |
 | F122 | News aggregator with search & topic tags (N/TOP/NSE) | Verified | N | public RSS (proxy) | M |  | Headlines/summaries only; needs dev/desktop proxy. |
 | F123 | Instrument description (DES) | Implemented | DES | Binance exchangeInfo | S |  |  |
-| F124 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | Implemented | ALRT | live | M |  |  |
+| F124 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | Tested | ALRT | live | M | alertsWiring.test.ts (hooks → rules → hits), alertRules.test.ts |  |
 | F125 | Economic calendar (ECO) | Blocked by external limitation | — | paid | M |  |  |
 | F126 | Bloomberg proprietary news, research, chat, fundamentals | Blocked by external limitation | — | licensed | XL |  |  |
 | F196 | Alerts on drawn lines (horizontal, trend ray) | Verified | GP › select line › 🔔 alert | live | M | alertRules.test.ts › line alerts |  |

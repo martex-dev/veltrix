@@ -116,7 +116,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Simulated account, positions, P&L, fees |  | ● | ● | ● | ● |  | Verified |  | simulated |  |
 | Order types: market, limit, stop, stop-limit; GTC/IOC/FOK; post/reduce-only |  | ● | ● | ● |  |  | Tested |  | simulated |  |
 | Fills by walking live L2 book; queue model for limits |  | ● | ● |  |  |  | Verified |  | simulated |  |
-| Brackets / OCO |  | ● |  | ● | ● |  | Tested |  | simulated |  |
+| Brackets / OCO |  | ● |  | ● | ● |  | Tested | TP/SL appear on the first (partial) fill of the entry and grow with it; reduce-only is enforced at fill time, so an exit larger than the position closes it and cancels the rest instead of flipping it. | simulated |  |
 | Funding on perps at real funding times |  |  |  |  |  |  | Tested |  | simulated |  |
 | Risk limits (order size, notional, daily loss, margin) |  |  | ● |  |  |  | Tested |  | simulated |  |
 | Execution log & equity curve |  |  | ● |  |  |  | Implemented |  | simulated |  |
@@ -127,7 +127,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Screener (MOST/EQS analogue) |  |  |  |  |  | ● | Verified |  | Binance REST |  |
 | News aggregator with search & topic tags (N/TOP/NSE) |  |  | ● |  |  | ● | Verified |  | public RSS (proxy) | Headlines/summaries only; needs dev/desktop proxy. |
 | Instrument description (DES) |  |  |  |  |  | ● | Implemented |  | Binance exchangeInfo |  |
-| Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | ● |  | ● | ● |  | ● | Implemented |  | live |  |
+| Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | ● |  | ● | ● |  | ● | Tested |  | live |  |
 | Economic calendar (ECO) |  |  | ● |  |  | ● | Blocked by external limitation | No free CORS-enabled macro calendar with consensus found. | paid |  |
 | Bloomberg proprietary news, research, chat, fundamentals |  |  |  |  |  | ● | Blocked by external limitation | Licensed content. | licensed |  |
 | Split/tab docking layout with drag-and-drop | ● | ● |  | ● |  | ● | Tested | Drag tabs onto edges (split) or centre (tab). | — |  |
@@ -213,7 +213,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Click offset and single-click move (simulated orders) | ● |  |  |  |  |  | Verified | Limit orders N ticks further from the market than the clicked price; with single-click move a new click replaces the working order of the same side and type (cancel + new, queue position lost). | paper |  |
 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | ● |  |  |  |  |  | Verified | Global P&L, fees, wins/losses/scratches, longs/shorts, orders cancelled; per position: held time, average in/out, max size, fills, P&L, MAE/MFE while open and over N s after exit; CSV export. Excursions are shown only when the loaded trades cover the whole interval. | paper + trades |  |
 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | ● |  |  |  |  |  | Verified | Size-range and order-age filters, then orders / size / average order size per price, cancelled book (orders that vanished unfilled between level-3 snapshots), distribution of orders by size. | L3 snapshots (Coinbase) | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
-| Order automation (Bookmap Execution Pro): breakeven stop, trailing stop, cancel all on flat | ● |  |  |  |  |  | Verified | Evaluated on every trade. After N ticks in favour the protective stops (bracket SL / reduce-only stops) move to entry ± M ticks; after a trigger they trail N ticks behind the best price reached; stops only ever tighten. Consecutive moves are merged into one log line. Settings persist with the account. | simulated | Payup, VWAP orders, bracket resizing on scale-out and order-after-partial-fill rules not implemented. |
+| Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | ● |  |  |  |  |  | Verified | Evaluated on every trade / fill. Protective stops move to entry ± M ticks after N ticks in favour, or trail N ticks behind the best price; stops only ever tighten; consecutive moves are merged into one log line. Exit orders shrink to the open position when it is scaled out; a resting entry that fills partially can have its rest cancelled. Settings persist with the account. | simulated | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
 | Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | ● |  | ● |  |  |  | Verified | Tape = all fills of one aggressive order: by taker order id on Coinbase (observed); elsewhere fills with the same side and matching timestamp (reconstructed, labelled). Option to alert on individual trade events instead. | trades / L3 ids |  |
 
 ## Coverage by reference platform (features tracked in the registry)
