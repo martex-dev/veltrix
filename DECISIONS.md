@@ -120,6 +120,12 @@ Bookmap's Trade Impact needs MBO. Of the free crypto feeds only Coinbase publish
 ## D40 — Data tables as the text alternative for canvas panels
 Describing a heatmap or footprint in prose would be lossy; the panels that carry numbers (DOM, profile, footprint) render the same data as an HTML table on demand, with captions that state the summary (best bid/ask, POC/VA, OHLC/volume/delta). Tables refresh once a second so screen readers are not flooded (aria-live off).
 
+## D41 — Trading statistics only claim excursions they can see (session 12)
+MAE/MFE need the price path while a position was open. The app keeps only the trades loaded in the current session, so a position opened before that history would get an understated excursion. The range function returns "unknown" unless the loaded trades cover the whole interval, and MAE/MFE start as unknown rather than 0 (found during the live check: a 50-minute position showed MAE 0.00 from a 20-minute history).
+
+## D42 — Cancelled book from level-3 snapshot differences
+Coinbase's streaming order feed needs authentication; its public level-3 REST snapshot does not. An order present in one snapshot and absent from the next, not fully filled by the public matches in between, was cancelled (or reduced) in that interval — observed, but only at the 20-second snapshot resolution, which the MBO Lens states.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

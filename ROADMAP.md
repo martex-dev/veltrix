@@ -64,10 +64,16 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Drawing endpoint handles, colours, channel-edge alerts.
 - ✅ Data tables for DOM / profile / footprint / chart / heatmap; soak-test script and a 30-minute run of the packaged app.
 
-## Next (v1.2)
-1. Longer soak (8 h) on the packaged app with several workspaces open; fix anything that grows.
-2. Remaining Bookmap pages (Market Pulse, Tradermap, Trading Statistics) where they fit crypto.
-3. **Installer** and exe resources only if a route without downloads appears.
+## Done in session 12
+- ✅ Research: Bookmap Tradermap Pro and Trading Statistics.
+- ✅ Trading Statistics for the paper account (TSTAT); MBO Lens with cancelled book (MBOL, Coinbase).
+- ✅ Coverage pass: 8 "Implemented" features now unit-tested; 8-hour heavy soak started (`scripts/soak.mjs --app --heavy`).
+
+## Next (v1.3)
+1. Record and act on the 8-hour soak results.
+2. Unit tests for the remaining logic-bearing "Implemented" features (volatility regime, block-trade highlight, alerts engine wiring, workspace import/export).
+3. Remaining Bookmap pages (Market Pulse, Large Trades Alert, Execution Pro) where they fit crypto.
+4. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

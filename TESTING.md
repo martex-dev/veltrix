@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 205 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 217 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -21,6 +21,9 @@
 | `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
+| `tradeStats.test.ts` (2) | Flat-to-flat positions incl. scale-in/out and a flip (fee split), MAE/MFE and post-trade excursions, scratch counting, unknown excursions without price data | Hand calculations |
+| `mboLens.test.ts` (4) | Per-price order count/size/average, size-range and order-age filters before transforms, row grouping, cancelled-book window, size distribution | Hand calculations |
+| `coverage.test.ts` (6) | Heatmap palettes, near/far liquidity sentiment, liquidity pulled vs added (executions excluded), REST rate limiter refill, perp funding signs, HVN/LVN on a two-hump profile | Hand calculations |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -50,6 +53,12 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 12 (2026-11-29)
+- Bookmap Tradermap Pro and Trading Statistics read in Chrome.
+- TSTAT on the dev paper account: found a still-open 0.01 BTC long left by an earlier DOM test (the limit had filled before it was cancelled) — the stats were right; then a 3-second short showed MAE 6.40 and post-trade (+5 s) MAE 17.30. A 50-minute position first showed MAE 0.00 from a 20-minute history → fixed to "—" (D41).
+- MBOL on live COINBASE:BTC-USD: 20 rows of orders/size/average with cancelled sizes from snapshot differences.
+- An 8-hour heavy soak (packaged copy, Multibook workspace) was started; results are recorded when it completes.
 
 ## Soak test (`node scripts/soak.mjs 30 --packaged`, session 11, 2026-11-29)
 Packaged app, default Order Flow workspace, live BINANCEF:BTCUSDT, 30 min, sampled every 30 s over CDP:
