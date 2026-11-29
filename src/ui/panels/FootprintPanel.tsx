@@ -3,6 +3,7 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
 import { cellFill, barColorCtx, COLOR_METHODS, type ColorBy } from '../canvas/fpColors';
+import { bigTrades } from '../../engines/tape';
 import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, developingValueArea, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
 import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
@@ -65,6 +66,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [colorThr, setColorThr] = useSetting(st, update, 'colorThr', 0); // "actual" methods: 0 = auto (visible max)
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
   const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
+  const [fpBig, setFpBig] = useSetting(st, update, 'fpBig', false);
+  const [fpBigTiers, setFpBigTiers] = useSetting(st, update, 'fpBigTiers', '5, 10, 25, 50, 100');
   const [showVA, setShowVA] = useSetting(st, update, 'va', true);
   const [minSize, setMinSize] = useSetting(st, update, 'minSize', 0);
   const eng = useRef<FootprintEngine | null>(null);
@@ -459,6 +462,29 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         ctx.fillText(`DIV ${d.on.map((o) => (o === 'delta' ? 'Δ' : 'V')).join('')}`, xOf(d.i) + V.barW / 2, up ? y1 - 4 : y1 + 11);
       }
     }
+    // MotiveWave Big Trades inside the bar columns (x = time position within the bar)
+    if (fpBig && s.store.length) {
+      const tiers = fpBigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+      const fb = bars[firstIdx],
+        lb = bars[Math.min(lastIdx, bars.length - 1)];
+      if (fb && lb) {
+        let bi = firstIdx;
+        for (const b of bigTrades(s.store, fb.t0, lb.t1 + 1, 250, tiers)) {
+          while (bi < lastIdx && bi + 1 < bars.length && bars[bi + 1].t0 <= b.t) bi++;
+          const bar = bars[bi];
+          const fx = bar.t1 > bar.t0 ? Math.min(1, Math.max(0, (b.t - bar.t0) / (bar.t1 - bar.t0))) : 0.5;
+          const x = xOf(bi) + 8 + fx * (V.barW - 12);
+          const y = Y(Math.floor(Math.round(b.price / tick) / g) * g) + rowH / 2;
+          const r = 3 + (b.tier / Math.max(1, tiers.length - 1)) * 8;
+          ctx.fillStyle = b.side > 0 ? C.buyA(0.35) : C.sellA(0.35);
+          ctx.strokeStyle = b.side > 0 ? C.buy : C.sell;
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
     // pullback column (Sierra Chart): bid x ask since the developing bar's latest new high / low
     if (pbW && last.pb) {
       const x0 = plotW - pbW;
@@ -657,6 +683,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
         <Check v={showStats} set={setShowStats} label="stats" />
         <Check v={showPB} set={setShowPB} label="pullback" />
+        <Check v={fpBig} set={setFpBig} label="big" title="MotiveWave Big Trades inside the bars (merged within 250 ms, circles by size tier)" />
+        {fpBig && <input value={fpBigTiers} onChange={(e) => setFpBigTiers(e.target.value)} style={{ width: 90 }} title="size tiers (base units, ascending)" />}
         <Check v={showDpoc} set={setShowDpoc} label="ΔPOC" title="Delta POC: row with the largest |ask − bid| (dashed)" />
         <Check v={uaLines} set={setUaLines} label="UA lines" title="Extend unfinished-auction highs/lows until price trades beyond them" />
         <Check v={devVA} set={setDevVA} label="devVA" title="Developing POC (amber) and value area (blue) since the UTC day start, as of each bar (Sierra VbP 'Calculate Developing POC and Value Area')" />
