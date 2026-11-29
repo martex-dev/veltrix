@@ -1,6 +1,6 @@
 # Competitive Feature Matrix
 
-_Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
+_Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
 
 | Feature | Bookmap | Sierra Chart | Jigsaw | MotiveWave | DeepCharts | Bloomberg | Veltrix status | Description / requirements | Data | Dependencies & limitations |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|---|---|---|
@@ -61,7 +61,7 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Tested |  | trades |  |
 | Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
 | Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
-| Anchored volume profile (click to anchor) |  |  |  |  | ● |  | Planned |  | calculated |  |
+| Anchored volume profile |  |  |  |  | ● |  | Implemented | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
 | Composite / split / merge profiles |  |  |  | ● | ● |  | Planned |  | calculated |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
@@ -150,16 +150,30 @@ _Generated 2026-11-28 from `src/registry/features.ts`._ ● = capability documen
 | Tick-backtest parameter sweep (grid heat map) |  |  |  | ● |  |  | Tested | Deterministic re-runs over the same events. | recordings / historical trades |  |
 | Optimiser & walk-forward in a Web Worker |  |  |  |  |  |  | Verified | UI stays responsive during optimisation. | — |  |
 | Desktop shell (Electron) with local server, news proxy, native pop-out windows | ● | ● |  | ● |  | ● | Verified | Serves dist on 127.0.0.1, allow-listed RSS proxy, external links in system browser. | — | No installer/packaging yet; each window runs its own data sessions. |
+| Snapshot column / Quotes Delta (change since the inside last moved) | ● |  | ● |  |  |  | Verified | Delta mode nets out executions (Jigsaw Delta); raw mode = displayed size change; filter by minimum change. | L2 + trades |  |
+| Power meters: Trades, Depth, Snapshot |  |  | ● | ● |  |  | Verified | Jigsaw rules: adds to bids + pulls from offers = bullish; pulls from bids + adds to offers = bearish; N levels; reset button. | L2 + trades |  |
+| LTQ (last traded quantity) column |  | ● | ● |  |  |  | Verified | Accumulates consecutive prints at a price; coloured by aggressor. | trades |  |
+| Trades-per-price column (Bookmap STC) | ● |  |  |  |  |  | Tested |  | trades |  |
+| Clear Trades Timer & clear current trades (all / above / below) |  |  | ● |  |  |  | Tested | A price returning within the timer keeps its count (default 2500 ms). | trades |  |
+| COT High / COT Low, Δ trades, volume per second stats |  | ● |  |  | ● |  | Tested | DeepCharts Deep Stats values alongside the Sierra-style rows. | trades |  |
+| Delta POC per bar |  |  |  |  | ● |  | Tested | Row with the largest \|ask − bid\| (dashed outline). | trades |  |
+| Volume clusters |  |  |  |  | ● |  | Implemented | Rows whose volume reaches a threshold are marked. | trades |  |
+| Imbalance zones: fresh vs triggered (Imbalance Tracker) |  |  |  |  | ● |  | Tested | Zones extend until a later bar trades through them, then turn dashed and stop. | trades |  |
+| Unfinished-auction extension lines |  | ● |  |  | ● |  | Tested | Extended until price trades beyond the unfinished high/low. | trades |  |
+| Pullback columns |  | ● |  |  | ● |  | Planned |  | trades |  |
+| Iceberg refill heuristic (Bookmap Resistance-style) | ● |  |  | ● |  |  | Tested | Size increases at a passive level within N ms of executions, repeated K times. | L2 + trades | Market-maker re-quoting produces the same pattern; heuristic. |
+| Passive limit entries in tick backtests (queue model, timeout) |  |  | ● | ● |  |  | Tested | Post-only at the touch ± offset; unfilled entries cancelled after a timeout. | recordings / historical trades |  |
+| Performance benchmark suite |  |  |  |  |  |  | Tested | Ingest ≈63k events/s; 500k-trade footprint rebuild ≈20 ms; heatmap sample ≈30 µs/column (dev machine). | — |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 36 | 34 | 0 |
-| Sierra Chart | 49 | 45 | 0 |
-| Jigsaw | 28 | 26 | 1 |
-| MotiveWave | 69 | 64 | 0 |
-| DeepCharts | 56 | 52 | 1 |
+| Bookmap | 39 | 37 | 0 |
+| Sierra Chart | 53 | 48 | 0 |
+| Jigsaw | 33 | 31 | 1 |
+| MotiveWave | 72 | 67 | 0 |
+| DeepCharts | 62 | 58 | 1 |
 | Bloomberg | 38 | 35 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._
