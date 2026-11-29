@@ -195,15 +195,22 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Portfolio strategy parameters and optimisation |  |  |  | ● |  |  | Verified | 5 × 5 grid of the first two parameters on the whole portfolio, ranked by portfolio Sharpe, click a row to run it; in-sample warning shown. | klines |  |
 | Big Trades on the candle chart and footprint |  |  |  | ● |  |  | Verified | Same merging/tiers as the heatmap mode, from the trades loaded in the session. | trades |  |
 | App window / taskbar icon |  |  |  |  |  |  | Implemented | Rasterised from the favicon design without image libraries; the .exe file icon is unchanged (needs rcedit). | — |  |
+| Liquidity Marker (Bookmap): size changes within 5 s | ● |  |  |  |  |  | Verified | Rows whose resting size changed ≥ threshold within 5 s (added cyan / removed amber), once per change, top N within the visible prices, filtered near the BBO. | L2 |  |
+| Max Liquidity Levels (Bookmap) | ● |  |  |  |  |  | Implemented | The N largest resting levels highlighted at the right edge. | L2 |  |
+| Outside Liquidity (Bookmap) | ● |  |  |  |  |  | Verified | Resting ask size above and bid size below the visible range at the left and right edges, with their difference; "no book recorded" where the left edge predates recording. | L2 | Within the recorded ±3 % band. |
+| Drawing editing: select, move, delete |  | ● |  | ● |  |  | Verified | Hit-testing against the last frame; moves are committed on release; Delete removes the selected drawing and its alert. | klines |  |
+| Alerts on drawn lines (horizontal, trend ray) | ● | ● |  | ● |  |  | Verified | Price crossing evaluated against the line value at each trade time; follows the line when moved, removed with it; created in the main window only. | live |  |
+| Burst alerts with message templates (Bookmap) | ● |  |  |  |  |  | Tested | Absorption / sweep / iceberg / stop volume ≥ V within T; templates with ${type} ${symbol} ${exchange} ${sym} ${side} ${size} ${price} ${time} ${N} and ${multi}. | trades / flow events | Iceberg/stop bursts use MBP heuristics; ${multi} aggregation not used (one alert per burst). |
+| Accessibility: keyboard tabs, radio groups, named regions, live alerts |  |  |  |  |  |  | Verified | Workspace and panel tabs are ARIA tabs reachable by keyboard; segmented controls are radio groups; each panel is a named region; toasts are a polite live region; drawing tools have names and pressed state; reduced-motion respected. | — | Canvas contents (heatmap, footprint, charts) are not described to screen readers. |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 48 | 47 | 0 |
-| Sierra Chart | 64 | 63 | 0 |
+| Bookmap | 53 | 52 | 0 |
+| Sierra Chart | 66 | 65 | 0 |
 | Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 84 | 82 | 0 |
+| MotiveWave | 86 | 84 | 0 |
 | DeepCharts | 67 | 65 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 

@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 76 |
-| Tested | 66 |
-| Implemented | 44 |
+| Verified | 81 |
+| Tested | 67 |
+| Implemented | 45 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **191** |
+| **Total** | **198** |
 
 ## Heatmap
 
@@ -34,6 +34,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F162 | Spot Multibook with explicit USDT→USD conversion | Verified | AGGS:<base> · MBS · OF dashboard rate & residual basis | L2 multi-venue | M | venues.test.ts › spot composite | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
 | F178 | Big Trades (aggregation window, size tiers) | Verified | HM › bubbles: Big Trades · agg ms · tiers | trades | S | engines.test.ts › Big Trades |  |
 | F179 | Depth history: max or last quantity per column | Implemented | HM › last | L2 | S |  |  |
+| F192 | Liquidity Marker (Bookmap): size changes within 5 s | Verified | HM › liq marks · top · ≥ · BBO± | L2 | M | bookmapAddons.test.ts › Liquidity Marker |  |
+| F193 | Max Liquidity Levels (Bookmap) | Implemented | HM › max liq N | L2 | S | bookmapAddons.test.ts |  |
+| F194 | Outside Liquidity (Bookmap) | Verified | HM › outside | L2 | S | bookmapAddons.test.ts › outside liquidity | Within the recorded ±3 % band. |
 
 ## Footprint
 
@@ -150,6 +153,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F181 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies | Tested | GP › + study | klines | S | indicators.test.ts › causality; mwStrategies.test.ts |  |
 | F188 | Drawing tools: parallel channel, Fibonacci extension, Gann fan, text notes | Verified | GP toolbar ⫽ FibX Gann ✎ | klines | M |  |  |
 | F190 | Big Trades on the candle chart and footprint | Verified | GP › big trades · FP › big | trades | S |  |  |
+| F195 | Drawing editing: select, move, delete | Verified | GP › click / drag / Delete / Esc | klines | M |  |  |
 
 ## Options
 
@@ -253,6 +257,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F124 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | Implemented | ALRT | live | M |  |  |
 | F125 | Economic calendar (ECO) | Blocked by external limitation | — | paid | M |  |  |
 | F126 | Bloomberg proprietary news, research, chat, fundamentals | Blocked by external limitation | — | licensed | XL |  |  |
+| F196 | Alerts on drawn lines (horizontal, trend ray) | Verified | GP › select line › 🔔 alert | live | M | alertRules.test.ts › line alerts |  |
+| F197 | Burst alerts with message templates (Bookmap) | Tested | ALRT › Burst | trades / flow events | M | alertRules.test.ts › burst alerts, templates | Iceberg/stop bursts use MBP heuristics; ${multi} aggregation not used (one alert per burst). |
 
 ## Workspace
 
@@ -271,6 +277,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F170 | End-to-end smoke suite on the real desktop app | Verified | npm run e2e [-- --packaged] | live public data | M |  |  |
 | F183 | Zip distribution of the portable build | Verified | npm run package:zip | — | S |  |  |
 | F191 | App window / taskbar icon | Implemented | electron/icon.png (scripts/make-icon.mjs) | — | S |  |  |
+| F198 | Accessibility: keyboard tabs, radio groups, named regions, live alerts | Verified | tabs ←/→ Enter, Seg arrows, Shift+F10 panel menu | — | M |  | Canvas contents (heatmap, footprint, charts) are not described to screen readers. |
 
 ## Data
 
