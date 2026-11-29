@@ -6,6 +6,7 @@ import { fmtTime } from '../../core/format';
 import { Badge, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { mean, std, quantile } from '../../quant/stats';
+import { volRegime } from '../../engines/volRegime';
 
 function Gauge({ label, value, min, max, fmt, color, title, sub }: { label: string; value: number; min: number; max: number; fmt: (v: number) => string; color?: string; title?: string; sub?: string }) {
   const f = isFinite(value) ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
@@ -87,7 +88,6 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
   const obi = s.book.ready ? orderBookImbalance(s.book, 50, 10) : NaN;
   const ls = s.book.ready ? liquiditySentiment(s.book, Math.round(s.book.midPi() * 0.001), Math.round(s.book.midPi() * 0.01)) : null;
   // regime: realised vol of 1-min returns over last 60 min, percentile vs last 6h of rolling windows (store-limited)
-  const ret: number[] = [];
   const mins = new Map<number, number>();
   const k0 = s.store.lowerBound(now - 6 * 3600_000);
   for (let k = k0; k < s.store.length; k++) {
@@ -95,12 +95,7 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
     mins.set(Math.floor(s.store.ts[i] / 60_000), s.store.price[i]);
   }
   const closes = [...mins.entries()].sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-  for (let i = 1; i < closes.length; i++) ret.push(Math.log(closes[i] / closes[i - 1]));
-  const rv = ret.length > 10 ? std(ret.slice(-60)) * Math.sqrt(525600) : NaN;
-  const rolls: number[] = [];
-  for (let i = 30; i <= ret.length; i += 5) rolls.push(std(ret.slice(i - 30, i)));
-  const curRoll = ret.length >= 30 ? std(ret.slice(-30)) : NaN;
-  const regimePct = rolls.length > 3 ? rolls.filter((r) => r <= curRoll).length / rolls.length : NaN;
+  const { rv, pct: regimePct } = volRegime(closes);
   const sizes: number[] = s.tape.prints.slice(-2000).map((x) => x.size);
   const events = s.flow.events.slice(-60).reverse();
   const share: { venue: string; bid: number; ask: number }[] = (s.feed as any)?.venueShare?.(0.005) ?? [];
