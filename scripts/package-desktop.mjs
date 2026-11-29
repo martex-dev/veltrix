@@ -9,12 +9,16 @@
  * Output: release/Veltrix-<platform>-<arch>/  (run Veltrix.exe / Veltrix / Veltrix.app)
  * Run `npm run build` first (the `package` script does).
  *
+ * `--zip` additionally writes release/Veltrix-<version>-<platform>-<arch>.zip (Windows: the built-in
+ * tar.exe; elsewhere a .tar.gz) for sharing the build as one file.
+ *
  * Not done (documented in KNOWN_LIMITATIONS): code signing, custom icon/version resources,
  * installer (MSI/NSIS/DMG), auto-update, asar archive.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -73,3 +77,17 @@ const walk = (d) => {
 };
 walk(OUT);
 console.log(`[package] ${path.relative(ROOT, OUT)} — ${(bytes / 1048576).toFixed(0)} MB (Electron ${electronPkg.version})`);
+
+if (process.argv.includes('--zip')) {
+  const base = `Veltrix-${pkg.version}-${platform}-${arch}`;
+  const win = platform === 'win32';
+  const archive = path.join(ROOT, 'release', win ? `${base}.zip` : `${base}.tar.gz`);
+  fs.rmSync(archive, { force: true });
+  // Windows 10+ ships bsdtar as tar.exe, which writes zip archives with -a and a .zip name
+  // explicit System32 path: on PATH, Git's GNU tar may shadow it and misreads 'C:' as a remote host
+  const tarBin = win ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  const r = spawnSync(tarBin, win ? ['-a', '-c', '-f', archive, '-C', path.join(ROOT, 'release'), path.basename(OUT)] : ['-czf', archive, '-C', path.join(ROOT, 'release'), path.basename(OUT)], { stdio: 'inherit' });
+  if (r.status !== 0) fail(`archiving failed (tar exit ${r.status})`);
+  console.log(`[package] ${path.relative(ROOT, archive)} — ${(fs.statSync(archive).size / 1048576).toFixed(0)} MB`);
+}
+
