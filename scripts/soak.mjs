@@ -7,9 +7,9 @@
  * --heavy      also open the Multibook workspace (Binance+Bybit+OKX perps aggregated, Coinbase) so several
  *              venues stream at once
  *
- * Every 30 s it samples (over CDP) the renderer's JS heap, DOM node count, event listeners and
+ * Every 30 s (5 min for runs over 2 h) it forces a GC, then samples (over CDP) the renderer's retained JS heap, DOM node count, event listeners and
  * the main thread's busy fraction (Performance.getMetrics TaskDuration delta), plus trade-store
- * and heatmap sizes of every live session. Writes release/soak-<timestamp>.csv and prints a
+ * and heatmap sizes of every live session. Appends each sample to release/soak-<timestamp>.csv (an interrupted run keeps its rows) and prints a
  * summary with the heap growth rate (linear fit over the second half, after warm-up).
  * Uses a throw-away profile; needs internet. No dependencies.
  */
@@ -73,6 +73,7 @@ if (heavy) {
 }
 
 const rows = [];
+let out = '';
 const t0 = Date.now();
 let lastTask = NaN,
   lastT = NaN;
@@ -80,6 +81,8 @@ const end = t0 + minutes * 60_000;
 console.log(`[soak] ${minutes} min, ${packaged ? 'packaged build ' + appDir : 'electron + dist'}${heavy ? ', heavy' : ''}, sampling every ${minutes > 120 ? 300 : 30} s`);
 while (Date.now() < end) {
   await sleep(Math.min(minutes > 120 ? 300_000 : 30_000, Math.max(0, end - Date.now())));
+  // collect garbage first so the heap figure is what is retained, not what is waiting for GC
+  await send('HeapProfiler.collectGarbage');
   const m = Object.fromEntries(((await send('Performance.getMetrics')).result?.metrics ?? []).map((x) => [x.name, x.value]));
   const now = Date.now();
   const busy = isFinite(lastTask) ? (m.TaskDuration - lastTask) / ((now - lastT) / 1000) : NaN;
@@ -88,6 +91,13 @@ while (Date.now() < end) {
   const app = await evalJ(`(() => { const ss = window.__veltrixShared?.sessions?.all() ?? []; return { sessions: ss.length, trades: ss.reduce((a, s) => a + s.store.length, 0), heat: ss.reduce((a, s) => a + s.heat.length, 0) }; })()`);
   const row = { min: +((now - t0) / 60000).toFixed(1), heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: m.Nodes, listeners: m.JSEventListeners, busy: +busy.toFixed(3), ...app };
   rows.push(row);
+  // append as we go, so an interrupted run still leaves its samples
+  if (!out) {
+    out = path.join(ROOT, 'release', `soak-${new Date(t0).toISOString().replace(/[:.]/g, '-')}.csv`);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, Object.keys(row).join(',') + '\n');
+  }
+  fs.appendFileSync(out, Object.values(row).join(',') + '\n');
   console.log(`[soak] ${JSON.stringify(row)}`);
 }
 ws.close();
@@ -104,9 +114,6 @@ const n = half.length;
 const mx = half.reduce((a, r) => a + r.min, 0) / n,
   my = half.reduce((a, r) => a + r.heapMB, 0) / n;
 const slope = half.reduce((a, r) => a + (r.min - mx) * (r.heapMB - my), 0) / Math.max(1e-9, half.reduce((a, r) => a + (r.min - mx) ** 2, 0));
-const out = path.join(ROOT, 'release', `soak-${new Date(t0).toISOString().replace(/[:.]/g, '-')}.csv`);
-fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, [Object.keys(rows[0]).join(','), ...rows.map((r) => Object.values(r).join(','))].join('\n'));
 const busyVals = rows.map((r) => r.busy).filter(isFinite);
 console.log(
   `[soak] done: heap ${rows[0].heapMB} → ${rows[rows.length - 1].heapMB} MB, second-half slope ${slope.toFixed(2)} MB/min, DOM nodes ${rows[0].nodes} → ${rows[rows.length - 1].nodes}, listeners ${rows[0].listeners} → ${rows[rows.length - 1].listeners}, main-thread busy avg ${(busyVals.reduce((a, b) => a + b, 0) / Math.max(1, busyVals.length)).toFixed(2)} s/s, max ${Math.max(...busyVals).toFixed(2)} · ${path.relative(ROOT, out)}`,
