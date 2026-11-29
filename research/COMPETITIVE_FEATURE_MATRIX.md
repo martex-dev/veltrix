@@ -30,8 +30,8 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Per-bar statistics (volume, delta, delta%, CVD, max/min Δ, trades, duration) |  | ● |  | ● |  |  | Tested | Sierra "Numbers Bars Calculated Values" subset. | calculated |  |
 | Trade-size filter |  | ● |  | ● | ● |  | Tested | Exclude small trades from the footprint. | trades |  |
 | Historical footprint from backfilled trades |  | ● |  | ● | ● |  | Verified | REST aggTrades backfill (default 20 min) before live. | historical trades |  |
-| Pullback columns / historical pullback delta |  | ● |  |  |  |  | Planned |  | trades |  |
-| Sierra-style colouring methods (7 of 21) |  | ● |  |  |  |  | In development | volume, delta, dominant %, diagonal ratio, trades, vs close, none | calculated |  |
+| Pullback column / historical pullback delta |  | ● |  |  | ● |  | Verified | Sierra Chart: bid × ask since the developing bar last made a new high/low; resets on each new extreme and new bar. Historical High/Low Pullback Ask/Bid Vol Diff = COT L / COT H. | trades |  |
+| Sierra-style colouring methods (7 of 20) |  | ● |  |  |  |  | In development | volume, delta, dominant %, diagonal ratio, trades, vs close, none | calculated |  |
 | Price ladder with bid/ask depth & depth bars |  | ● | ● | ● | ● |  | Verified | Live L2 ladder. | L2 |  |
 | Pulling / stacking (rolling window, net of executions) |  | ● | ● |  | ● |  | Verified | Δsize per level minus traded volume. | L2 + trades | Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms. |
 | Current traded at bid/ask (since price arrived) |  | ● | ● |  |  |  | Tested | Jigsaw "Current Trades". | trades |  |
@@ -134,7 +134,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Resizable panels |  | ● |  | ● |  | ● | Implemented |  | — |  |
 | Multiple named workspaces + 5 presets, persistence & restore |  | ● |  | ● |  | ● | Implemented | localStorage persistence. | — |  |
 | Link groups (symbol & crosshair sync) | ● |  |  | ● |  | ● | Implemented |  | — |  |
-| Pop-out window for multi-monitor | ● | ● |  | ● |  | ● | Implemented | Opens the panel standalone in a new window. | — |  |
+| Pop-out window for multi-monitor | ● | ● |  | ● |  | ● | Verified | Opens the panel standalone in a new window (native window in the desktop app). | — |  |
 | Workspace import/export (JSON) |  |  |  | ● |  |  | Implemented |  | — |  |
 | Data provenance registry & diagnostics (DIAG) |  |  |  |  |  |  | Verified | Every stream labelled live/historical/reconstructed/calculated/estimated/simulated/replay/unavailable. | — |  |
 | Binance depth sync with sequence-gap detection & resync |  |  |  |  |  |  | Verified | Documented snapshot+diff procedure (spot & futures variants). | L2 |  |
@@ -160,20 +160,28 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Volume clusters |  |  |  |  | ● |  | Implemented | Rows whose volume reaches a threshold are marked. | trades |  |
 | Imbalance zones: fresh vs triggered (Imbalance Tracker) |  |  |  |  | ● |  | Tested | Zones extend until a later bar trades through them, then turn dashed and stop. | trades |  |
 | Unfinished-auction extension lines |  | ● |  |  | ● |  | Tested | Extended until price trades beyond the unfinished high/low. | trades |  |
-| Pullback columns |  | ● |  |  | ● |  | Planned |  | trades |  |
 | Iceberg refill heuristic (Bookmap Resistance-style) | ● |  |  | ● |  |  | Tested | Size increases at a passive level within N ms of executions, repeated K times. | L2 + trades | Market-maker re-quoting produces the same pattern; heuristic. |
 | Passive limit entries in tick backtests (queue model, timeout) |  |  | ● | ● |  |  | Tested | Post-only at the touch ± offset; unfilled entries cancelled after a timeout. | recordings / historical trades |  |
 | Performance benchmark suite |  |  |  |  |  |  | Tested | Ingest ≈63k events/s; 500k-trade footprint rebuild ≈20 ms; heatmap sample ≈30 µs/column (dev machine). | — |  |
+| Cross-window session sharing (one connection per instrument for all windows) | ● | ● |  | ● |  | ● | Verified | Pop-outs reuse the main window's SessionManager, paper account and provenance registry via window.opener; unmount on close releases refs; reload/fallback when the main window reloads or closes. Verified in Electron over CDP. | — |  |
+| Portable desktop build (no installer) | ● | ● |  | ● |  | ● | Verified | Copies the installed Electron runtime + built app; no extra dependencies or downloads. Unsigned; no MSI/DMG, icon or auto-update. | — | Not code-signed; SmartScreen/Gatekeeper warn on first launch. |
+| Spot Multibook with explicit USDT→USD conversion | ● |  |  |  |  |  | Verified | Binance spot (USDT, × Coinbase USDT-USD mid, 15 s poll) + Coinbase spot (USD); USDT leg re-bucketed when the rate changes; residual basis shown in bps. | L2 multi-venue | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
+| Dynamic POC with ±% envelopes |  |  |  |  | ● |  | Tested | POC of the last N bars with ±0.10/0.25/0.50 % envelopes. | trades |  |
+| Divergence Detector (volume / delta at zig-zag swing breaks) |  |  |  | ● | ● |  | Tested | Price breaks the previous confirmed zig-zag swing while the breaking bar's volume and/or delta is weaker than the swing bar's; swings used only after confirmation (no look-ahead). | trades | Heuristic; DeepCharts' exact rules are not published. |
+| Stop Spotter (threshold rule set) |  |  |  |  | ● |  | Tested | All enabled rules must pass: \|Δ\|/vol, min volume, volume increase vs previous bar, body ticks, consecutive imbalances; body must agree with delta. | trades | Heuristic. |
+| Imbalance Rejector |  |  |  |  | ● |  | Tested | Diagonal imbalance against the move within N rows of a lookback-bar high/low → reversal marker. | trades | Heuristic. |
+| Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades |  |  |  | ● |  |  | Verified | IS grid on the first two parameters, best by return, tested on the next segment; every run replays from the first event and trades only inside its window. | recordings / historical trades |  |
+| Multi-recording batch runs |  |  | ● | ● |  |  | Tested | One configuration over every recording of the instrument; per-recording rows, compounded total, failures isolated. | recordings |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 39 | 37 | 0 |
-| Sierra Chart | 53 | 48 | 0 |
-| Jigsaw | 33 | 31 | 1 |
-| MotiveWave | 72 | 67 | 0 |
-| DeepCharts | 62 | 58 | 1 |
-| Bloomberg | 38 | 35 | 3 |
+| Bookmap | 42 | 40 | 0 |
+| Sierra Chart | 54 | 51 | 0 |
+| Jigsaw | 34 | 32 | 1 |
+| MotiveWave | 77 | 72 | 0 |
+| DeepCharts | 66 | 63 | 1 |
+| Bloomberg | 40 | 37 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

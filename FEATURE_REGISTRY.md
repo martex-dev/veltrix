@@ -6,14 +6,14 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 52 |
-| Tested | 53 |
-| Implemented | 43 |
+| Verified | 58 |
+| Tested | 58 |
+| Implemented | 42 |
 | In development | 1 |
-| Planned | 7 |
+| Planned | 5 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **160** |
+| **Total** | **168** |
 
 ## Heatmap
 
@@ -32,6 +32,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F011 | Aggregated / cumulative depth view | Planned | — | L2 | S |  |  |
 | F012 | Multibook (cross-exchange aggregated book) | Verified | AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts | L2 multi-venue | L |  |  |
 | F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
+| F162 | Spot Multibook with explicit USDT→USD conversion | Verified | AGGS:<base> · MBS · OF dashboard rate & residual basis | L2 multi-venue | M | venues.test.ts › spot composite | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
 
 ## Footprint
 
@@ -50,14 +51,14 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F024 | Per-bar statistics (volume, delta, delta%, CVD, max/min Δ, trades, duration) | Tested | FP › stats | calculated | M |  |  |
 | F025 | Trade-size filter | Tested | FP › size≥ | trades | S |  |  |
 | F026 | Historical footprint from backfilled trades | Verified | session backfill | historical trades | M |  |  |
-| F027 | Pullback columns / historical pullback delta | Planned | — | trades | M |  |  |
-| F028 | Sierra-style colouring methods (7 of 21) | In development | FP › bg: | calculated | M |  |  |
+| F027 | Pullback column / historical pullback delta | Verified | FP › pullback (column after the last bar) · COT H/L | trades | M | footprint.test.ts › pullback column |  |
+| F028 | Sierra-style colouring methods (7 of 20) | In development | FP › bg: | calculated | M |  |  |
 | F152 | COT High / COT Low, Δ trades, volume per second stats | Tested | FP › stats | trades | S | footprint.test.ts |  |
 | F153 | Delta POC per bar | Tested | FP › ΔPOC | trades | S | footprint.test.ts |  |
 | F154 | Volume clusters | Implemented | FP › cluster≥ | trades | S |  |  |
 | F155 | Imbalance zones: fresh vs triggered (Imbalance Tracker) | Tested | FP stacked zones | trades | S | footprint.test.ts |  |
 | F156 | Unfinished-auction extension lines | Tested | FP › UA lines | trades | S | footprint.test.ts |  |
-| F157 | Pullback columns | Planned | — | trades | M |  |  |
+| F163 | Dynamic POC with ±% envelopes | Tested | FP › dPOC N | trades | S | deepIndicators.test.ts |  |
 
 ## DOM
 
@@ -104,7 +105,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F051 | Stop-run detection | Tested | OF events · HM » · ALRT | trades | M | engines.test.ts › Stop-run heuristic |  |
 | F140 | Venue liquidity share (Multibook) | Implemented | OF dashboard on AGG: | L2 multi-venue | S |  |  |
 | F143 | Large known-order consumption (order-level, Coinbase) | Tested | OF events · HM ◆ · ALRT | L3 snapshot + matches | M | venues.test.ts | Only orders present in the last snapshot are known; needs MBO polling on. |
-| F158 | Iceberg refill heuristic (Bookmap Resistance-style) | Tested | OF events · HM ◇ | L2 + trades | M | engines.test.ts › Iceberg refill heuristic | Market-maker re-quoting produces the same pattern; heuristic. |
+| F157 | Iceberg refill heuristic (Bookmap Resistance-style) | Tested | OF events · HM ◇ | L2 + trades | M | engines.test.ts › Iceberg refill heuristic | Market-maker re-quoting produces the same pattern; heuristic. |
+| F164 | Divergence Detector (volume / delta at zig-zag swing breaks) | Tested | FP › div · zz rows | trades | M | deepIndicators.test.ts | Heuristic; DeepCharts' exact rules are not published. |
+| F165 | Stop Spotter (threshold rule set) | Tested | FP › stops | trades | S | deepIndicators.test.ts | Heuristic. |
+| F166 | Imbalance Rejector | Tested | FP › rejector | trades | S | deepIndicators.test.ts | Heuristic. |
 
 ## Profiles
 
@@ -192,7 +196,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F106 | Portfolio-level (multi-asset) backtests | Planned | — | klines | L |  |  |
 | F142 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI | Tested | TBT | recordings / historical trades | M | tickBacktest.test.ts |  |
 | F144 | Tick-backtest parameter sweep (grid heat map) | Tested | TBT › Sweep | recordings / historical trades | S | tickBacktest.test.ts |  |
-| F159 | Passive limit entries in tick backtests (queue model, timeout) | Tested | TBT › entry | recordings / historical trades | M | tickBacktest.test.ts |  |
+| F158 | Passive limit entries in tick backtests (queue model, timeout) | Tested | TBT › entry | recordings / historical trades | M | tickBacktest.test.ts |  |
+| F167 | Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades | Verified | TBT › Walk-fwd | recordings / historical trades | M | tickBacktest.test.ts › walk-forward |  |
+| F168 | Multi-recording batch runs | Tested | TBT › Batch | recordings | S | tickBacktest.test.ts › batch |  |
 
 ## Replay
 
@@ -237,10 +243,12 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F128 | Resizable panels | Implemented | gutters | — | S |  |  |
 | F129 | Multiple named workspaces + 5 presets, persistence & restore | Implemented | workspace tabs | — | M |  |  |
 | F130 | Link groups (symbol & crosshair sync) | Implemented | tab colour squares | — | M |  |  |
-| F131 | Pop-out window for multi-monitor | Implemented | tab menu › Pop out | — | M |  |  |
+| F131 | Pop-out window for multi-monitor | Verified | tab menu › Pop out | — | M |  |  |
 | F132 | Workspace import/export (JSON) | Implemented | workspace menu | — | S |  |  |
 | F145 | Optimiser & walk-forward in a Web Worker | Verified | quant/optWorker.ts | — | S |  |  |
 | F146 | Desktop shell (Electron) with local server, news proxy, native pop-out windows | Verified | npm run desktop · electron/main.cjs | — | M |  | No installer/packaging yet; each window runs its own data sessions. |
+| F160 | Cross-window session sharing (one connection per instrument for all windows) | Verified | core/shared.ts · pop-out footer ⇄ shared feed | — | M |  |  |
+| F161 | Portable desktop build (no installer) | Verified | npm run package → release/Veltrix-<os>-<arch>/ | — | M |  | Not code-signed; SmartScreen/Gatekeeper warn on first launch. |
 
 ## Data
 
@@ -253,5 +261,5 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F137 | Bybit / OKX streaming connectors (trades, books) | Verified | data/venues.ts (BYBIT:, OKX:) | WS | L | venues.test.ts |  |
 | F138 | Coinbase L2 + matches stream; L3 snapshot polling | Verified | data/venues.ts (COINBASE:) · DOM › MBO | L2 + L3 snapshots | L | venues.test.ts | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
 | F139 | Generic feed interface & multi-venue instrument registry | Tested | data/feeds.ts · data/instruments.ts | — | M | venues.test.ts |  |
-| F160 | Performance benchmark suite | Tested | tests/perf.test.ts | — | S |  |  |
+| F159 | Performance benchmark suite | Tested | tests/perf.test.ts | — | S |  |  |
 
