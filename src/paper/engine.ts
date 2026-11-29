@@ -92,7 +92,24 @@ let OID = 1,
   FID = 1,
   OCO = 1;
 
+/**
+ * Bookmap Execution Pro-style automation for the simulated account (0 = off):
+ * breakeven stop (after N ticks in favour, move protective stops to entry ± M ticks),
+ * trailing stop (after a trigger distance, keep stops N ticks behind the best price reached),
+ * cancel all working orders on the symbol when the position returns to flat.
+ */
+export interface ExecAutomation {
+  breakevenTicks: number;
+  breakevenPlus: number;
+  trailTrigger: number;
+  trailTicks: number;
+  cancelAllOnFlat: boolean;
+}
+
 export class PaperEngine {
+  automation: ExecAutomation = { breakevenTicks: 0, breakevenPlus: 0, trailTrigger: 0, trailTicks: 0, cancelAllOnFlat: false };
+  private bestSince = new Map<string, number>();
+  private wasOpen = new Map<string, boolean>();
   cfg: PaperConfig;
   balance: number;
   orders: PaperOrder[] = [];
@@ -109,6 +126,11 @@ export class PaperEngine {
     this.cfg = { makerBps: 2, takerBps: 5, startBalance: 100_000, leverage: 5, limits: { maxOrderQty: 50, maxPositionNotional: 1_000_000, maxDailyLoss: 10_000 }, ...cfg };
     this.balance = this.cfg.startBalance;
     this.dayStartEquity = this.balance;
+  }
+
+  /** settings (cfg / automation) edited: bump the version so the account is saved and views refresh */
+  configChanged() {
+    this.bump();
   }
 
   private bump() {
@@ -367,7 +389,60 @@ export class PaperEngine {
         }
       }
     }
+    if (book && this.automate(symbol, price, ts, book.tick)) changed = true;
     if (changed) this.bump();
+  }
+
+  /** Execution Pro automation; returns true when an order was changed */
+  private automate(symbol: string, price: number, ts: number, tick: number): boolean {
+    const a = this.automation;
+    const p = this.positions.get(symbol);
+    const live = (o: PaperOrder) => o.symbol === symbol && ['working', 'partial', 'pending-trigger'].includes(o.status);
+    if (!p || Math.abs(p.qty) < 1e-12) {
+      let changed = false;
+      if (this.wasOpen.get(symbol) && a.cancelAllOnFlat)
+        for (const o of this.orders)
+          if (live(o)) {
+            this.cancel(o.id, ts, 'cancel all on flat');
+            changed = true;
+          }
+      this.wasOpen.set(symbol, false);
+      this.bestSince.delete(symbol);
+      return changed;
+    }
+    this.wasOpen.set(symbol, true);
+    if (!(tick > 0) || (!a.breakevenTicks && !a.trailTrigger)) return false;
+    const side = p.qty > 0 ? 1 : -1;
+    const best = this.bestSince.has(symbol) ? (side > 0 ? Math.max(this.bestSince.get(symbol)!, price) : Math.min(this.bestSince.get(symbol)!, price)) : price;
+    this.bestSince.set(symbol, best);
+    const fav = (side * (best - p.avgPx)) / tick; // ticks in favour at the best price reached
+    let target = NaN;
+    if (a.breakevenTicks > 0 && fav >= a.breakevenTicks) target = p.avgPx + side * a.breakevenPlus * tick;
+    if (a.trailTrigger > 0 && fav >= a.trailTrigger) {
+      const tr = best - side * a.trailTicks * tick;
+      target = isFinite(target) ? (side > 0 ? Math.max(target, tr) : Math.min(target, tr)) : tr;
+    }
+    if (!isFinite(target)) return false;
+    target = +(Math.round(target / tick) * tick).toFixed(10);
+    let changed = false;
+    for (const o of this.orders) {
+      // protective stops on the opposite side only move in the position's favour
+      if (!live(o) || o.status !== 'pending-trigger' || !o.reduceOnly || o.stopPx === undefined) continue;
+      if ((side > 0 && o.side !== 'sell') || (side < 0 && o.side !== 'buy')) continue;
+      if (side > 0 ? target > o.stopPx : target < o.stopPx) {
+        // consecutive moves of one stop are merged into a single log line (a trail moves every tick)
+        const why = a.trailTrigger && fav >= a.trailTrigger ? 'trail' : 'breakeven';
+        const last = this.log[this.log.length - 1];
+        const tag = `STOP #${o.id} `;
+        if (last && last.msg.startsWith(tag) && last.msg.endsWith(`(${why})`)) {
+          last.msg = `${tag}${last.msg.slice(tag.length).split(' → ')[0]} → ${target} (${why})`;
+          last.ts = ts;
+        } else this.note(ts, 'info', `${tag}${o.stopPx} → ${target} (${why})`);
+        o.stopPx = target;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   /** apply perp funding: rate is per funding interval; longs pay when rate > 0 */
@@ -403,12 +478,13 @@ export class PaperEngine {
   }
 
   toJSON() {
-    return { cfg: this.cfg, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000) };
+    return { cfg: this.cfg, automation: this.automation, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000) };
   }
 
   load(j: any) {
     if (!j) return;
     this.cfg = { ...this.cfg, ...j.cfg };
+    this.automation = { ...this.automation, ...j.automation };
     this.balance = j.balance;
     this.orders = j.orders ?? [];
     this.fills = j.fills ?? [];
