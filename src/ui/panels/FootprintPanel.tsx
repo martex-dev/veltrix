@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
-import { FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
+import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
@@ -20,7 +20,7 @@ type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
  */
 type ColorBy = 'volume' | 'delta' | 'dominant' | 'diagonal' | 'trades' | 'lastrel' | 'none';
 const AXIS_W = 66;
-const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'Trades', 'Duration'];
+const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'COT H', 'COT L', 'Trades', 'Δ Trades', 'Vol/s', 'Duration'];
 
 function fq(v: number) {
   const a = Math.abs(v);
@@ -46,6 +46,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [diag, setDiag] = useSetting(st, update, 'diag', true);
   const [stackN, setStackN] = useSetting(st, update, 'stackN', 3);
   const [showStats, setShowStats] = useSetting(st, update, 'stats', true);
+  const [showDpoc, setShowDpoc] = useSetting(st, update, 'dpoc', true);
+  const [clusterMin, setClusterMin] = useSetting(st, update, 'cluster', 0);
+  const [uaLines, setUaLines] = useSetting(st, update, 'uaLines', true);
   const [colorBy, setColorBy] = useSetting<ColorBy>(st, update, 'colorBy', 'volume');
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
   const [showSignals, setShowSignals] = useSetting(st, update, 'signals', true);
@@ -157,7 +160,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const r0 = Math.floor(rowTop / g) * g;
       for (let r = r0, y = Y(r); y < plotH; r -= g, y += rowH) hline(ctx, y + rowH, 0, plotW, C.grid);
     }
-    const zones: { x: number; side: 'buy' | 'sell'; from: number; to: number }[] = [];
+    const zones: { x: number; side: 'buy' | 'sell'; from: number; to: number; bi: number }[] = [];
     for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
       const b = bars[i];
       const x = xOf(i);
@@ -182,6 +185,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const imbs = (diag ? diagonalImbalances : horizontalImbalances)(b, imbOpts);
       const imbSet = new Map(imbs.map((m) => [`${m.row}|${m.side}`, m]));
       const ua = unfinishedAuction(b, g);
+      const dpoc = deltaPocRow(b);
       for (const [r, l] of b.levels) {
         const y = Y(r);
         if (y + rowH < 0 || y > plotH) continue;
@@ -211,6 +215,17 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ctx.fillRect(tx + half, y + 1, maxLv ? (l.ask / maxLv) * half : 0, rowH - 2);
         }
         // POC outline
+        // volume cluster (DeepCharts Vol Cluster): rows whose total volume reaches the threshold
+        if (clusterMin > 0 && tot >= clusterMin) {
+          ctx.fillStyle = 'rgba(143,123,255,0.85)';
+          ctx.fillRect(tx - 3, y + 1, 2, rowH - 2);
+        }
+        if (showDpoc && r === dpoc && r !== poc) {
+          ctx.strokeStyle = d >= 0 ? C.buy : C.sell;
+          ctx.setLineDash([2, 2]);
+          ctx.strokeRect(tx + 1.5, y + 1.5, tw - 3, rowH - 3);
+          ctx.setLineDash([]);
+        }
         if (r === poc) {
           ctx.strokeStyle = C.acc2;
           ctx.strokeRect(tx + 0.5, y + 0.5, tw - 1, rowH - 1);
@@ -258,7 +273,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         ctx.fillRect(m.side === 'buy' ? tx + tw - 2 : tx, y + 1, 2, rowH - 2);
       }
       // stacked imbalances → zones extended to the right
-      for (const z of stackedImbalances(imbs, stackN, g)) zones.push({ x: tx, side: z.side, from: z.from, to: z.to });
+      for (const z of stackedImbalances(imbs, stackN, g)) zones.push({ x: tx, side: z.side, from: z.from, to: z.to + g - 1, bi: i });
       // unfinished auctions
       if (ua.high || ua.low) {
         ctx.fillStyle = C.acc2;
@@ -266,6 +281,15 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         ctx.textAlign = 'center';
         if (ua.high) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.h / g) * g) - 5);
         if (ua.low) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.l / g) * g) + rowH + 6);
+        // extension lines until price trades beyond the unfinished extreme (DeepCharts)
+        if (uaLines)
+          for (const which of ['high', 'low'] as const) {
+            if (!(which === 'high' ? ua.high : ua.low)) continue;
+            const rv = uaRevisit(bars, i, which);
+            const xe = rv < 0 ? plotW : xOf(rv);
+            const yy = Y(Math.floor((which === 'high' ? b.h : b.l) / g) * g) + (which === 'high' ? 0 : rowH);
+            hline(ctx, yy, tx + tw, xe, 'rgba(245,181,68,0.55)', [1, 2]);
+          }
       }
       // heuristic signals
       if (showSignals && b.closed) {
@@ -279,13 +303,18 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
     }
     // zones
+    // Imbalance-tracker zones: FRESH (solid) until a later bar trades through them, then TRIGGERED (dashed, stops there)
     for (const z of zones) {
-      const y0 = Y(z.to),
+      const y0 = Y(Math.floor(z.to / g) * g),
         y1 = Y(z.from) + rowH;
-      ctx.fillStyle = z.side === 'buy' ? C.buyA(0.08) : C.sellA(0.08);
-      ctx.fillRect(z.x, y0, plotW - z.x, y1 - y0);
-      ctx.strokeStyle = z.side === 'buy' ? C.buyA(0.5) : C.sellA(0.5);
-      ctx.strokeRect(z.x + 0.5, y0 + 0.5, plotW - z.x, y1 - y0 - 1);
+      const trig = zoneTrigger(bars, z.bi, z.side, z.from, z.to);
+      const xe = trig < 0 ? plotW : xOf(trig) + V.barW;
+      ctx.fillStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.09 : 0.03) : C.sellA(trig < 0 ? 0.09 : 0.03);
+      ctx.fillRect(z.x, y0, xe - z.x, y1 - y0);
+      ctx.strokeStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.6 : 0.3) : C.sellA(trig < 0 ? 0.6 : 0.3);
+      ctx.setLineDash(trig < 0 ? [] : [3, 3]);
+      ctx.strokeRect(z.x + 0.5, y0 + 0.5, xe - z.x, y1 - y0 - 1);
+      ctx.setLineDash([]);
     }
     // naked POCs
     if (showNaked) {
@@ -315,7 +344,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
         const b = bars[i];
         const x = xOf(i);
-        const vals = [fq(b.vol), fq(b.delta), ((b.delta / (b.vol || 1)) * 100).toFixed(1) + '%', fq(b.cvd), fq(b.maxDelta), fq(b.minDelta), String(b.trades), fmtDuration(b.t1 - b.t0)];
+        const vals = [fq(b.vol), fq(b.delta), ((b.delta / (b.vol || 1)) * 100).toFixed(1) + '%', fq(b.cvd), fq(b.maxDelta), fq(b.minDelta), fq(b.cotHigh), fq(b.cotLow), String(b.trades), String(deltaTrades(b)), fq(b.vol / Math.max(1, (b.t1 - b.t0) / 1000)), fmtDuration(b.t1 - b.t0)];
         vals.forEach((v, k) => {
           const y = sy + 4 + k * 13 + 6;
           if (k === 0) {
@@ -327,7 +356,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             ctx.fillStyle = b.delta >= 0 ? C.buyA(0.1 + a * 0.5) : C.sellA(0.1 + a * 0.5);
             ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
           }
-          ctx.fillStyle = k === 1 || k === 3 || k === 2 ? (parseFloat(v) >= 0 ? C.buy : C.sell) : C.tx2;
+          ctx.fillStyle = [1, 2, 3, 6, 7, 9].includes(k) ? (parseFloat(v) >= 0 ? C.buy : C.sell) : C.tx2;
           ctx.textAlign = 'center';
           ctx.fillText(v, x + V.barW / 2, y);
         });
@@ -462,6 +491,11 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showNaked} set={setShowNaked} label="nPOC" title="Naked POC lines" />
         <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
         <Check v={showStats} set={setShowStats} label="stats" />
+        <Check v={showDpoc} set={setShowDpoc} label="ΔPOC" title="Delta POC: row with the largest |ask − bid| (dashed)" />
+        <Check v={uaLines} set={setUaLines} label="UA lines" title="Extend unfinished-auction highs/lows until price trades beyond them" />
+        <label title="Volume cluster: mark rows with total volume ≥ (0 = off)">
+          cluster≥ <Num value={clusterMin} step={0.5} min={0} w={50} onChange={setClusterMin} />
+        </label>
         <span className="grow" />
         <button className={view.current.follow ? 'on' : ''} onClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
           ⟳ follow
