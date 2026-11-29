@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 201 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 205 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -50,6 +50,23 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Soak test (`node scripts/soak.mjs 30 --packaged`, session 11, 2026-11-29)
+Packaged app, default Order Flow workspace, live BINANCEF:BTCUSDT, 30 min, sampled every 30 s over CDP:
+| Metric | Start | End | Note |
+|---|---|---|---|
+| JS heap used | 21.1 MB | 24.8 MB | oscillates 17–25 MB with GC; second-half trend +0.19 MB/min |
+| DOM nodes | 7,921 | 7,645 | flat (±700 with panel re-renders) |
+| Event listeners | 293 | 293 | constant — no listener leak |
+| Main-thread busy | — | — | avg 0.07 s/s, max 0.62 (initial backfill) |
+| Trade store / heatmap columns | 12,092 / 83 | 33,752 / 5,819 | bounded buffers (1.5 M trades, 14,400 columns ≈ 1 h at 250 ms) — their typed arrays live outside the JS heap |
+Conclusion: no unbounded growth observed in 30 min; memory rises until the ring buffers are full, then plateaus by design. An 8-hour run is still on the roadmap.
+
+## Live verification, session 11 (2026-11-29)
+- Bookmap DOM Pro and Trade Impact read in Chrome. Trade Impact on live COINBASE:BTC-USD: 227 tapes grouped by taker id (101k resting orders indexed from the level-3 snapshot, large ≥ 1.59 BTC), icons drawn on the heatmap.
+- DOM: VPS/VPB/VPD with a 200-tick range reset, ≥ 400 %-of-average depth highlight, theo price (footer + dashed line), click offset 2 t and single-click move (second click replaced the first order).
+- Chart: channel drawn, alert created as two rules (top/bottom), endpoint drag refitted both, colour applied, Delete removed both rules.
+- Data tables: DOM (35 rows, best bid/ask marked), footprint (latest bar), chart (30 bars + all study columns), heatmap (10-s summary), profile.
 
 ## Live verification, session 10 (2026-11-29)
 - Bookmap Liquidity Marker and Outside Liquidity read in Chrome; heatmap markers (+20.2 / −12.4 …) inside the view after restricting the top N to visible rows (first attempt drew nothing — D38); Outside Liquidity ask 2,592 / bid 3,462 / Δ +870 at the right edge, "no book recorded" at the left.
