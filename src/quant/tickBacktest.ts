@@ -60,9 +60,14 @@ export interface TickBTConfig {
   slipTicks: number;
   startBalance: number;
   maxHoldBars: number;
+  /** entry order type: market (taker) or passive limit joining the touch ± offset (maker, queue model) */
+  entry: 'market' | 'limit';
+  limitOffsetTicks: number;
+  /** unfilled entry limits are cancelled after this long (event time) */
+  limitTimeoutMs: number;
 }
 
-export const DEFAULT_TICK_BT: TickBTConfig = { spec: { type: 'time', value: 60_000 }, group: 0, qty: 0.1, latencyMs: 50, takerBps: 5, makerBps: 2, slipTicks: 1, startBalance: 100_000, maxHoldBars: 10 };
+export const DEFAULT_TICK_BT: TickBTConfig = { spec: { type: 'time', value: 60_000 }, group: 0, qty: 0.1, latencyMs: 50, takerBps: 5, makerBps: 2, slipTicks: 1, startBalance: 100_000, maxHoldBars: 10, entry: 'market', limitOffsetTicks: 0, limitTimeoutMs: 30_000 };
 
 export interface TickBTResult {
   equity: { t: number; eq: number }[];
@@ -76,7 +81,7 @@ export interface TickBTResult {
   fills: number;
   fees: number;
 }
-type TickStats = { decisions: number; rejected: number };
+type TickStats = { decisions: number; rejected: number; expired: number };
 
 export const TICK_STRATEGIES: Record<string, () => TickStrategy> = {
   'stacked-imbalance': () => ({
@@ -141,7 +146,8 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
   const fp = new FootprintEngine({ spec: cfg.spec, tick, group, maxBars: 200 });
   const paper = new PaperEngine({ takerBps: cfg.takerBps, makerBps: cfg.makerBps, startBalance: cfg.startBalance, leverage: 100, limits: { maxOrderQty: 1e9, maxPositionNotional: 1e12, maxDailyLoss: 1e12 } });
   const pending: { due: number; intent: TickIntent }[] = [];
-  const stats: TickStats = { decisions: 0, rejected: 0 };
+  const entryLimits: { id: number; expires: number }[] = [];
+  const stats: TickStats = { decisions: 0, rejected: 0, expired: 0 };
   const equity: { t: number; eq: number }[] = [];
   let last = NaN,
     now = 0,
@@ -171,10 +177,15 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
     const q = want - pos;
     if (Math.abs(q) < 1e-12) return;
     paper.cancelAll(now, sym);
-    const ref = it.action === 'buy' ? book.toPrice(book.bestAsk) : book.toPrice(book.bestBid);
+    const passive = cfg.entry === 'limit' && pos === 0;
+    // passive entries join the touch on their own side (buy at bid, sell at ask) minus/plus the offset
+    const ref = passive ? (it.action === 'buy' ? book.toPrice(book.bestBid - cfg.limitOffsetTicks) : book.toPrice(book.bestAsk + cfg.limitOffsetTicks)) : it.action === 'buy' ? book.toPrice(book.bestAsk) : book.toPrice(book.bestBid);
     const bracket = it.tpTicks || it.slTicks ? { tp: it.tpTicks ? +(ref + (it.action === 'buy' ? 1 : -1) * it.tpTicks * tick).toFixed(10) : undefined, sl: it.slTicks ? +(ref - (it.action === 'buy' ? 1 : -1) * it.slTicks * tick).toFixed(10) : undefined } : undefined;
-    const o = paper.place({ symbol: sym, side: q > 0 ? 'buy' : 'sell', type: 'market', qty: Math.abs(q), reduceOnly: false, postOnly: false, tif: 'IOC', bracket }, book, now);
+    const o = passive
+      ? paper.place({ symbol: sym, side: q > 0 ? 'buy' : 'sell', type: 'limit', price: ref, qty: Math.abs(q), reduceOnly: false, postOnly: true, tif: 'GTC', bracket }, book, now)
+      : paper.place({ symbol: sym, side: q > 0 ? 'buy' : 'sell', type: 'market', qty: Math.abs(q), reduceOnly: false, postOnly: false, tif: 'IOC', bracket }, book, now);
     if (o.status === 'rejected') stats.rejected++;
+    if (passive && o.status === 'working') entryLimits.push({ id: o.id, expires: now + cfg.limitTimeoutMs });
     barsIn = 0;
   };
   session.flow.onEvent((e) => strat.onFlow && decide(strat.onFlow(e, ctx(), p)));
@@ -185,6 +196,15 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
     now = e.d.ts;
     // orders decided earlier become effective once their latency has elapsed
     while (pending.length && pending[0].due <= now) execute(pending.shift()!.intent);
+    // expire unfilled passive entries
+    while (entryLimits.length && entryLimits[0].expires <= now) {
+      const l = entryLimits.shift()!;
+      const o = paper.orders.find((x) => x.id === l.id);
+      if (o && (o.status === 'working' || o.status === 'partial')) {
+        paper.cancel(o.id, now, 'entry timeout');
+        stats.expired++;
+      }
+    }
     session.ingest(e);
     if (e.k === 't') {
       last = e.d.price;
@@ -254,6 +274,7 @@ export async function runTickBacktest(inst: Instrument, events: RecEvent[], stra
     hasBook ? 'Order book recorded: market orders walk the replayed L2 book; brackets use the paper queue model.' : `Trades only (no order-book history): market orders fill at last trade ± ${cfg.slipTicks} tick(s); limit/stop children fill when price trades through.`,
     `Decision latency ${cfg.latencyMs} ms of event time between signal and execution (no look-ahead).`,
     `Fees: taker ${cfg.takerBps} bps / maker ${cfg.makerBps} bps. No funding over intraday horizons.`,
+    cfg.entry === 'limit' ? `Entries: post-only limits at the touch ${cfg.limitOffsetTicks ? `± ${cfg.limitOffsetTicks} tick(s)` : ''}, queued behind displayed size (queue model); unfilled after ${cfg.limitTimeoutMs / 1000} s → cancelled. Exits remain bracket/market.` : 'Entries: market orders (taker).',
     `Signals evaluated on CLOSED footprint bars (${cfg.spec.type} ${cfg.spec.value}, ${group} ticks per row) and on flow events as they occur.`,
     `Fixed size ${cfg.qty} ${inst.base}; max hold ${cfg.maxHoldBars} bars; TP/SL measured in ticks from the touch at decision time.`,
     'Results from a short recording are statistically weak — use them to validate logic, not to estimate an edge.',

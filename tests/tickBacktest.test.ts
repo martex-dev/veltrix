@@ -75,4 +75,16 @@ describe('tick-level backtester', () => {
     expect(a.length).toBe(25);
     expect(a.map((c) => c.ret)).toEqual(b.map((c) => c.ret));
   });
+
+  it('passive limit entries queue, fill as maker, and expire when untouched', async () => {
+    const ev = trend(2000, true, 5);
+    const r = await runTickBacktest(inst, ev, always, { spec: { type: 'tick', value: 40 }, qty: 1, group: 1, entry: 'limit', limitOffsetTicks: 0, limitTimeoutMs: 2000, makerBps: 0, takerBps: 10 });
+    expect(r.assumptions.join(' ')).toMatch(/post-only limits/);
+    expect(r.stats.decisions).toBeGreaterThan(0);
+    // every decision either filled, or expired, or was still working at the end
+    expect(r.trades.length + r.stats.expired).toBeGreaterThan(0);
+    const far = await runTickBacktest(inst, ev, always, { spec: { type: 'tick', value: 40 }, qty: 1, group: 1, entry: 'limit', limitOffsetTicks: 500, limitTimeoutMs: 1000 });
+    expect(far.trades.length).toBe(0); // 500 ticks away never fills
+    expect(far.stats.expired).toBeGreaterThan(0);
+  });
 });

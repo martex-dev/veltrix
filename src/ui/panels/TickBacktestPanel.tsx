@@ -28,6 +28,9 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
   const [fee, setFee] = useSetting(st, update, 'fee', DEFAULT_TICK_BT.takerBps);
   const [slip, setSlip] = useSetting(st, update, 'slip', DEFAULT_TICK_BT.slipTicks);
   const [hold, setHold] = useSetting(st, update, 'hold', DEFAULT_TICK_BT.maxHoldBars);
+  const [entry, setEntry] = useSetting<'market' | 'limit'>(st, update, 'entry', 'market');
+  const [offset, setOffset] = useSetting(st, update, 'offset', 0);
+  const [timeoutS, setTimeoutS] = useSetting(st, update, 'timeoutS', 30);
   const [recs, setRecs] = useState<RecSession[]>([]);
   const [busy, setBusy] = useState('');
   const [res, setRes] = useState<TickBTResult | null>(null);
@@ -60,7 +63,7 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
     loaded.current = { key: srcKey, inst, events };
     return loaded.current;
   };
-  const cfgNow = () => ({ spec: { type: barType, value: barVal }, qty, latencyMs: lat, takerBps: fee, slipTicks: slip, maxHoldBars: hold });
+  const cfgNow = () => ({ spec: { type: barType, value: barVal }, qty, latencyMs: lat, takerBps: fee, slipTicks: slip, maxHoldBars: hold, entry, limitOffsetTicks: offset, limitTimeoutMs: timeoutS * 1000 });
   const runSweep = async () => {
     try {
       const { inst, events } = await load();
@@ -166,6 +169,20 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
           hold <Num value={hold} min={1} w={40} onChange={setHold} />
           bars
         </label>
+        <select value={entry} onChange={(e) => setEntry(e.target.value as any)} title="Entry order type">
+          <option value="market">market entry</option>
+          <option value="limit">passive limit entry</option>
+        </select>
+        {entry === 'limit' && (
+          <>
+            <label title="ticks away from the touch">
+              off <Num value={offset} min={0} w={40} onChange={setOffset} />t
+            </label>
+            <label title="cancel unfilled entries after">
+              ttl <Num value={timeoutS} min={1} w={44} onChange={setTimeoutS} />s
+            </label>
+          </>
+        )}
         <button className="on" onClick={run} disabled={busy.startsWith('downloading') || busy.startsWith('replaying')}>
           ▶ Run
         </button>
@@ -190,6 +207,7 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
             ['Expectancy', fmtUsd(ts.expectancy), ts.expectancy >= 0],
             ['Fees', fmtUsd(res.fees), false],
             ['Signals', String(res.stats.decisions), true],
+            ['Expired entries', String(res.stats.expired), true],
             ['Events', res.events.toLocaleString(), true],
             ['Bars', String(res.bars), true],
           ].map(([k, v, good]) => (
