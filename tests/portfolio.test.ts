@@ -72,3 +72,29 @@ describe('portfolio backtest', () => {
     expect(r.legs[1].pnl).toBeLessThan(0); // the falling asset never shows a profit from receiving rebalancing capital
   });
 });
+
+describe('portfolio optimisation', () => {
+  it('runs every combination on all sleeves and ranks by portfolio Sharpe', async () => {
+    const { optimisePortfolio } = await import('../src/quant/portfolio');
+    const { STRATEGIES } = await import('../src/quant/strategies');
+    const { rng } = await import('../src/quant/stats');
+    const mk = (seed: number) => {
+      const r = rng(seed);
+      let p = 100;
+      return Array.from({ length: 400 }, (_, i) => {
+        const q = p * (1 + (r() - 0.48) * 0.03);
+        const c = { t: i * DAY, o: p, h: Math.max(p, q), l: Math.min(p, q), c: q, v: 1 };
+        p = q;
+        return c;
+      });
+    };
+    const rows = optimisePortfolio([{ id: 'A', candles: mk(1) }, { id: 'B', candles: mk(2) }], STRATEGIES['ma-cross'], cfg, { fast: 20, slow: 50, short: 1 }, [
+      { key: 'fast', values: [5, 10, 20] },
+      { key: 'slow', values: [30, 60] },
+    ]);
+    expect(rows).toHaveLength(6);
+    for (let k = 1; k < rows.length; k++) expect(rows[k - 1].sharpe).toBeGreaterThanOrEqual(rows[k].sharpe);
+    expect(new Set(rows.map((r) => `${r.params.fast}/${r.params.slow}`)).size).toBe(6);
+    expect(rows.every((r) => r.params.short === 1)).toBe(true);
+  });
+});

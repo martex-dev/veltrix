@@ -104,3 +104,30 @@ export function portfolioBacktest(legs: PortfolioLeg[], strat: () => Strategy, c
     ],
   };
 }
+
+export interface PortfolioOptRow {
+  params: Record<string, number>;
+  sharpe: number;
+  ret: number;
+  maxDD: number;
+  trades: number;
+}
+
+/**
+ * Grid optimisation of strategy parameters at the PORTFOLIO level: every combination of `axes`
+ * is run on all sleeves and ranked by portfolio Sharpe (ties: return). In-sample only — the
+ * result is a description of the past, not a forecast (shown with that warning in the UI).
+ */
+export function optimisePortfolio(legs: PortfolioLeg[], strat: () => Strategy, cfg: Partial<BTConfig>, base: Record<string, number>, axes: { key: string; values: number[] }[], rebalanceMs = 0): PortfolioOptRow[] {
+  const combos: Record<string, number>[] = [{ ...base }];
+  for (const ax of axes) {
+    const next: Record<string, number>[] = [];
+    for (const c of combos) for (const v of ax.values) next.push({ ...c, [ax.key]: v });
+    combos.splice(0, combos.length, ...next);
+  }
+  const rows = combos.map((p) => {
+    const r = portfolioBacktest(legs, strat, cfg, p, rebalanceMs);
+    return { params: p, sharpe: r.metrics.sharpe, ret: r.metrics.totalReturn, maxDD: r.metrics.maxDD, trades: r.legs.reduce((a, l) => a + l.result.tradeStats.count, 0) };
+  });
+  return rows.sort((a, b) => (isFinite(b.sharpe) ? b.sharpe : -1e9) - (isFinite(a.sharpe) ? a.sharpe : -1e9) || b.ret - a.ret);
+}
