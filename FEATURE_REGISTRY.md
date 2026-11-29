@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 66 |
-| Tested | 60 |
-| Implemented | 42 |
+| Verified | 70 |
+| Tested | 65 |
+| Implemented | 43 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **173** |
+| **Total** | **183** |
 
 ## Heatmap
 
@@ -32,6 +32,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F012 | Multibook (cross-exchange aggregated book) | Verified | AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts | L2 multi-venue | L |  |  |
 | F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | F162 | Spot Multibook with explicit USDT→USD conversion | Verified | AGGS:<base> · MBS · OF dashboard rate & residual basis | L2 multi-venue | M | venues.test.ts › spot composite | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
+| F178 | Big Trades (aggregation window, size tiers) | Verified | HM › bubbles: Big Trades · agg ms · tiers | trades | S | engines.test.ts › Big Trades |  |
+| F179 | Depth history: max or last quantity per column | Implemented | HM › last | L2 | S |  |  |
 
 ## Footprint
 
@@ -58,6 +60,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F155 | Imbalance zones: fresh vs triggered (Imbalance Tracker) | Tested | FP stacked zones | trades | S | footprint.test.ts |  |
 | F156 | Unfinished-auction extension lines | Tested | FP › UA lines | trades | S | footprint.test.ts |  |
 | F163 | Dynamic POC with ±% envelopes | Tested | FP › dPOC N | trades | S | deepIndicators.test.ts |  |
+| F177 | Developing POC / value area | Verified | FP › devVA | trades | S | engines.test.ts › developing POC / VA |  |
 
 ## DOM
 
@@ -124,6 +127,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F059 | Split / merged (composite) profiles | Verified | VAP › Split · click + shift-click to merge, click ⊕ to split | trades | M | engines.test.ts › split / merged profile segments |  |
 | F172 | TPO poor high / poor low and initial-balance extensions | Verified | VAP › TPO › poor/IB ext | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
 | F173 | Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands | Tested | VAP › Volume/Bid/Ask/Delta · σ | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
+| F174 | Peaks & valleys with sensitivity | Tested | VAP › P/V± rows | trades | S | engines.test.ts › Sierra VbP peaks/valleys |  |
+| F175 | Swing (zig-zag) profiles | Verified | VAP › Swing · zz % | trades | S | engines.test.ts › swing start |  |
+| F176 | Volume-based profile periods (specified volume per profile) | Tested | VAP › Split › by volume | trades | S | engines.test.ts › volume segments |  |
 
 ## Charts
 
@@ -137,6 +143,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F065 | Linked crosshair & symbol across panels | Implemented | link groups | — | M |  |  |
 | F066 | Point & figure, Kagi, three-line break | Verified | GP › type · box% / rev / lines | klines | M | altCharts.test.ts | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | F067 | Elliott-wave auto analysis / harmonic scanner | Researched | research/MOTIVEWAVE_RESEARCH.md | calculated | XL |  |  |
+| F181 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies | Tested | GP › + study | klines | S | indicators.test.ts › causality; mwStrategies.test.ts |  |
 
 ## Options
 
@@ -202,6 +209,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F167 | Tick-backtest walk-forward (rolling / anchored) on recordings & historical trades | Verified | TBT › Walk-fwd | recordings / historical trades | M | tickBacktest.test.ts › walk-forward |  |
 | F168 | Multi-recording batch runs | Tested | TBT › Batch | recordings | S | tickBacktest.test.ts › batch |  |
 | F169 | Tick backtests in a Web Worker (run, sweep, walk-forward, batch) with stop | Verified | quant/tbtWorker.ts · TBT › ■ stop | recordings / historical trades | M | tbtWorker.test.ts |  |
+| F180 | MotiveWave indicator strategies (10) | Tested | BT / PORT › strategy "MW · …" | klines | M | mwStrategies.test.ts (formulas, determinism, no look-ahead) |  |
 
 ## Replay
 
@@ -210,6 +218,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F107 | Record live trades + order book (IndexedDB) | Implemented | REPLAY › record | recorded | M |  |  |
 | F108 | Deterministic replay with speed, pause, step, seek | Verified | REPLAY · data/replay.ts | replay | L | replay.test.ts |  |
 | F109 | Historical trade-window replay (REST) | Verified | REPLAY › Historical trades | historical trades | M |  |  |
+| F182 | Jump by number of trades, skip empty periods, 1k×/4k× speed | Tested | REPLAY › +100tr · skip gaps · speeds | recordings / historical trades | S | replay.test.ts |  |
 
 ## Paper trading
 
@@ -253,6 +262,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F160 | Cross-window session sharing (one connection per instrument for all windows) | Verified | core/shared.ts · pop-out footer ⇄ shared feed | — | M |  |  |
 | F161 | Portable desktop build (no installer) | Verified | npm run package → release/Veltrix-<os>-<arch>/ | — | M |  | Not code-signed; SmartScreen/Gatekeeper warn on first launch. |
 | F170 | End-to-end smoke suite on the real desktop app | Verified | npm run e2e [-- --packaged] | live public data | M |  |  |
+| F183 | Zip distribution of the portable build | Verified | npm run package:zip | — | S |  |  |
 
 ## Data
 

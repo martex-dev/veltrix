@@ -177,16 +177,26 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | DOM Power (bid vs ask resting size history) |  |  |  | ● |  |  | Verified | Total bid and ask size within ±x% of mid per recorded book column (asks up, bids down) with the bid − ask delta line; history since the session connected. | L2 |  |
 | TPO poor high / poor low and initial-balance extensions |  | ● |  |  |  |  | Verified | Extreme rows with ≥ 2 TPOs are marked poor; IB extension levels at 50/100/150/200 % of the IB range. | trades |  |
 | Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands |  | ● |  |  |  |  | Tested | Sierra VbP volume bar calculation methods and the volume-weighted mean price with ±1σ/±2σ bands. | trades |  |
+| Peaks & valleys with sensitivity |  | ● |  |  |  |  | Tested | Sierra VbP peaks/valleys: a row ≥ (≤) every row within ±N rows; 0 keeps the smoothed HVN/LVN. | trades |  |
+| Swing (zig-zag) profiles |  | ● |  |  | ● |  | Verified | Profile from the last confirmed zig-zag swing high/low to now (Sierra VbP "Based on Zig Zag", DeepCharts Deep Swing Profile). | trades |  |
+| Volume-based profile periods (specified volume per profile) |  | ● |  |  |  |  | Tested | One profile per N base units traded; the last one still filling. | trades |  |
+| Developing POC / value area |  | ● |  |  |  |  | Verified | POC/VAH/VAL of all volume since the UTC day start as of each bar, drawn as step lines. | trades |  |
+| Big Trades (aggregation window, size tiers) | ● |  |  | ● |  |  | Verified | Same price + same aggressor merged within the window; smallest tier filters; circle size by tier; at most 500 drawn (as MotiveWave). | trades |  |
+| Depth history: max or last quantity per column | ● | ● |  |  |  |  | Implemented | Sierra Market Depth Historical Graph option: show the last sampled size per pixel column instead of the maximum. | L2 |  |
+| MotiveWave indicator strategies (10) |  |  |  | ● |  |  | Tested | PSAR, Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher Transform, Three-bar inside bar — rules from docs.motivewave.com; zero line where the docs give no guide levels. | klines |  |
+| Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies |  |  |  | ● |  |  | Tested | Causal implementations used by the MotiveWave strategies. | klines |  |
+| Jump by number of trades, skip empty periods, 1k×/4k× speed |  | ● |  |  |  |  | Tested | Sierra Chart Replay controls: jump N trades, skip gaps ≥ 65 s while playing or stepping. | recordings / historical trades |  |
+| Zip distribution of the portable build |  |  |  |  |  |  | Verified | release/Veltrix-<version>-<os>-<arch>.zip via the OS tar (Windows System32 tar.exe; .tar.gz elsewhere). | — |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 42 | 41 | 0 |
-| Sierra Chart | 57 | 56 | 0 |
+| Bookmap | 44 | 43 | 0 |
+| Sierra Chart | 63 | 62 | 0 |
 | Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 78 | 76 | 0 |
-| DeepCharts | 66 | 64 | 1 |
+| MotiveWave | 81 | 79 | 0 |
+| DeepCharts | 67 | 65 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._
