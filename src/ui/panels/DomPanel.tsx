@@ -23,11 +23,15 @@ export const DOM_COLUMNS: Record<string, { label: string; title: string; w: numb
   volAsk: { label: 'Bought', title: 'Session volume traded at ask (buy aggressors)', w: 50 },
   psAsk: { label: 'P/S', title: 'Ask pulling(−)/stacking(+) over the window, net of executions', w: 46 },
   delta: { label: 'Δ', title: 'Session ask − bid volume at price', w: 46 },
+  snapBid: { label: 'SnapB', title: 'Snapshot (Jigsaw) / Quotes Delta (Bookmap): bid size change since the inside last moved; + stacked, − pulled', w: 46 },
+  snapAsk: { label: 'SnapA', title: 'Snapshot: ask size change since the inside last moved; + stacked, − pulled', w: 46 },
+  ltq: { label: 'LTQ', title: 'Last traded quantity at the price (green = buy aggressor, red = sell)', w: 44 },
+  nTr: { label: '#Tr', title: 'Number of trades at the price this session (Bookmap STC)', w: 38 },
   nOrd: { label: '#Ord', title: 'Number of resting orders at the level (OKX publishes it live; Coinbase via MBO snapshot)', w: 40 },
   maxOrd: { label: 'MaxOrd', title: 'Largest single resting order at the level (Coinbase market-by-order snapshot)', w: 54 },
   profile: { label: 'VP', title: 'Session volume profile', w: 60 },
 };
-const DEFAULT_COLS = ['orders', 'psBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'psAsk', 'delta', 'profile'];
+const DEFAULT_COLS = ['orders', 'snapBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'snapAsk', 'ltq', 'profile'];
 
 function fq(v: number) {
   const a = Math.abs(v);
@@ -52,6 +56,11 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [comp, setComp] = useSetting(st, update, 'comp', true);
   const [qty, setQty] = useSetting(st, update, 'qty', 0.01);
   const [hl, setHl] = useSetting(st, update, 'hl', 0); // highlight depth ≥
+  const [snapMode, setSnapMode] = useSetting<'delta' | 'raw'>(st, update, 'snapMode', 'delta');
+  const [snapMin, setSnapMin] = useSetting(st, update, 'snapMin', 0);
+  const [clearMs, setClearMs] = useSetting(st, update, 'clearMs', 2500);
+  const [meters, setMeters] = useSetting(st, update, 'meters', true);
+  const [meterLv, setMeterLv] = useSetting(st, update, 'meterLv', 5);
   const [showCfg, setShowCfg] = useState(false);
   const [mboOn, setMboOn] = useState(false);
   const view = useRef({ center: NaN, scroll: 0 });
@@ -62,6 +71,8 @@ export default function DomPanel({ p, update }: PanelProps) {
     s.dom.opts.pullStackWindowMs = psWin * 1000;
     s.dom.opts.recentTimeoutMs = recentS * 1000;
     s.dom.opts.compensateTrades = comp;
+    s.dom.opts.snapshotMode = snapMode;
+    s.dom.opts.clearTradesMs = clearMs;
   }
 
   const canvas = useCanvas(() => poke());
@@ -96,7 +107,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     }
     const tick = s.inst.tickSize;
     const headH = 18,
-      footH = 30;
+      footH = meters ? 66 : 30;
     const bodyH = h - headH - footH;
     const nRows = Math.floor(bodyH / rowH);
     const b = s.book,
@@ -270,6 +281,42 @@ export default function DomPanel({ p, update }: PanelProps) {
             if (Math.abs(v) > 1e-9) txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.buy : C.sell);
             break;
           }
+          case 'snapBid':
+          case 'snapAsk': {
+            const sd: 1 | -1 = c.key === 'snapBid' ? 1 : -1;
+            let v = 0;
+            for (let k = 0; k < group; k++) v += d.snapshotAt(r + k, sd);
+            if (Math.abs(v) > 1e-9 && Math.abs(v) >= snapMin) {
+              ctx.fillStyle = v > 0 ? 'rgba(90,169,255,0.18)' : 'rgba(245,181,68,0.18)';
+              ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
+              txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.info : C.acc2);
+            }
+            break;
+          }
+          case 'ltq': {
+            let q = 0,
+              sdx = 0;
+            for (let k = 0; k < group; k++) {
+              const l = d.ltq.get(r + k);
+              if (l) {
+                q += l.qty;
+                sdx = l.side;
+              }
+            }
+            if (q > 0) {
+              const isLast = r === lastR;
+              ctx.fillStyle = isLast ? (sdx > 0 ? C.buyA(0.45) : C.sellA(0.45)) : 'rgba(255,255,255,0.03)';
+              ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
+              txt(fq(q), sdx > 0 ? '#7deac4' : '#ff8da0');
+            }
+            break;
+          }
+          case 'nTr': {
+            let n = 0;
+            for (let k = 0; k < group; k++) n += d.tradeCount.get(r + k) ?? 0;
+            if (n) txt(String(n), C.tx3);
+            break;
+          }
           case 'nOrd': {
             const n = counts.get(r);
             if (n) txt(String(n), C.tx2);
@@ -347,6 +394,29 @@ export default function DomPanel({ p, update }: PanelProps) {
     ctx.fillText(`bid ${ps.bid >= 0 ? '+' : ''}${fq(ps.bid)}`, 70, fy + 22);
     ctx.fillStyle = ps.ask >= 0 ? C.info : C.acc2;
     ctx.fillText(`ask ${ps.ask >= 0 ? '+' : ''}${fq(ps.ask)}`, 140, fy + 22);
+    if (meters) {
+      // Jigsaw power meters: Trades, Depth, Snapshot — bullish share drawn from the left in blue
+      const pm = d.powerMeters(b, meterLv);
+      const rowsM: [string, number, number][] = [
+        ['Trades', pm.tradesBuy, pm.tradesSell],
+        ['Depth', pm.depthBid, pm.depthAsk],
+        ['Snapshot', pm.snapBull, pm.snapBear],
+      ];
+      rowsM.forEach(([lab, bull, bear], k) => {
+        const yy = fy + 30 + k * 12;
+        const tot = bull + bear;
+        const bw = w - 150;
+        ctx.fillStyle = C.tx3;
+        ctx.textAlign = 'left';
+        ctx.fillText(lab, 6, yy + 5);
+        ctx.fillStyle = 'rgba(255,84,112,0.55)';
+        ctx.fillRect(62, yy, bw, 9);
+        ctx.fillStyle = 'rgba(90,169,255,0.75)';
+        ctx.fillRect(62, yy, tot > 0 ? (bull / tot) * bw : bw / 2, 9);
+        ctx.fillStyle = C.tx2;
+        ctx.fillText(`${fq(bull)} / ${fq(bear)}`, 68 + bw, yy + 5);
+      });
+    }
     if (pos && pos.qty) {
       const last = d.lastPi * tick;
       const u = pos.qty * (last - pos.avgPx);
@@ -359,7 +429,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     const ci = canvas.get();
     if (!ci || !s) return null;
     const headH = 18;
-    const nRows = Math.floor((ci.h - headH - 30) / rowH);
+    const nRows = Math.floor((ci.h - headH - (meters ? 66 : 30)) / rowH);
     const i = Math.floor((y - headH) / rowH);
     if (i < 0 || i >= nRows) return null;
     const topRow = view.current.center + Math.floor(nRows / 2) * group + view.current.scroll * group;
@@ -424,6 +494,18 @@ export default function DomPanel({ p, update }: PanelProps) {
         <button onClick={() => setShowCfg(!showCfg)} className={showCfg ? 'on' : ''}>
           columns
         </button>
+        <button className="ghost" title="Clear current trades (all) — Jigsaw F4" onClick={() => s && (s.dom.clearCurrent('all', s.book.bestBid, s.book.bestAsk), poke())}>
+          ⌫
+        </button>
+        <button className="ghost" title="Clear current trades above the ask — Jigsaw F5" onClick={() => s && (s.dom.clearCurrent('above', s.book.bestBid, s.book.bestAsk), poke())}>
+          ⌫↑
+        </button>
+        <button className="ghost" title="Clear current trades below the bid — Jigsaw F6" onClick={() => s && (s.dom.clearCurrent('below', s.book.bestBid, s.book.bestAsk), poke())}>
+          ⌫↓
+        </button>
+        <button className="ghost" title="Reset the trades power meter" onClick={() => s && (s.dom.resetMeters(), poke())}>
+          R
+        </button>
         <button onClick={() => ((view.current.center = NaN), (view.current.scroll = 0), poke())} title="Recenter (space)">
           ⊙
         </button>
@@ -441,6 +523,24 @@ export default function DomPanel({ p, update }: PanelProps) {
           ))}
           <label>
             row px <Num value={rowH} min={10} max={28} w={44} onChange={setRowH} />
+          </label>
+          <label title="Snapshot: delta = net of executions (Jigsaw Delta), raw = displayed size change">
+            snapshot{' '}
+            <select value={snapMode} onChange={(e) => setSnapMode(e.target.value as any)}>
+              <option value="delta">delta</option>
+              <option value="raw">raw</option>
+            </select>
+          </label>
+          <label title="Snapshot filter: hide changes smaller than this">
+            snap≥ <Num value={snapMin} min={0} step={0.1} w={50} onChange={setSnapMin} />
+          </label>
+          <label title="Jigsaw Clear Trades Timer: a price that returns within this time keeps its current trades">
+            clear <Num value={clearMs} min={0} step={500} w={58} onChange={setClearMs} />
+            ms
+          </label>
+          <Check v={meters} set={setMeters} label="power meters" />
+          <label title="Levels used by the depth and snapshot meters">
+            meter lvls <Num value={meterLv} min={1} max={50} w={42} onChange={setMeterLv} />
           </label>
         </div>
       )}
