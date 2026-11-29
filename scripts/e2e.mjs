@@ -35,7 +35,8 @@ const port = await freePort();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'veltrix-e2e-'));
 let cmd, args;
 if (packaged) {
-  const dir = fs.readdirSync(path.join(ROOT, 'release')).find((d) => d.startsWith('Veltrix-'));
+  // the build folder for this OS/arch (release/ may also hold the .zip from package:zip)
+  const dir = [`Veltrix-${process.platform}-${process.arch}`].find((d) => fs.existsSync(path.join(ROOT, 'release', d)) && fs.statSync(path.join(ROOT, 'release', d)).isDirectory());
   if (!dir) throw new Error('no release/ build — run `npm run package`');
   cmd = path.join(ROOT, 'release', dir, process.platform === 'win32' ? 'Veltrix.exe' : process.platform === 'darwin' ? 'Veltrix.app/Contents/MacOS/Electron' : 'veltrix');
   args = [];
