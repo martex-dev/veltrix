@@ -7,7 +7,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Liquidity heatmap (order-book history) | ● |  | ● | ● | ● |  | Verified | Resting L2 liquidity per price over time, sampled every 250 ms into a ring buffer (4 h at default). | L2 depth (live) | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
 | Upper/lower cut-off (percentile, adaptive) | ● |  |  |  |  |  | Implemented | Sizes above the visible-window percentile saturate. | calculated |  |
 | Contrast / gamma control | ● |  |  |  |  |  | Implemented | Power-curve intensity mapping. | calculated |  |
-| Colour maps (Veltrix, thermal, ocean, greyscale) | ● |  |  |  |  |  | Implemented | 256-entry LUTs. | calculated |  |
+| Colour maps (Veltrix, thermal, ocean, greyscale) | ● |  |  |  |  |  | Tested | 256-entry LUTs. | calculated |  |
 | Volume dots / bubbles with clustering | ● |  |  | ● | ● |  | Verified | Executed volume per pixel slice at VWAP; colour = aggressor mix; smart/price/none clustering; min size filter. | trades |  |
 | Volume bars strip (buy/sell) | ● |  |  |  |  |  | Implemented | Aggressor-split volume per time slice. | trades |  |
 | BBO lines | ● |  |  |  |  |  | Implemented | Best bid / ask traced through history. | L2 |  |
@@ -49,15 +49,15 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Summary tape (one row per price move) |  |  | ● |  |  |  | Verified | Bought/sold, row delta and cumulative delta per price visit, coloured by move direction. | trades | Rows by traded-price change (Jigsaw uses inside bid/ask area changes). |
 | CVD (cumulative volume delta) | ● | ● | ● | ● | ● |  | Verified | Tick-level CVD; historical CVD from exchange taker-buy volume in klines. | trades / klines |  |
 | Order-book imbalance (distance-weighted) | ● |  |  |  | ● |  | Verified | Half-life weighting by level distance. | L2 |  |
-| Near / far liquidity sentiment |  |  |  |  | ● |  | Implemented | Transparent formula: (bid−ask)/(bid+ask) near vs far. | L2 |  |
+| Near / far liquidity sentiment |  |  |  |  | ● |  | Tested | Transparent formula: (bid−ask)/(bid+ask) near vs far. | L2 |  |
 | Volatility regime meter |  |  |  |  | ● |  | Implemented | Percentile of 30-min RV among rolling windows. | trades |  |
 | Large trade & sweep detection | ● |  |  | ● | ● |  | Verified | Observed events from reconstructed prints. | trades |  |
 | Iceberg candidates (MBP heuristic) | ● |  | ● | ● | ● |  | Tested | Executed ≫ visible at a standing level. | estimated | Heuristic; true iceberg detection needs MBO. |
-| Liquidity pulled / added events | ● |  |  |  | ● |  | Implemented | Large level removed without executions (observable cancellation; no intent claimed). | L2 + trades |  |
+| Liquidity pulled / added events | ● |  |  |  | ● |  | Tested | Large level removed without executions (observable cancellation; no intent claimed). | L2 + trades |  |
 | Stop-run detection | ● |  |  |  | ● |  | Tested | HEURISTIC: a multi-level sweep extended ≥ N ticks within T seconds. | trades |  |
 | Volume profile with POC / VAH / VAL | ● | ● |  | ● | ● | ● | Tested |  | trades |  |
 | Delta profile |  |  |  | ● | ● |  | Implemented |  | trades |  |
-| HVN / LVN (peaks & valleys) |  |  |  |  | ● |  | Implemented | Local extrema of smoothed profile. | calculated |  |
+| HVN / LVN (peaks & valleys) |  |  |  |  | ● |  | Tested | Local extrema of smoothed profile. | calculated |  |
 | TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Tested |  | trades |  |
 | Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
 | Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
@@ -117,7 +117,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Order types: market, limit, stop, stop-limit; GTC/IOC/FOK; post/reduce-only |  | ● | ● | ● |  |  | Tested |  | simulated |  |
 | Fills by walking live L2 book; queue model for limits |  | ● | ● |  |  |  | Verified |  | simulated |  |
 | Brackets / OCO |  | ● |  | ● | ● |  | Tested |  | simulated |  |
-| Funding on perps at real funding times |  |  |  |  |  |  | Implemented |  | simulated |  |
+| Funding on perps at real funding times |  |  |  |  |  |  | Tested |  | simulated |  |
 | Risk limits (order size, notional, daily loss, margin) |  |  | ● |  |  |  | Tested |  | simulated |  |
 | Execution log & equity curve |  |  | ● |  |  |  | Implemented |  | simulated |  |
 | Real-money execution | ● | ● | ● | ● | ● |  | Planned | Deliberately deprioritised behind analytics & simulation quality. | exchange API keys |  |
@@ -139,7 +139,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Data provenance registry & diagnostics (DIAG) |  |  |  |  |  |  | Verified | Every stream labelled live/historical/reconstructed/calculated/estimated/simulated/replay/unavailable. | — |  |
 | Binance depth sync with sequence-gap detection & resync |  |  |  |  |  |  | Verified | Documented snapshot+diff procedure (spot & futures variants). | L2 |  |
 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog |  |  |  |  |  |  | Implemented |  | — |  |
-| REST rate limiting & retry (429/418) |  |  |  |  |  |  | Implemented |  | — |  |
+| REST rate limiting & retry (429/418) |  |  |  |  |  |  | Tested |  | — |  |
 | Bybit / OKX streaming connectors (trades, books) | ● |  |  |  |  |  | Verified | Bybit orderbook.200 + publicTrade + tickers + liquidations; OKX books (with order counts) + trades + mark/funding; sequence-gap detection with resubscribe. | WS |  |
 | Coinbase L2 + matches stream; L3 snapshot polling | ● |  |  |  | ● |  | Verified | Top-50 L2 + matches (maker side inverted to aggressor); every resting order via polled REST level-3 snapshot. | L2 + L3 snapshots | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
 | Generic feed interface & multi-venue instrument registry | ● |  |  |  |  |  | Tested | Venue-agnostic sessions: BINANCE, BINANCEF, BYBIT, OKX, COINBASE, AGG ids; sizes normalised to base units. | — |  |
@@ -196,7 +196,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Big Trades on the candle chart and footprint |  |  |  | ● |  |  | Verified | Same merging/tiers as the heatmap mode, from the trades loaded in the session. | trades |  |
 | App window / taskbar icon |  |  |  |  |  |  | Implemented | Rasterised from the favicon design without image libraries; the .exe file icon is unchanged (needs rcedit). | — |  |
 | Liquidity Marker (Bookmap): size changes within 5 s | ● |  |  |  |  |  | Verified | Rows whose resting size changed ≥ threshold within 5 s (added cyan / removed amber), once per change, top N within the visible prices, filtered near the BBO. | L2 |  |
-| Max Liquidity Levels (Bookmap) | ● |  |  |  |  |  | Implemented | The N largest resting levels highlighted at the right edge. | L2 |  |
+| Max Liquidity Levels (Bookmap) | ● |  |  |  |  |  | Tested | The N largest resting levels highlighted at the right edge. | L2 |  |
 | Outside Liquidity (Bookmap) | ● |  |  |  |  |  | Verified | Resting ask size above and bid size below the visible range at the left and right edges, with their difference; "no book recorded" where the left edge predates recording. | L2 | Within the recorded ±3 % band. |
 | Drawing editing: select, move, delete |  | ● |  | ● |  |  | Verified | Hit-testing against the last frame; moves are committed on release; Delete removes the selected drawing and its alert. | klines |  |
 | Alerts on drawn lines (horizontal, trend ray) | ● | ● |  | ● |  |  | Verified | Price crossing evaluated against the line value at each trade time; follows the line when moved, removed with it; created in the main window only. | live |  |
@@ -205,18 +205,20 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Trade Impact (Bookmap) on order-level data | ● |  |  |  |  |  | Verified | All fills of one taker order form a tape, classed by the maker orders hit: fragmented / concentrated / large order survived / consumed (large = level-3 snapshot size ≥ max(p99, 10× median)). OBSERVED from public taker/maker order ids. | trades + L3 (Coinbase) | Coinbase only (the only free venue with order ids); large-order classes need DOM › MBO polling; orders placed after the last snapshot are unknown. |
 | DOM Pro split profile VPS / VPB / VPD with range reset | ● |  |  |  |  |  | Verified | Sold / bought / delta per price since the last reset; resets when the price range since the reset exceeds N ticks (0 = session). | trades |  |
 | Depth highlight ≥ % of average visible depth | ● |  |  |  |  |  | Verified | In addition to the absolute "hl≥" size. | L2 |  |
-| Position in queue (PIQ) for simulated limit orders | ● |  | ● |  |  |  | Implemented | Displayed size still ahead of each simulated limit order (paper-engine MBP queue model). | L2 + trades | MBP: cancellations ahead are not visible. |
+| Position in queue (PIQ) for simulated limit orders | ● |  | ● |  |  |  | Tested | Displayed size still ahead of each simulated limit order (paper-engine MBP queue model). | L2 + trades | MBP: cancellations ahead are not visible. |
 | Drawing endpoint handles, colours, channel-edge alerts |  | ● |  | ● |  |  | Verified | Reshape by dragging either endpoint; six colours; a channel alert watches both edges (width frozen when the alert is created, refitted when reshaped). | klines |  |
 | Accessible data tables for canvas panels |  |  |  |  |  |  | Verified | Real HTML tables with captions and header cells (ladder ±20 ticks, profile rows with POC marked, latest footprint bar, last 30 chart bars with every study value, recorded book every 10 s with depth within ±0.25 %), refreshed every 1–2 s; canvases carry a role and label. | — |  |
 | Soak test (resource use over time) |  |  |  |  |  |  | Verified | Samples JS heap, DOM nodes, listeners, main-thread busy fraction and session sizes every 30 s over CDP; CSV + heap-growth slope. | — |  |
 | Theo (breakeven) price of the simulated position | ● |  |  |  |  |  | Tested | Exit price at which the overall P&L on the symbol (realized − fees − funding + open position − taker exit fee) is zero. | paper |  |
 | Click offset and single-click move (simulated orders) | ● |  |  |  |  |  | Verified | Limit orders N ticks further from the market than the clicked price; with single-click move a new click replaces the working order of the same side and type (cancel + new, queue position lost). | paper |  |
+| Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | ● |  |  |  |  |  | Verified | Global P&L, fees, wins/losses/scratches, longs/shorts, orders cancelled; per position: held time, average in/out, max size, fills, P&L, MAE/MFE while open and over N s after exit; CSV export. Excursions are shown only when the loaded trades cover the whole interval. | paper + trades |  |
+| MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | ● |  |  |  |  |  | Verified | Size-range and order-age filters, then orders / size / average order size per price, cancelled book (orders that vanished unfilled between level-3 snapshots), distribution of orders by size. | L3 snapshots (Coinbase) | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 59 | 58 | 0 |
+| Bookmap | 61 | 60 | 0 |
 | Sierra Chart | 67 | 66 | 0 |
 | Jigsaw | 35 | 33 | 1 |
 | MotiveWave | 87 | 85 | 0 |

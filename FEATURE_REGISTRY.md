@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 88 |
-| Tested | 68 |
-| Implemented | 46 |
+| Verified | 90 |
+| Tested | 76 |
+| Implemented | 38 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **207** |
+| **Total** | **209** |
 
 ## Heatmap
 
@@ -21,7 +21,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F001 | Liquidity heatmap (order-book history) | Verified | HM panel · engines/heatmap.ts | L2 depth (live) | XL | engines.test.ts › Heatmap | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
 | F002 | Upper/lower cut-off (percentile, adaptive) | Implemented | HM › cut | calculated | M |  |  |
 | F003 | Contrast / gamma control | Implemented | HM › γ | calculated | S |  |  |
-| F004 | Colour maps (Veltrix, thermal, ocean, greyscale) | Implemented | HM › palette | calculated | S |  |  |
+| F004 | Colour maps (Veltrix, thermal, ocean, greyscale) | Tested | HM › palette | calculated | S | coverage.test.ts › heatmap colour maps |  |
 | F005 | Volume dots / bubbles with clustering | Verified | HM › trades | trades | M |  |  |
 | F006 | Volume bars strip (buy/sell) | Implemented | HM bottom strip | trades | S |  |  |
 | F007 | BBO lines | Implemented | HM | L2 | S |  |  |
@@ -35,7 +35,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F178 | Big Trades (aggregation window, size tiers) | Verified | HM › bubbles: Big Trades · agg ms · tiers | trades | S | engines.test.ts › Big Trades |  |
 | F179 | Depth history: max or last quantity per column | Implemented | HM › last | L2 | S |  |  |
 | F192 | Liquidity Marker (Bookmap): size changes within 5 s | Verified | HM › liq marks · top · ≥ · BBO± | L2 | M | bookmapAddons.test.ts › Liquidity Marker |  |
-| F193 | Max Liquidity Levels (Bookmap) | Implemented | HM › max liq N | L2 | S | bookmapAddons.test.ts |  |
+| F193 | Max Liquidity Levels (Bookmap) | Tested | HM › max liq N | L2 | S | bookmapAddons.test.ts › max liquidity levels |  |
 | F194 | Outside Liquidity (Bookmap) | Verified | HM › outside | L2 | S | bookmapAddons.test.ts › outside liquidity | Within the recorded ±3 % band. |
 
 ## Footprint
@@ -86,7 +86,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F151 | Clear Trades Timer & clear current trades (all / above / below) | Tested | DOM toolbar ⌫ ⌫↑ ⌫↓ · columns › clear ms | trades | S | engines.test.ts › DomEngine |  |
 | F200 | DOM Pro split profile VPS / VPB / VPD with range reset | Verified | DOM › columns vps vpb vpd · range N t | trades | S | engines.test.ts › range-reset split profile |  |
 | F201 | Depth highlight ≥ % of average visible depth | Verified | DOM › hl% | L2 | S |  |  |
-| F202 | Position in queue (PIQ) for simulated limit orders | Implemented | DOM › column piq | L2 + trades | S |  | MBP: cancellations ahead are not visible. |
+| F202 | Position in queue (PIQ) for simulated limit orders | Tested | DOM › column piq | L2 + trades | S | engines.test.ts › paper limit queue model | MBP: cancellations ahead are not visible. |
 | F206 | Theo (breakeven) price of the simulated position | Tested | DOM footer · dashed line | paper | S | engines.test.ts › paper theo price |  |
 | F207 | Click offset and single-click move (simulated orders) | Verified | DOM › off N t · 1-click move | paper | S |  |  |
 
@@ -107,11 +107,11 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F044 | CVD (cumulative volume delta) | Verified | OF · GP study · FP stats | trades / klines | M |  |  |
 | F045 | Order-book imbalance (distance-weighted) | Verified | OF · DOM | L2 | S |  |  |
-| F046 | Near / far liquidity sentiment | Implemented | OF | L2 | S |  |  |
+| F046 | Near / far liquidity sentiment | Tested | OF | L2 | S | coverage.test.ts › near / far liquidity sentiment |  |
 | F047 | Volatility regime meter | Implemented | OF | trades | S |  |  |
 | F048 | Large trade & sweep detection | Verified | OF events · HM markers · ALRT | trades | M |  |  |
 | F049 | Iceberg candidates (MBP heuristic) | Tested | OF events · HM ◇ | estimated | M |  | Heuristic; true iceberg detection needs MBO. |
-| F050 | Liquidity pulled / added events | Implemented | OF events · HM ✕ | L2 + trades | M |  |  |
+| F050 | Liquidity pulled / added events | Tested | OF events · HM ✕ | L2 + trades | M | coverage.test.ts › liquidity pulled / added events |  |
 | F051 | Stop-run detection | Tested | OF events · HM » · ALRT | trades | M | engines.test.ts › Stop-run heuristic |  |
 | F140 | Venue liquidity share (Multibook) | Implemented | OF dashboard on AGG: | L2 multi-venue | S |  |  |
 | F143 | Large known-order consumption (order-level, Coinbase) | Tested | OF events · HM ◆ · ALRT | L3 snapshot + matches | M | venues.test.ts | Only orders present in the last snapshot are known; needs MBO polling on. |
@@ -125,6 +125,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F186 | Liquidity Tracker (Bookmap) | Verified | DOMP › Liquidity Tracker | L2 | M | bookmapAddons.test.ts | Order-size filter needs MBO (not available on crypto MBP feeds). |
 | F187 | Stops & Icebergs accumulation sub-chart (Bookmap) | Tested | DOMP › Stops & Icebergs | L2 + trades | M | bookmapAddons.test.ts | Events are heuristics on MBP data (Bookmap uses MBO). |
 | F199 | Trade Impact (Bookmap) on order-level data | Verified | HM › impact (Coinbase) | trades + L3 (Coinbase) | M | bookmapAddons.test.ts › Trade Impact | Coinbase only (the only free venue with order ids); large-order classes need DOM › MBO polling; orders placed after the last snapshot are unknown. |
+| F209 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | Verified | MBOL (Coinbase) | L3 snapshots (Coinbase) | M | mboLens.test.ts | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
 
 ## Profiles
 
@@ -132,7 +133,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F052 | Volume profile with POC / VAH / VAL | Tested | VAP | trades | M | engines.test.ts |  |
 | F053 | Delta profile | Implemented | VAP › Delta | trades | S |  |  |
-| F054 | HVN / LVN (peaks & valleys) | Implemented | VAP | calculated | S |  |  |
+| F054 | HVN / LVN (peaks & valleys) | Tested | VAP | calculated | S | coverage.test.ts › HVN / LVN detection |  |
 | F055 | TPO market profile (letters, IB, single prints, VA by time) | Tested | VAP › TPO | trades | M |  |  |
 | F056 | Session VWAP with σ bands; daily VWAP study | Tested | OF · GP VWAP | calculated | S |  |  |
 | F057 | Anchored VWAP (click to anchor, ±1σ/±2σ) | Verified | GP › AVWAP tool | calculated | S |  |  |
@@ -246,10 +247,11 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F111 | Order types: market, limit, stop, stop-limit; GTC/IOC/FOK; post/reduce-only | Tested | PAPER | simulated | M |  |  |
 | F112 | Fills by walking live L2 book; queue model for limits | Verified | PAPER | simulated | M |  |  |
 | F113 | Brackets / OCO | Tested | PAPER › TP/SL | simulated | M |  |  |
-| F114 | Funding on perps at real funding times | Implemented | paper/instance.ts | simulated | S |  |  |
+| F114 | Funding on perps at real funding times | Tested | paper/instance.ts | simulated | S | coverage.test.ts › perpetual funding on the paper account |  |
 | F115 | Risk limits (order size, notional, daily loss, margin) | Tested | PAPER › Account | simulated | S |  |  |
 | F116 | Execution log & equity curve | Implemented | PAPER | simulated | S |  |  |
 | F117 | Real-money execution | Planned | — | exchange API keys | XL |  |  |
+| F208 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | Verified | TSTAT | paper + trades | M | tradeStats.test.ts |  |
 
 ## Terminal
 
@@ -295,7 +297,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F133 | Data provenance registry & diagnostics (DIAG) | Verified | DIAG · status bar · badges | — | M |  |  |
 | F134 | Binance depth sync with sequence-gap detection & resync | Verified | data/binance.ts · DepthSync | L2 | M | orderbook.test.ts |  |
 | F135 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog | Implemented | data/ws.ts | — | M |  |  |
-| F136 | REST rate limiting & retry (429/418) | Implemented | data/ws.ts | — | S |  |  |
+| F136 | REST rate limiting & retry (429/418) | Tested | data/ws.ts | — | S | coverage.test.ts › REST rate limiter |  |
 | F137 | Bybit / OKX streaming connectors (trades, books) | Verified | data/venues.ts (BYBIT:, OKX:) | WS | L | venues.test.ts |  |
 | F138 | Coinbase L2 + matches stream; L3 snapshot polling | Verified | data/venues.ts (COINBASE:) · DOM › MBO | L2 + L3 snapshots | L | venues.test.ts | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
 | F139 | Generic feed interface & multi-venue instrument registry | Tested | data/feeds.ts · data/instruments.ts | — | M | venues.test.ts |  |
