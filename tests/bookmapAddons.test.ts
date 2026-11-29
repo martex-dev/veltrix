@@ -84,3 +84,39 @@ describe('Bookmap Stops & Icebergs accumulation modes', () => {
     ]);
   });
 });
+
+describe('Bookmap Liquidity Marker / Outside Liquidity', () => {
+  it('marks size changes within the window, once per change, filtered near the BBO, top N', async () => {
+    const { liquidityChanges } = await import('../src/engines/bookmapAddons');
+    const h = new HeatmapHistory({ intervalMs: 1, capacity: 100, bucketTicks: 1, rangeFrac: 0.5 });
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[99, 1], [90, 10]], asks: [[101, 1], [110, 5]] });
+    h.sample(b, 0);
+    h.sample(b, 2000);
+    b.apply({ ts: 3000, bids: [[90, 40]], asks: [[110, 0], [101, 9]] }); // +30 at 90, −5 at 110, +8 at 101 (next to BBO)
+    for (const t of [6000, 7000, 8000]) h.sample(b, t);
+    const all = liquidityChanges(h, 0, 1e9, { windowMs: 5000, bboLevels: 2 });
+    expect(all.map((x) => [x.row, x.change])).toEqual([
+      [90, 30],
+      [110, -5],
+    ]); // 101 is within 2 levels of the BBO; each change reported once
+    expect(liquidityChanges(h, 0, 1e9, { windowMs: 5000, bboLevels: 2, topN: 1 }).map((x) => x.row)).toEqual([90]);
+    expect(liquidityChanges(h, 0, 1e9, { windowMs: 5000, bboLevels: 2, dec: false }).map((x) => x.row)).toEqual([90]);
+    expect(liquidityChanges(h, 0, 1e9, { windowMs: 5000, bboLevels: 0, minChange: 9 }).map((x) => x.row)).toEqual([90]);
+  });
+  it('max liquidity levels and outside liquidity', async () => {
+    const { maxLiquidityLevels, outsideLiquidity } = await import('../src/engines/bookmapAddons');
+    expect(maxLiquidityLevels([[1, 5], [2, 9], [3, 1], [4, 7]], 2, 2)).toEqual([[2, 9], [4, 7]]);
+    const h = new HeatmapHistory({ intervalMs: 1, capacity: 10, bucketTicks: 1, rangeFrac: 0.5 });
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[99, 1], [95, 4], [90, 8]], asks: [[101, 2], [106, 3], [112, 6]] });
+    h.sample(b, 1);
+    const c = h.col(0);
+    // visible range 96..104: asks above 104 → 3 + 6 ; bids below 96 → 4 + 8
+    expect(outsideLiquidity(c, 1, 96, 104)).toEqual({ ask: 9, bid: 12, diff: 3 });
+    // include the visible levels: counting starts at the best bid/ask
+    expect(outsideLiquidity(c, 1, 96, 104, { includeVisible: true })).toEqual({ ask: 11, bid: 13, diff: 2 });
+    const hl = outsideLiquidity(c, 1, 96, 104, { includeVisible: true, halflife: 5 });
+    expect(hl.ask).toBeCloseTo(2 + 3 * Math.pow(2, -5 / 5) + 6 * Math.pow(2, -11 / 5), 10);
+  });
+});

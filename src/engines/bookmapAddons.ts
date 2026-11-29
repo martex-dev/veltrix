@@ -212,3 +212,106 @@ export function stopsIcebergsSeries(events: FlowEvent[], minSize = 0) {
   }
   return { stops, ice };
 }
+
+// ───────────────────────── Liquidity Marker / Outside Liquidity (session 10) ─────────────────────────
+
+export interface LiquidityChange {
+  t: number;
+  /** heatmap row (bucket index); price index = row × bucketTicks */
+  row: number;
+  /** size now − size `windowMs` earlier at that row (bid + ask) */
+  change: number;
+}
+
+/**
+ * Bookmap Liquidity Marker: rows whose resting size changed by ≥ `minChange` within `windowMs`
+ * (default 5 s), compared column by column in the recorded heatmap. After a marker, the same row
+ * is quiet for `windowMs` (one marker per change). Rows within `bboLevels` buckets of the best
+ * bid/ask are skipped (HFT clutter). Only the `topN` largest |changes| are returned
+ * (`minChange` 0 = "auto": just the top N).
+ */
+export function liquidityChanges(h: HeatmapHistory, t0: number, t1: number, o: { windowMs?: number; minChange?: number; topN?: number; bboLevels?: number; inc?: boolean; dec?: boolean; loRow?: number; hiRow?: number } = {}): LiquidityChange[] {
+  const W = o.windowMs ?? 5000,
+    minC = o.minChange ?? 0,
+    bboL = o.bboLevels ?? 0;
+  const inc = o.inc ?? true,
+    dec = o.dec ?? true;
+  const bt = h.opts.bucketTicks;
+  const out: LiquidityChange[] = [];
+  const quietUntil = new Map<number, number>();
+  const colMap = (i: number) => {
+    const c = h.col(i);
+    const m = new Map<number, number>();
+    for (let k = 0; k < c.rows.length; k++) m.set(c.rows[k], c.bid[k] + c.ask[k]);
+    return m;
+  };
+  let i0 = Math.max(0, h.lowerBound(t0 - W));
+  let j = i0,
+    refMap: Map<number, number> | null = null,
+    refIdx = -1;
+  for (let i = Math.max(i0, h.lowerBound(t0)); i < h.length; i++) {
+    const c = h.col(i);
+    if (c.ts > t1) break;
+    // reference column: the latest one at least W older
+    while (j + 1 < i && h.col(j + 1).ts <= c.ts - W) j++;
+    if (h.col(j).ts > c.ts - W) continue;
+    if (refIdx !== j) (refMap = colMap(j)), (refIdx = j);
+    const bb = Math.floor(c.bestBid / bt),
+      ba = Math.floor(c.bestAsk / bt);
+    const seen = new Set<number>();
+    const consider = (row: number, now: number) => {
+      if (seen.has(row)) return;
+      seen.add(row);
+      if ((o.loRow !== undefined && row < o.loRow) || (o.hiRow !== undefined && row > o.hiRow)) return; // only the visible price range competes for the top N
+      if (row > bb - bboL && row < ba + bboL) return;
+      const ch = now - (refMap!.get(row) ?? 0);
+      if ((ch > 0 && !inc) || (ch < 0 && !dec) || Math.abs(ch) < Math.max(minC, 1e-12)) return;
+      if ((quietUntil.get(row) ?? -Infinity) > c.ts) return;
+      quietUntil.set(row, c.ts + W);
+      out.push({ t: c.ts, row, change: ch });
+    };
+    for (let k = 0; k < c.rows.length; k++) consider(c.rows[k], c.bid[k] + c.ask[k]);
+    for (const [row] of refMap!) consider(row, 0); // levels that vanished entirely
+  }
+  const top = o.topN && o.topN > 0 ? [...out].sort((a, b) => Math.abs(b.change) - Math.abs(a.change)).slice(0, o.topN) : out;
+  return top.sort((a, b) => a.t - b.t);
+}
+
+/** Bookmap "Max Liquidity Levels": the N largest resting levels (either side) with size ≥ minSize */
+export function maxLiquidityLevels(levels: Iterable<[number, number]>, n: number, minSize = 0): [number, number][] {
+  return [...levels]
+    .filter(([, q]) => q >= minSize && q > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, Math.max(0, n));
+}
+
+/**
+ * Bookmap Outside Liquidity for one recorded column: resting ask size ABOVE `hiPi` and bid size
+ * BELOW `loPi` (price indices of the visible range). `includeVisible` starts from the best price
+ * instead; `maxLevels` limits the number of levels (buckets) counted per side; `halflife` (levels)
+ * applies 2^(−distance/halflife) weights measured from where counting starts.
+ */
+export function outsideLiquidity(col: { rows: Int32Array; bid: Float32Array; ask: Float32Array; bestBid: number; bestAsk: number }, bucketTicks: number, loPi: number, hiPi: number, o: { includeVisible?: boolean; maxLevels?: number; halflife?: number } = {}) {
+  const startAsk = o.includeVisible ? Math.floor(col.bestAsk / bucketTicks) : Math.floor(hiPi / bucketTicks) + 1;
+  const startBid = o.includeVisible ? Math.floor(col.bestBid / bucketTicks) : Math.floor(loPi / bucketTicks) - 1;
+  const asks: [number, number][] = [],
+    bids: [number, number][] = [];
+  for (let k = 0; k < col.rows.length; k++) {
+    const r = col.rows[k];
+    if (col.ask[k] > 0 && r >= startAsk) asks.push([r - startAsk, col.ask[k]]);
+    if (col.bid[k] > 0 && r <= startBid) bids.push([startBid - r, col.bid[k]]);
+  }
+  const sum = (arr: [number, number][]) => {
+    arr.sort((a, b) => a[0] - b[0]);
+    let s = 0;
+    const lim = o.maxLevels && o.maxLevels > 0 ? o.maxLevels : Infinity;
+    for (const [d, q] of arr) {
+      if (d >= lim) break;
+      s += q * (o.halflife && o.halflife > 0 ? Math.pow(2, -d / o.halflife) : 1);
+    }
+    return s;
+  };
+  const ask = sum(asks),
+    bid = sum(bids);
+  return { ask, bid, diff: bid - ask };
+}
