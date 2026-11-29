@@ -64,6 +64,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const view = useRef({ follow: true, end: 0, center: NaN, ppt: NaN as number, drag: null as null | { x: number; y: number; end: number; center: number; mode: 'pan' | 'price' } });
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const img = useRef<ImageData | null>(null);
+  /** heatmap image cache: rebuilt only when a column arrives, the view moves by a pixel or a setting changes */
+  const imgCache = useRef<{ key: string; buf: Float32Array | null; glut: Uint32Array | null; gkey: string }>({ key: '', buf: null, glut: null, gkey: '' });
   const [hover, setHover] = useState<string>('');
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
@@ -123,46 +125,63 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     const IW = im.width,
       IH = im.height,
       dpr = ci.dpr;
-    const buf = new Float32Array(IW * IH);
+    const firstTs = hm.length ? hm.col(0).ts : Infinity;
     const i0 = Math.max(0, hm.lowerBound(t0) - 1),
       i1 = hm.lowerBound(t1);
-    const firstTs = hm.length ? hm.col(0).ts : Infinity;
-    for (let i = i0; i < i1 && i < hm.length; i++) {
-      const c = hm.col(i);
-      const nextTs = i + 1 < hm.length ? hm.col(i + 1).ts : now;
-      let xa = Math.floor(X(c.ts) * dpr),
-        xb = Math.ceil(X(nextTs) * dpr);
-      if (xb <= 0 || xa >= IW) continue;
-      xa = Math.max(0, xa);
-      xb = Math.min(IW, Math.max(xb, xa + 1));
-      if (depthLast) for (let y = 0; y < IH; y++) buf.fill(0, y * IW + xa, y * IW + xb); // later samples replace earlier ones in this pixel column
-      for (let j = 0; j < c.rows.length; j++) {
-        const v = c.bid[j] + c.ask[j];
-        if (v <= 0) continue;
-        const r = c.rows[j];
-        let ya = Math.floor(Y((r + 1) * bt) * dpr),
-          yb = Math.ceil(Y(r * bt) * dpr);
-        if (yb <= 0 || ya >= IH) continue;
-        ya = Math.max(0, ya);
-        yb = Math.min(IH, Math.max(yb, ya + 1));
-        const per = v; // liquidity per row bucket
-        for (let y = ya; y < yb; y++) {
-          const o = y * IW;
-          for (let x = xa; x < xb; x++) if (depthLast || buf[o + x] < per) buf[o + x] = per;
+    const cache = imgCache.current;
+    // the image only changes with a new/updated column, a one-pixel scroll, or a view/setting change
+    const imgKey = `${hm.version}|${IW}|${IH}|${Math.floor((t0 / span) * plotW)}|${span}|${piTop}|${V.ppt}|${cut}|${gamma}|${palette}|${depthLast}`;
+    if (cache.key !== imgKey) {
+      cache.key = imgKey;
+      if (!cache.buf || cache.buf.length !== IW * IH) cache.buf = new Float32Array(IW * IH);
+      const buf = cache.buf;
+      buf.fill(0);
+      for (let i = i0; i < i1 && i < hm.length; i++) {
+        const c = hm.col(i);
+        const nextTs = i + 1 < hm.length ? hm.col(i + 1).ts : now;
+        let xa = Math.floor(X(c.ts) * dpr),
+          xb = Math.ceil(X(nextTs) * dpr);
+        if (xb <= 0 || xa >= IW) continue;
+        xa = Math.max(0, xa);
+        xb = Math.min(IW, Math.max(xb, xa + 1));
+        if (depthLast) for (let y = 0; y < IH; y++) buf.fill(0, y * IW + xa, y * IW + xb); // later samples replace earlier ones in this pixel column
+        for (let j = 0; j < c.rows.length; j++) {
+          const v = c.bid[j] + c.ask[j];
+          if (v <= 0) continue;
+          const r = c.rows[j];
+          let ya = Math.floor(Y((r + 1) * bt) * dpr),
+            yb = Math.ceil(Y(r * bt) * dpr);
+          if (yb <= 0 || ya >= IH) continue;
+          ya = Math.max(0, ya);
+          yb = Math.min(IH, Math.max(yb, ya + 1));
+          const per = v; // liquidity per row bucket
+          for (let y = ya; y < yb; y++) {
+            const o = y * IW;
+            for (let x = xa; x < xb; x++) if (depthLast || buf[o + x] < per) buf[o + x] = per;
+          }
         }
       }
-    }
-    // adaptive upper cut-off from the visible distribution
-    const sample: number[] = [];
-    const stride = Math.max(1, Math.floor(buf.length / 40000));
-    for (let k = 0; k < buf.length; k += stride) if (buf[k] > 0) sample.push(buf[k]);
-    sample.sort((a, b) => a - b);
-    const cap = sample.length ? sample[Math.min(sample.length - 1, Math.floor(cut * sample.length))] : 1;
-    const out = new Uint32Array(im.data.buffer);
-    const bg = lut[0];
-    for (let k = 0; k < buf.length; k++) {
-      const v = buf[k];
-      out[k] = v > 0 ? lut[Math.min(255, Math.floor(Math.pow(Math.min(1, v / cap), gamma) * 255))] : bg;
+      // adaptive upper cut-off from the visible distribution
+      const sample: number[] = [];
+      const stride = Math.max(1, Math.floor(buf.length / 40000));
+      for (let k = 0; k < buf.length; k += stride) if (buf[k] > 0) sample.push(buf[k]);
+      sample.sort((a, b) => a - b);
+      const cap = sample.length ? sample[Math.min(sample.length - 1, Math.floor(cut * sample.length))] : 1;
+      const out = new Uint32Array(im.data.buffer);
+      const bg = lut[0];
+      // gamma curve as a 1024-step table instead of Math.pow per pixel
+      const gkey = `${gamma}|${palette}`;
+      if (!cache.glut || cache.gkey !== gkey) {
+        cache.glut = new Uint32Array(1024);
+        for (let g = 0; g < 1024; g++) cache.glut[g] = lut[Math.min(255, Math.floor(Math.pow(g / 1023, gamma) * 255))];
+        cache.gkey = gkey;
+      }
+      const glut = cache.glut;
+      const kc = 1023 / cap;
+      for (let k = 0; k < buf.length; k++) {
+        const v = buf[k];
+        out[k] = v > 0 ? glut[v >= cap ? 1023 : (v * kc) | 0] : bg;
+      }
     }
     ctx.putImageData(im, 0, 0);
 
@@ -224,7 +243,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     const volBuy = new Float64Array(Math.ceil(plotW / colPx) + 1),
       volSell = new Float64Array(volBuy.length);
     type Bub = { x: number; pi: number; buy: number; sell: number; pv: number; v: number };
-    const bubs = new Map<string, Bub>();
+    const bubs = new Map<number, Bub>();
     let totV = 0,
       nT = 0;
     for (let k = k0; k < st0.length; k++) {
@@ -237,7 +256,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       else volSell[xb] += sz;
       if (!showTrades || sz < minTrade || cluster === 'big') continue;
       const pi = st0.price[i] / tick;
-      const pr = cluster === 'none' ? `${k}` : cluster === 'price' ? `${xb}|${Math.round(pi)}` : `${xb}|${Math.round((pi * V.ppt) / 4)}`;
+      // numeric keys (pixel slice × row): string keys per trade per frame were a large part of the draw cost
+      const pr = cluster === 'none' ? k : xb * 4_194_304 + ((cluster === 'price' ? Math.round(pi) : Math.round((pi * V.ppt) / 4)) & 4_194_303);
       let b = bubs.get(pr);
       if (!b) bubs.set(pr, (b = { x: xb * colPx + colPx / 2, pi: 0, buy: 0, sell: 0, pv: 0, v: 0 }));
       if (st0.side[i] > 0) b.buy += sz;
