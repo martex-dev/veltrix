@@ -488,8 +488,10 @@ export function ReplayPanel({ p }: PanelProps) {
           <button onClick={() => ctl.seek(ctl.t0)} title="Rewind">⏮</button>
           <button onClick={() => ctl.step('trade')} title="Step one trade">⏵|</button>
           <button onClick={() => ctl.step(60_000)} title="Step one minute">+1m</button>
+          <button onClick={() => ctl.step({ trades: 100 })} title="Jump forward 100 trades (Sierra 'jump by number of trades')">+100tr</button>
           {ctl.playing ? <button onClick={() => ctl.pause()}>❚❚</button> : <button className="on" onClick={() => ctl.play()}>▶</button>}
-          <Seg value={ctl.speed} options={[0.25, 1, 4, 16, 64, 256]} onChange={(v) => ctl.setSpeed(v)} labels={{ '0.25': '¼×', '1': '1×', '4': '4×', '16': '16×', '64': '64×', '256': '256×' }} />
+          <Seg value={ctl.speed} options={[0.25, 1, 4, 16, 64, 256, 1024, 4096]} onChange={(v) => ctl.setSpeed(v)} labels={{ '0.25': '¼×', '1': '1×', '4': '4×', '16': '16×', '64': '64×', '256': '256×', '1024': '1k×', '4096': '4k×' }} />
+          <Check v={ctl.skipGaps} set={(v) => ctl.setSkipGaps(v)} label="skip gaps" title="Skip empty periods of 65 s or more while playing (Sierra Chart Replay)" />
           <input type="range" min={0} max={1000} value={Math.round(ctl.progress * 1000)} onChange={(e) => ctl.seek(ctl.t0 + (+e.target.value / 1000) * (ctl.t1 - ctl.t0))} style={{ width: 200 }} />
           <span className="mono">{fmtDateTime(ctl.time)}</span>
           <span className="dim mono">

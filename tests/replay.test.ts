@@ -98,4 +98,26 @@ describe('replay determinism', () => {
     expect(c.session.now()).toBeLessThanOrEqual(c.t0 + 5000);
     expect(c.session.kind).toBe('replay');
   });
+
+  it('jumps by a number of trades and skips empty periods (Sierra Chart Replay)', async () => {
+    const { ReplayController } = await import('../src/data/replay');
+    const ev = synthEvents(300, 6);
+    const c = new ReplayController(inst, ev, { id: 'f', label: 'f', hasBook: true });
+    c.step({ trades: 25 });
+    expect(c.session.store.length).toBe(25);
+    // a 10-minute hole between two trades
+    const t0 = 1_000_000;
+    const gap = [
+      { k: 't' as const, d: { ts: t0, price: 100, size: 1, side: 'buy' as const } },
+      { k: 't' as const, d: { ts: t0 + 600_000, price: 101, size: 1, side: 'buy' as const } },
+    ];
+    const g = new ReplayController(inst, gap, { id: 'g', label: 'g', hasBook: false });
+    g.step('trade');
+    g.step(1000); // without skipping: one second later, still inside the hole
+    expect(g.session.store.length).toBe(1);
+    g.setSkipGaps(true);
+    g.step(1000); // with skipping: the clock jumps to just before the next event, then advances 1 s
+    expect(g.session.store.length).toBe(2);
+  });
 });
+

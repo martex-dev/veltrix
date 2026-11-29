@@ -25,6 +25,9 @@ export class ReplayController {
   events: RecEvent[];
   idx = 0;
   speed = 1;
+  /** Sierra Chart Replay "Skip Empty Periods": jump over gaps ≥ 65 s between events while playing */
+  skipGaps = false;
+  static readonly GAP_MS = 65_000;
   playing = false;
   private raf: any = null;
   private lastWall = 0;
@@ -63,6 +66,7 @@ export class ReplayController {
       const now = performance.now();
       const dt = (now - this.lastWall) * this.speed;
       this.lastWall = now;
+      this.skipGap();
       this.advanceTo(this.vt + dt);
       if (this.idx >= this.events.length) this.pause();
       this.raf = requestAnimationFrame(loop);
@@ -74,6 +78,20 @@ export class ReplayController {
   pause() {
     this.playing = false;
     cancelAnimationFrame(this.raf);
+    this.version++;
+  }
+
+  /** if the next event is ≥ GAP_MS ahead of the replay clock, move the clock to just before it */
+  private skipGap() {
+    if (!this.skipGaps || this.idx >= this.events.length) return false;
+    const nt = evTs(this.events[this.idx]);
+    if (nt - this.vt < ReplayController.GAP_MS) return false;
+    this.vt = nt - 1;
+    return true;
+  }
+
+  setSkipGaps(on: boolean) {
+    this.skipGaps = on;
     this.version++;
   }
 
@@ -93,9 +111,21 @@ export class ReplayController {
     this.version++;
   }
 
-  /** step: 'event' | 'trade' | ms */
-  step(what: 'event' | 'trade' | number) {
+  /** step: 'event' | 'trade' | ms | { trades: n } (Sierra "jump by number of trades") */
+  step(what: 'event' | 'trade' | number | { trades: number }) {
     this.pause();
+    if (typeof what === 'object') {
+      let left = Math.max(1, Math.floor(what.trades));
+      while (this.idx < this.events.length && left > 0) {
+        const e = this.events[this.idx++];
+        this.session.ingest(e);
+        this.vt = evTs(e);
+        if (e.k === 't') left--;
+      }
+      this.session.tick();
+      this.version++;
+      return;
+    }
     if (what === 'event') {
       if (this.idx < this.events.length) {
         const e = this.events[this.idx++];
@@ -109,7 +139,11 @@ export class ReplayController {
         this.vt = evTs(e);
         if (e.k === 't') break;
       }
-    } else this.advanceTo(this.vt + what);
+    } else {
+      // a time step that starts in an empty period also skips it when gap skipping is on
+      this.skipGap();
+      this.advanceTo(this.vt + what);
+    }
     this.session.tick();
     this.version++;
   }
