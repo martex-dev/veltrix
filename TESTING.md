@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 167 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 187 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -18,6 +18,7 @@
 | `tbtWorker.test.ts` (2) | Worker handler loads a recording itself (fake IndexedDB) and returns exactly the in-thread result; cached events reused by the next job; batch; error reporting | In-thread run as oracle |
 | `altCharts.test.ts` (5) | Point & Figure columns and reversals on a box grid, first-column volume; Kagi reversals and yang/yin flips at shoulders/waists; 3-line and 1-line break reversals | Hand-built candles |
 | `portfolio.test.ts` (4) | Weight split, cash strategy stays flat, combined equity = sum of standalone sleeves, union timeline with late-starting assets, rebalancing, P&L attribution sums to portfolio P&L | Standalone single-asset runs as oracle |
+| `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -47,6 +48,12 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 8 (2026-11-29)
+- Swing profile on live BTC (0.15 % zig-zag): started at the last confirmed high, 7 peaks / 8 valleys at ±3 rows.
+- Footprint developing POC/VA step lines; heatmap Big Trades (tiers 0.5/1/2/5/10 BTC, 250 ms aggregation) drawn by side and tier.
+- Backtest Lab with "MW · Vortex" on 1,500 × 4h BTC: 132 trades, −37.8 % vs −14.8 % buy-and-hold (shown as is).
+- `npm run package:zip` → 111 MB zip containing Veltrix.exe, dist and the Electron entry; E2E 10/10 on dev Electron and packaged build.
 
 ## Live verification, session 7 (2026-11-29)
 - E2E suite extended to 10 checks (command line `MB ETH` → Binance+Bybit+OKX book; replay download of 5 min of BTC trades, +1m ×2, rewind, +1m ×2 → identical state); 10/10.

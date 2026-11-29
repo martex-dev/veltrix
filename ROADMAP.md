@@ -40,12 +40,19 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ DOM Power (DOMP); TPO poor high/low + IB extensions; VbP bid/ask volume types and mean ± σ bands.
 - ✅ E2E: command line and replay determinism (10 checks).
 
-## Next (v0.8)
-1. **Profiles**: peaks & valleys with sensitivity, developing POC/VA, swing (zig-zag) profiles (Sierra VbP "Based on Zig Zag", DeepCharts Deep Swing Profile), "specified volume per profile".
-2. **Big Trades** tiers (MotiveWave: aggregate window, up to 5 size tiers) on heatmap and chart.
-3. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
-4. Remaining research: Sierra Market Depth Historical Graph & Chart Replay, MotiveWave per-strategy pages & drawing tools, DeepCharts help-center profile inputs, Bookmap add-on pages.
-5. Strategy library: port the indicator strategies MotiveWave ships (PSAR, Fisher, Vortex, Coppock, Elder Ray…) to the bar backtester.
+## Done in session 8
+- ✅ Research: Sierra Market Depth Historical Graph & Chart Replay, MotiveWave strategy pages (19 read, 10 with full rules); Bookmap knowledge base is client-rendered (gap).
+- ✅ Profiles: peaks & valleys sensitivity, swing (zig-zag) profiles, volume-based split profiles; footprint developing POC/VA.
+- ✅ Big Trades tiers on the heatmap; depth history max/last option.
+- ✅ 10 MotiveWave strategies + 8 studies; replay jump-by-trades, skip gaps, 1k×/4k×.
+- ✅ `npm run package:zip`.
+
+## Next (v0.9)
+1. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
+2. **Bookmap add-ons** research through a real browser session (Absorption, Liquidity Tracker, Market Pulse, DOM Pro), then build.
+3. Drawing tools: Fibonacci retracement/extension, Gann fan, parallel channel, text notes on charts (MotiveWave/Sierra).
+4. Strategy parameters in PORT; strategy optimisation across a portfolio.
+5. Big Trades on the candle chart and footprint; Sierra "depth numbers after last bar".
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

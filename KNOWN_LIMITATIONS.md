@@ -39,5 +39,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Price-only charts | P&F, Kagi and line break are built from candles (Binance klines), not ticks: within a bar the order of high and low is unknown; Kagi and line break use closes. |
 | Portfolio backtests | Same strategy and parameters on every sleeve; rebalancing transfers are free; Binance USDT markets only; funding uses a constant 0.01 %/8 h on perps. |
 | DOM Power | Limited to the ±3 % band the heatmap records; history starts when the session connected. |
+| MotiveWave strategies | 10 of ~30 ported (only those with published rules); guide levels the docs leave unspecified use the zero line; default parameters only in PORT. |
+| Swing profiles | Zig-zag runs on the trades loaded in the session; a swing older than the backfill cannot be found. |
 | Accessibility | Canvas panels are not screen-reader accessible. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |

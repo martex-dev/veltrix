@@ -96,6 +96,12 @@ MotiveWave records DOM Power from the moment the study opens. Veltrix already sa
 ## D32 — Point & Figure box sizes are rounded to readable steps
 A box of "0.25 % of price" gives levels like 147.33; P&F levels are meant to be read, so the box is rounded to 1, 2, 2.5 or 5 × 10ⁿ. Kagi uses the unrounded % as its reversal amount.
 
+## D33 — MotiveWave strategies: documented rules, stated fill-ins (session 8)
+Ten strategies were ported where docs.motivewave.com gives the indicator and the signal. Where a page names "guides" without values (Coppock, Ease of Movement, Center of Gravity, Fisher), Veltrix uses the zero line (or the re-centred COG middle) and says so in the strategy description; Fisher uses Ehlers' 1-bar signal lag. Strategies whose formulas were not published (Twiggs, RVI, SMI Ergodic, Starc, Mass Index, DPO, Price Zone) were not invented. Every ported strategy is checked for determinism and for no look-ahead (a run on the first 1,000 bars equals the first 1,000 bars of the full run).
+
+## D34 — Zip with the OS tar instead of a zip library
+Windows 10+ ships bsdtar (`System32\tar.exe`), which writes zip archives; macOS/Linux use `tar -czf`. The System32 path is explicit because Git's GNU tar can shadow it on PATH and reads `C:` as a remote host (it failed exactly that way on this machine).
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
