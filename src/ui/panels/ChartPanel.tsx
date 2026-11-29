@@ -4,6 +4,8 @@ import { useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, ticks, timeTicks, vline } from '../canvas/draw';
 import { STUDIES, heikinAshi } from '../../engines/indicators';
 import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
+import { bigTrades } from '../../engines/tape';
+import { useSession } from '../hooks';
 import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
 import { INTERVALS, INTERVAL_MS, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
@@ -23,7 +25,7 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string };
+type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
@@ -46,6 +48,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [showVol, setShowVol] = useSetting(st, update, 'vol', true);
   const [renkoPct, setRenkoPct] = useSetting(st, update, 'renkoPct', 0.25);
   const [pfRev, setPfRev] = useSetting(st, update, 'pfRev', 3);
+  // MotiveWave Big Trades on the candle chart (from the instrument's live + backfilled trades)
+  const [bigOn, setBigOn] = useSetting(st, update, 'bigOn', false);
+  const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', '5, 10, 25, 50, 100');
+  const { s: tradeSes } = useSession(bigOn ? chosen : null);
   const [lbN, setLbN] = useSetting(st, update, 'lbN', 3);
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
   const [addOpen, setAddOpen] = useState(false);
@@ -357,6 +363,25 @@ export default function ChartPanel({ p, update }: PanelProps) {
         hline(ctx, y1, 0, plotW, d.color ?? C.acc2);
         continue;
       }
+      if (d.kind === 'note') {
+        // text note anchored at a time/price
+        ctx.font = `11px ${SANS}`;
+        const tw = ctx.measureText(d.text ?? '').width;
+        ctx.fillStyle = 'rgba(20,24,32,0.9)';
+        ctx.fillRect(x1 + 6, y1 - 16, tw + 10, 18);
+        ctx.strokeStyle = C.acc2;
+        ctx.strokeRect(x1 + 6.5, y1 - 15.5, tw + 9, 17);
+        ctx.fillStyle = C.acc2;
+        ctx.beginPath();
+        ctx.arc(x1, y1, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = C.tx;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(d.text ?? '', x1 + 11, y1 - 7);
+        ctx.textBaseline = 'alphabetic';
+        continue;
+      }
       if (d.kind === 'avwap') {
         // anchored VWAP from the bar containing t1 (typical-price weighting), ±1σ / ±2σ bands
         const ai = Math.min(n - 1, tIndex(d.t1));
@@ -399,6 +424,75 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ctx.fillStyle = 'rgba(245,181,68,0.08)';
         ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
         ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+      } else if (d.kind === 'fibext') {
+        // Fibonacci extension of the A→B move, projected from A in the direction of the move
+        ctx.beginPath();
+        ctx.setLineDash([2, 3]);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (const lv of [1, 1.272, 1.414, 1.618, 2, 2.618]) {
+          const pv = d.p1 + (d.p2 - d.p1) * lv;
+          hline(ctx, Y(pv), Math.max(x1, x2), plotW, lv === 1.618 ? C.acc2 : 'rgba(143,123,255,0.6)', [3, 3]);
+          ctx.fillStyle = C.vio;
+          ctx.font = `9.5px ${MONO}`;
+          ctx.textAlign = 'left';
+          ctx.fillText(`ext ${lv} ${pv.toFixed(2)}`, Math.max(x1, x2) + 2, Y(pv) - 3);
+        }
+      } else if (d.kind === 'channel') {
+        // parallel channel: the drawn line is the axis; width = largest high above / low below it between the points
+        const i1 = Math.min(n - 1, tIndex(Math.min(d.t1, d.t2))),
+          i2 = Math.min(n - 1, tIndex(Math.max(d.t1, d.t2)));
+        const slope = d.t2 !== d.t1 ? (d.p2 - d.p1) / (d.t2 - d.t1) : 0;
+        const at = (t: number) => d.p1 + slope * (t - d.t1);
+        let up = 0,
+          dn = 0;
+        for (let i = i1; i <= i2; i++) {
+          up = Math.max(up, bars[i].h - at(bars[i].t));
+          dn = Math.max(dn, at(bars[i].t) - bars[i].l);
+        }
+        const tEnd = toData(plotW - 1, 0)?.t ?? d.t2;
+        const xEnd = X(idxOfT(tEnd));
+        for (const [off, col, dash] of [
+          [0, 'rgba(245,181,68,0.5)', [4, 4]],
+          [up, C.acc2, []],
+          [-dn, C.acc2, []],
+        ] as const) {
+          ctx.strokeStyle = col;
+          ctx.setLineDash([...dash]);
+          ctx.beginPath();
+          ctx.moveTo(x1, Y(d.p1 + off));
+          ctx.lineTo(xEnd, Y(at(tEnd) + off));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(245,181,68,0.05)';
+        ctx.beginPath();
+        ctx.moveTo(x1, Y(d.p1 + up));
+        ctx.lineTo(xEnd, Y(at(tEnd) + up));
+        ctx.lineTo(xEnd, Y(at(tEnd) - dn));
+        ctx.lineTo(x1, Y(d.p1 - dn));
+        ctx.fill();
+      } else if (d.kind === 'gann') {
+        // Gann fan from point 1; the drag defines the 1×1 angle (price per unit of time)
+        const slope = d.t2 !== d.t1 ? (d.p2 - d.p1) / (d.t2 - d.t1) : 0;
+        const tEnd = toData(plotW - 1, 0)?.t ?? d.t2;
+        const xEnd = X(idxOfT(tEnd));
+        for (const [lab, r] of [['8×1', 8], ['4×1', 4], ['3×1', 3], ['2×1', 2], ['1×1', 1], ['1×2', 1 / 2], ['1×3', 1 / 3], ['1×4', 1 / 4], ['1×8', 1 / 8]] as const) {
+          const pe = d.p1 + slope * r * (tEnd - d.t1);
+          ctx.strokeStyle = r === 1 ? C.acc2 : 'rgba(90,169,255,0.55)';
+          ctx.lineWidth = r === 1 ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(xEnd, Y(pe));
+          ctx.stroke();
+          ctx.fillStyle = r === 1 ? C.acc2 : C.info;
+          ctx.font = `9px ${MONO}`;
+          ctx.textAlign = 'right';
+          ctx.fillText(lab, xEnd - 2, Y(pe) - 2);
+        }
+        ctx.lineWidth = 1;
       } else if (d.kind === 'fib') {
         for (const lv of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]) {
           const pv = d.p2 + (d.p1 - d.p2) * lv;
@@ -408,6 +502,22 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.textAlign = 'left';
           ctx.fillText(`${lv} ${pv.toFixed(2)}`, Math.min(x1, x2) + 2, Y(pv) - 3);
         }
+      }
+    }
+    if (bigOn && tradeSes && tradeSes.store.length && !PRICE_ONLY.includes(ctype)) {
+      const tiers = bigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+      const ivl = INTERVAL_MS[interval] ?? 60000;
+      const bt = bigTrades(tradeSes.store, bars[firstIdx].t, bars[lastIdx].t + ivl, 250, tiers).sort((a, b) => a.tier - b.tier).slice(-500);
+      for (const b of bt) {
+        const r = 3 + (b.tier / Math.max(1, tiers.length - 1)) * 10;
+        const x = X(idxOfT(b.t)),
+          y = Y(b.price);
+        ctx.fillStyle = b.side > 0 ? C.buyA(0.4) : C.sellA(0.4);
+        ctx.strokeStyle = b.side > 0 ? C.buy : C.sell;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
       }
     }
     ctx.restore();
@@ -563,6 +673,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
       if (tool === 'hline' || tool === 'avwap') {
         setDrawings([...drawings, { kind: tool, t1: d.t, p1: d.p }]);
         setTool('none');
+      } else if (tool === 'note') {
+        const text = window.prompt('Note text');
+        if (text) setDrawings([...drawings, { kind: 'note', t1: d.t, p1: d.p, text: text.slice(0, 120) }]);
+        setTool('none');
       } else V.pending = { kind: tool, t1: d.t, p1: d.p, t2: d.t, p2: d.p };
       return;
     }
@@ -653,11 +767,22 @@ export default function ChartPanel({ p, update }: PanelProps) {
           </label>
         )}
         <Check v={log} set={setLog} label="log" />
+        <Check v={bigOn} set={setBigOn} label="big trades" title="MotiveWave Big Trades: merged same-price/same-side prints (250 ms) ≥ the first tier, circles by tier — from the trades loaded in this session" />
+        {bigOn && (
+          <label title="size tiers (base units, ascending)">
+            <input value={bigTiers} onChange={(e) => setBigTiers(e.target.value)} style={{ width: 96 }} />
+          </label>
+        )}
         <Check v={showVol} set={setShowVol} label="vol" />
         <span className="sep" />
-        {(['hline', 'trend', 'rect', 'fib', 'avwap'] as const).map((t) => (
-          <button key={t} className={tool === t ? 'on' : 'ghost'} onClick={() => setTool(tool === t ? 'none' : t)} title={`Draw ${t}`}>
-            {{ hline: '—', trend: '╱', rect: '▭', fib: 'Fib', avwap: 'AVWAP' }[t]}
+        {(['hline', 'trend', 'rect', 'channel', 'fib', 'fibext', 'gann', 'note', 'avwap'] as const).map((t) => (
+          <button
+            key={t}
+            className={tool === t ? 'on' : 'ghost'}
+            onClick={() => setTool(tool === t ? 'none' : t)}
+            title={{ hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Parallel channel: drag the axis; width fits the highs/lows between the points', fib: 'Fibonacci retracement', fibext: 'Fibonacci extension: drag A→B, levels projected beyond B', gann: 'Gann fan: drag sets the 1×1 angle', note: 'Text note', avwap: 'Anchored VWAP' }[t]}
+          >
+            {{ hline: '—', trend: '╱', rect: '▭', channel: '⫽', fib: 'Fib', fibext: 'FibX', gann: 'Gann', note: '✎', avwap: 'AVWAP' }[t]}
           </button>
         ))}
         {drawings.length > 0 && (
