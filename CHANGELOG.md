@@ -4,6 +4,15 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.12.0 (2026-11-29): Swing profiles, ten strategies, replay controls
+
+- Swing profiles, peaks and valleys
+- Big trades in tiers
+- Developing POC and value area
+- Ten published MotiveWave strategies
+- Replay: jump by trades, skip empty periods
+- Zip of the portable build
+
 ## 0.11.1 (2026-11-29): End-to-end tests without window focus
 
 - End-to-end tests no longer depend on window focus

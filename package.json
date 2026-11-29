@@ -1,6 +1,6 @@
 {
   "name": "veltrix",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "private": true,
   "description": "VELTRIX \u2014 professional crypto order-flow, derivatives and quantitative research workstation",
   "type": "module",
