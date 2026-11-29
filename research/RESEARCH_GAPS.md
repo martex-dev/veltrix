@@ -5,7 +5,7 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 ## Bookmap
 - [x] Iceberg Orders Tracker, VWAP/POC, Run modes, Columns, Indicator display (session 4)
 - [ ] Anchored VWAP add-on page, keyboard hotkeys appendix
-- [ ] Colour settings, Indicators display settings, Multibook customizer, Absorption indicator, Liquidity Tracker, Market Pulse, DOM Pro, Tradermap Pro
+- [ ] Colour settings, Indicators display settings, Multibook customizer, Absorption indicator, Liquidity Tracker, Market Pulse, DOM Pro, Tradermap Pro (session 8: knowledge base is client-rendered; needs a browser to read)
 - [ ] Bookmap API (L0/L1 add-on API) documentation
 
 ## Sierra Chart
@@ -13,7 +13,8 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 - [x] Pullback Column definition read verbatim (session 5): VAP since the last bar's latest new high/low, resets on new extreme or new bar, up to 3 columns, drawn after the last bar; historical High/Low Pullback Ask/Bid Vol Diff need "Historical Pullback Data"
 - [x] Colouring-method names confirmed from the doc's table of contents (20 background methods + None; same 20 for text)
 - [x] TPO Profile Chart and Volume by Price input lists (session 7; page tails summarised)
-- [ ] Market Depth Historical Graph, Chart Replay, Trade simulation, Spreadsheets, ACSIL
+- [x] Market Depth Historical Graph, Chart Replay (session 8)
+- [ ] Trade simulation, Spreadsheets, ACSIL
 - [ ] DOM per-column descriptions (GlobalTradeSettings full text)
 
 ## Jigsaw
@@ -23,7 +24,8 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 
 ## MotiveWave
 - [x] DOM Power, Big Trades, Iceberg Tracker, strategy list (session 7, docs.motivewave.com)
-- [ ] Per-strategy pages, Fibonacci/Gann/harmonic drawing tools, Speed Gauge, docking/workspaces, alerts
+- [x] Per-strategy pages for 19 strategies (session 8; formulas missing for Twiggs, RVI, SMI Ergodic, Starc, Mass Index, DPO, Price Zone)
+- [ ] Fibonacci/Gann/harmonic drawing tools, Speed Gauge, docking/workspaces, alerts
 
 ## DeepCharts
 - [x] deep-print, deep-stats, stop-spotter, speed-of-tape, imbalance-tracker, imbalance-rejector, unfinished-auction, dynamic-poc, divergence-detector (session 4)

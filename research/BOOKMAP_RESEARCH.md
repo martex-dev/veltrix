@@ -74,3 +74,6 @@ Free "Digital" plan covers crypto. MBO bundle (icebergs, Tradermap, Market Pulse
 | POC / VWAP lines from columns | POC & VWAP drawn from session or chart-range column data | existing VAP / VWAP |
 | Column reset | now / scheduled / conditional (level idle > N ms) / double-click | DOM clear buttons |
 | Run modes | Live, local simulation on live data, Replay (feed files; slider, speed, pause, skip to next data point) | existing |
+
+## Session-8 attempt
+- bookmap.com/knowledgebase/ renders client-side (only the page title is served) and /knowledgebase/docs/Addons-Absorption-Indicator returns 404 — the add-on pages (Absorption, Liquidity Tracker, Market Pulse, DOM Pro) are not readable without a browser session; left as a gap.

@@ -52,3 +52,17 @@ All analytical features reproducible. Elliott Wave auto-count is heuristic (zig-
 - **Big Trades** (A–B studies): trades ≥ a minimum size from tick data; *Aggregate Period (ms)* merges same-price, same-aggressor prints inside the window; up to **5 minimum-size tiers**; outline circle / rectangle / rounded / none; separate font & colours for @ask and @bid; shapes sized by volume, larger drawn on top; caps of 25k computed / 500 drawn.
 - **Iceberg Tracker** (I–J studies): needs **MBO with fill ids (Rithmic only)**; flags a price after *Min Fills* fills of at least *Min Fill Qty*; red line = hidden seller (ask), green = hidden buyer (bid); fill markers, fill counts, up to 3 alert size thresholds per side. → Crypto: only Coinbase exposes order ids publicly (Veltrix already tracks fills of known resting orders, D19); Binance/Bybit/OKX icebergs stay heuristic.
 - **Strategies**: ~30 built-in, indicator-based (MA Cross, PSAR, Fisher Transform, Vortex, Coppock, Elder Ray, Klinger, Twiggs Money Flow, VIDYA, Three-Bar Inside Bar, …) with Automatic/Manual modes, trade lots, two session windows, close-on-session-end; Trade Manager with up to 3 exits + stop. No order-flow strategies in the list.
+
+## Session-8 additions (docs.motivewave.com/strategies/*.md and studies/o-p, e-f, u-v, c-d, k-l)
+Common strategy shell: signals are the study's BUY/SELL on the last complete bar; in both-direction mode buy when position ≤ 0 and sell when ≥ 0 (stop-and-reverse on DSS, Starc, Klinger, Vortex, Elder Ray).
+- **PSAR**: Wilder SAR, AF 0.02 → max 0.2 step 0.02; exit long when low ≤ SAR, reverse short when high ≥ SAR.
+- **Vortex** (21): VI+ = Σ|H − L₋₁| / ΣTR, VI− = Σ|L − H₋₁| / ΣTR; buy VI+ crossing above VI−, sell below.
+- **Coppock**: WMA(10) of ROC(14) + ROC(11); buy below the bottom guide and rising, sell above the top guide and falling.
+- **Elder Ray**: MA = EMA(midpoint, 13); bull = H − MA, bear = L − MA; buy when MA rising and bear < 0 and rising; sell when MA falling and bull > 0 and falling.
+- **Klinger**: volume force VF from trend/dm/cm; KO = EMA(VF,34) − EMA(VF,55), signal EMA(KO,13); buy/sell on KO crossing the signal.
+- **Three Bar Inside Bar**: long when close > prior close now and two bars ago with an inside prior bar (short mirrored); stop loss 0.75 % (profit target 0.75 % computed but unused); stop-and-reverse.
+- **Center of Gravity** (10, signal EMA 5): COG = 100·Σ(price·weight)/Σprice; buy when COG crosses above signal below the bottom guide, sell crossing below above the top guide.
+- **Ease of Movement**: midpoint move ÷ (volume/(H−L)), smoothed; buy below the bottom guide and rising, sell above the top guide and falling.
+- **VIDYA2**: VIDYA α 0.2 and 0.04 (period 20, ratio = σ/MA(σ)); buy VIDYA1 crossing above VIDYA2, sell below.
+- **Fisher Transform** (10, signal lag 2): buy/sell on Fisher crossing its lagged value beyond the guides.
+- Formulas NOT found on the pages read: Twiggs Money Flow, RVI, SMI Ergodic, Starc Bands, Mass Index, DPO, Price Zone ("code on request"), DSS and Dynamic Momentum signal rules.
