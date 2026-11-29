@@ -23,6 +23,8 @@ export function PaperPanel({ p, update }: PanelProps) {
   const { s } = useSession(symbol);
   useVersion(() => paper.version + (s ? Math.floor(s.version / 20) : 0), 300);
   const [side, setSide] = useState<OrdSide>('buy');
+  const force = () => paper.configChanged();
+  const au = paper.automation;
   const [type, setType] = useSetting<OrderType>(p.settings, update, 'type', 'limit');
   const [qty, setQty] = useSetting(p.settings, update, 'qty', 0.01);
   const [px, setPx] = useState(0);
@@ -273,31 +275,57 @@ export function PaperPanel({ p, update }: PanelProps) {
             <div className="kv card">
               <span>Start balance</span>
               <span>
-                <Num value={paper.cfg.startBalance} step={1000} w={90} onChange={(v) => (paper.cfg.startBalance = v)} />
+                <Num value={paper.cfg.startBalance} step={1000} w={90} onChange={(v) => ((paper.cfg.startBalance = v), paper.configChanged())} />
               </span>
               <span>Leverage (margin calc)</span>
               <span>
-                <Num value={paper.cfg.leverage} step={1} w={60} onChange={(v) => (paper.cfg.leverage = v)} />
+                <Num value={paper.cfg.leverage} step={1} w={60} onChange={(v) => ((paper.cfg.leverage = v), paper.configChanged())} />
               </span>
               <span>Maker fee bps</span>
               <span>
-                <Num value={paper.cfg.makerBps} step={0.5} w={60} onChange={(v) => (paper.cfg.makerBps = v)} />
+                <Num value={paper.cfg.makerBps} step={0.5} w={60} onChange={(v) => ((paper.cfg.makerBps = v), paper.configChanged())} />
               </span>
               <span>Taker fee bps</span>
               <span>
-                <Num value={paper.cfg.takerBps} step={0.5} w={60} onChange={(v) => (paper.cfg.takerBps = v)} />
+                <Num value={paper.cfg.takerBps} step={0.5} w={60} onChange={(v) => ((paper.cfg.takerBps = v), paper.configChanged())} />
               </span>
               <span>Max order qty</span>
               <span>
-                <Num value={paper.cfg.limits.maxOrderQty} w={70} onChange={(v) => (paper.cfg.limits.maxOrderQty = v)} />
+                <Num value={paper.cfg.limits.maxOrderQty} w={70} onChange={(v) => ((paper.cfg.limits.maxOrderQty = v), paper.configChanged())} />
               </span>
               <span>Max position notional $</span>
               <span>
-                <Num value={paper.cfg.limits.maxPositionNotional} step={10000} w={100} onChange={(v) => (paper.cfg.limits.maxPositionNotional = v)} />
+                <Num value={paper.cfg.limits.maxPositionNotional} step={10000} w={100} onChange={(v) => ((paper.cfg.limits.maxPositionNotional = v), paper.configChanged())} />
               </span>
               <span>Max daily loss $</span>
               <span>
-                <Num value={paper.cfg.limits.maxDailyLoss} step={500} w={90} onChange={(v) => (paper.cfg.limits.maxDailyLoss = v)} />
+                <Num value={paper.cfg.limits.maxDailyLoss} step={500} w={90} onChange={(v) => ((paper.cfg.limits.maxDailyLoss = v), paper.configChanged())} />
+              </span>
+            </div>
+            <div className="kv card" role="group" aria-label="Order automation">
+              <span title="Bookmap Execution Pro-style automation, evaluated on every trade. Protective stops (bracket SL or reduce-only stops) only ever move in the position's favour.">
+                <b>Order automation</b>
+              </span>
+              <span className="dim">ticks · 0 = off</span>
+              <span>Breakeven after N ticks in favour</span>
+              <span>
+                <Num value={au.breakevenTicks} min={0} w={60} title="Breakeven trigger (ticks)" onChange={(v) => ((au.breakevenTicks = v), force())} />
+              </span>
+              <span>… stop to entry + N ticks</span>
+              <span>
+                <Num value={au.breakevenPlus} min={-1000} w={60} title="Breakeven offset (ticks)" onChange={(v) => ((au.breakevenPlus = v), force())} />
+              </span>
+              <span>Trail after N ticks in favour</span>
+              <span>
+                <Num value={au.trailTrigger} min={0} w={60} title="Trailing trigger (ticks)" onChange={(v) => ((au.trailTrigger = v), force())} />
+              </span>
+              <span>… N ticks behind the best price</span>
+              <span>
+                <Num value={au.trailTicks} min={0} w={60} title="Trailing distance (ticks)" onChange={(v) => ((au.trailTicks = v), force())} />
+              </span>
+              <span>When flat</span>
+              <span>
+                <Check v={au.cancelAllOnFlat} set={(b) => ((au.cancelAllOnFlat = b), force())} label="cancel all orders on the symbol" />
               </span>
             </div>
             <button onClick={() => confirm('Reset the simulated account? All simulated orders, fills and positions are cleared.') && paper.reset()}>Reset simulated account</button>
@@ -324,6 +352,7 @@ export function AlertsPanel({ p }: PanelProps) {
   const [windowMs, setWindowMs] = useState(1000);
   const [levels, setLevels] = useState(3);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
+  const [unit, setUnit] = useState<'tape' | 'trade'>('tape');
   void p;
   return (
     <>
@@ -337,7 +366,19 @@ export function AlertsPanel({ p }: PanelProps) {
           <option value="funding-above">Funding ≥ %</option>
           <option value="funding-below">Funding ≤ %</option>
           <option value="burst">Burst (Bookmap): absorption / sweep / iceberg / stop</option>
+          <option value="large">Large trades (Bookmap): tape or trade ≥ size</option>
         </select>
+        {kind === 'large' && (
+          <>
+            <label title="size threshold (base units)">
+              size≥ <Num value={value} step={0.1} min={0} w={60} onChange={setValue} />
+            </label>
+            <Seg value={unit} options={['tape', 'trade']} onChange={setUnit} labels={{ tape: 'Whole tapes', trade: 'Individual trades' }} label="Alert on" />
+            <span className="dim" title="A tape is all fills of one aggressive order: by taker order id on Coinbase (observed), elsewhere fills with the same side and matching timestamp (reconstructed).">
+              {unit === 'tape' ? (symbol.startsWith('COINBASE:') ? 'tapes by order id' : 'tapes reconstructed') : ''}
+            </span>
+          </>
+        )}
         {kind === 'burst' && (
           <>
             <select value={burstKind} onChange={(e) => setBurstKind(e.target.value as any)} title="absorption = one price & side; sweep = all prices of one side on ≥ N levels; iceberg/stop = Veltrix heuristics">
@@ -390,7 +431,7 @@ export function AlertsPanel({ p }: PanelProps) {
           </>
         )}
         <Check v={repeat} set={setRepeat} label="repeat" />
-        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}) })}>
+        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}), ...(kind === 'large' ? { unit, repeat: true } : {}) })}>
           + Add alert
         </button>
         <span className="grow" />
@@ -416,7 +457,7 @@ export function AlertsPanel({ p }: PanelProps) {
                   </td>
                   <td>{r.symbol.split(':')[1]}</td>
                   <td>
-                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
+                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'large' ? `large ${r.unit ?? 'tape'} ≥ ${r.value}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
                     {r.repeat ? ' ↻' : ''}
                   </td>
                   <td className="dim">{r.lastFired ? fmtTime(r.lastFired) : '—'}</td>
