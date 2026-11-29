@@ -20,6 +20,8 @@ export interface FlowEvent {
   /** 'observed' = directly in exchange data; 'heuristic' = inferred */
   certainty: 'observed' | 'heuristic';
   detail: string;
+  /** stop-run: volume of the sweep that started it (size = ticks moved) */
+  vol?: number;
 }
 
 let EID = 1;
@@ -85,7 +87,7 @@ export class FlowDetector {
     this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, stopRunWindowMs: 5000, stopRunTicks: 10, refillMs: 300, refillCount: 3, ...o };
   }
 
-  private sweeps: { ts: number; side: 'buy' | 'sell'; price: number; levels: number }[] = [];
+  private sweeps: { ts: number; side: 'buy' | 'sell'; price: number; levels: number; vol: number }[] = [];
   /** last passive execution time and refill counter per level (key pi*2+side) */
   private lastExec = new Map<number, number>();
   private refills = new Map<number, { n: number; since: number; exec: number }>();
@@ -151,7 +153,7 @@ export class FlowDetector {
     if (p.levels >= this.opts.sweepLevels) {
       const end = p.side === 'buy' ? p.pHi : p.pLo;
       this.push({ ts: p.ts, kind: 'sweep', side: p.side, price: end, size: p.size, certainty: 'observed', detail: `swept ${p.levels} levels ${p.pLo}→${p.pHi} in one match` });
-      this.sweeps.push({ ts: p.ts, side: p.side, price: end, levels: p.levels });
+      this.sweeps.push({ ts: p.ts, side: p.side, price: end, levels: p.levels, vol: p.size });
       if (this.sweeps.length > 50) this.sweeps.shift();
     }
   }
@@ -169,7 +171,7 @@ export class FlowDetector {
       if (ts - s.ts > this.opts.stopRunWindowMs) continue;
       const moved = s.side === 'buy' ? (price - s.price) / tick : (s.price - price) / tick;
       if (moved >= this.opts.stopRunTicks) {
-        this.push({ ts, kind: 'stop-run', side: s.side, price, size: moved, certainty: 'heuristic', detail: `${s.levels}-level ${s.side} sweep at ${s.price} extended ${moved.toFixed(0)} ticks within ${((ts - s.ts) / 1000).toFixed(1)} s (stops likely triggered)` });
+        this.push({ ts, kind: 'stop-run', side: s.side, price, size: moved, vol: s.vol, certainty: 'heuristic', detail: `${s.levels}-level ${s.side} sweep at ${s.price} extended ${moved.toFixed(0)} ticks within ${((ts - s.ts) / 1000).toFixed(1)} s (stops likely triggered)` });
       } else keep.push(s);
     }
     this.sweeps = keep;
