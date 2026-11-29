@@ -8,7 +8,8 @@ Honest list of what has **not** yet been read. Next research sessions should sta
 - [x] Absorption, Sweeps, Liquidity Tracker, Stops & Icebergs Sub-Chart (session 9, read in a browser)
 - [x] Liquidity Marker, Outside Liquidity (session 10)
 - [x] DOM Pro, Trade Impact (session 11)
-- [ ] Colour settings, Indicators display settings, Multibook customizer, Market Pulse, Tradermap Pro, Large Trades Alert, Trading Statistics, Correlation Tracker, Execution Pro
+- [x] Tradermap Pro, Trading Statistics (session 12)
+- [ ] Colour settings, Indicators display settings, Multibook customizer, Market Pulse, Large Trades Alert, Correlation Tracker, Execution Pro
 - [ ] Bookmap API (L0/L1 add-on API) documentation
 
 ## Sierra Chart
