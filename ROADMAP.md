@@ -33,12 +33,19 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Tick backtests (run, sweep, walk-forward, batch) in a Web Worker with a stop button.
 - ✅ End-to-end smoke suite on the real desktop app (`npm run e2e`, also `--packaged`); fixed the ＋ menu missing Multibook/Replay.
 
-## Next (v0.7)
-1. **Research gaps**: Sierra TPO / VbP verbatim inputs, MotiveWave strategies & DOM Power, Jigsaw Auction Vista settings, DeepCharts deep-profile / DeepGamma — then build what they reveal.
-2. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
-3. **Charts**: point & figure, Kagi, three-line break; aggregated / cumulative depth view on the heatmap.
-4. Portfolio-level (multi-asset) bar backtests.
-5. Extend the E2E suite to replay (record → replay → seek determinism) and the command line.
+## Done in session 7
+- ✅ Research: Sierra TPO & VbP input lists, MotiveWave DOM Power / Big Trades / Iceberg Tracker / strategy list, DeepCharts profile list & DeepGamma (paid SPX data); Jigsaw Auction Vista pages gone (404).
+- ✅ Point & Figure, Kagi, line-break charts; cumulative depth column on the heatmap.
+- ✅ Portfolio backtests (PORT) with rebalancing, attribution and correlation.
+- ✅ DOM Power (DOMP); TPO poor high/low + IB extensions; VbP bid/ask volume types and mean ± σ bands.
+- ✅ E2E: command line and replay determinism (10 checks).
+
+## Next (v0.8)
+1. **Profiles**: peaks & valleys with sensitivity, developing POC/VA, swing (zig-zag) profiles (Sierra VbP "Based on Zig Zag", DeepCharts Deep Swing Profile), "specified volume per profile".
+2. **Big Trades** tiers (MotiveWave: aggregate window, up to 5 size tiers) on heatmap and chart.
+3. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
+4. Remaining research: Sierra Market Depth Historical Graph & Chart Replay, MotiveWave per-strategy pages & drawing tools, DeepCharts help-center profile inputs, Bookmap add-on pages.
+5. Strategy library: port the indicator strategies MotiveWave ships (PSAR, Fisher, Vortex, Coppock, Elder Ray…) to the bar backtester.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

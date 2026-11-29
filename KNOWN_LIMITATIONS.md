@@ -36,5 +36,8 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Desktop packaging | `npm run package` produces a portable folder for the current OS; not code-signed, no installer (MSI/DMG), no custom icon, no auto-update. |
 | Performance | Bar-backtest optimisation and all tick-backtest jobs run in Web Workers; live engines (book, footprint, heatmap) stay on the main thread by design (D29). |
 | Testing | E2E smoke suite needs internet (live public data) and checks rendering by the absence of crashed panels and exceptions, not pixels. |
+| Price-only charts | P&F, Kagi and line break are built from candles (Binance klines), not ticks: within a bar the order of high and low is unknown; Kagi and line break use closes. |
+| Portfolio backtests | Same strategy and parameters on every sleeve; rebalancing transfers are free; Binance USDT markets only; funding uses a constant 0.01 %/8 h on perps. |
+| DOM Power | Limited to the ±3 % band the heatmap records; history starts when the session connected. |
 | Accessibility | Canvas panels are not screen-reader accessible. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |

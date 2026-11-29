@@ -87,6 +87,15 @@ Playwright would add a large browser download. The desktop app already embeds Ch
 ## D29 — Live footprint rebuilds stay on the main thread
 Measured: a 500k-trade rebuild with imbalance analysis takes ≈19 ms and incremental updates are O(1) per trade (TESTING.md › Performance). Moving it to a worker would force every overlay to work from serialised bars for no visible gain, so it stays where the panels can read bars directly.
 
+## D30 — Portfolio P&L attribution excludes rebalancing transfers (session 7)
+When sleeves are rebalanced, capital moves between them. Measuring a sleeve's P&L as end value − start value counted that transfer as profit (a live run showed ETH at +5.8 % own return but $13K "P&L" on a $25K sleeve). Each sleeve now accumulates only its return-driven changes ((raw equity change) × current scale); the sleeve P&Ls sum exactly to the portfolio P&L (unit-tested).
+
+## D31 — DOM Power is computed from the recorded heatmap columns
+MotiveWave records DOM Power from the moment the study opens. Veltrix already samples the whole book (±3 %) every 250 ms into the heatmap history, so DOM Power covers everything since the session connected and needs no second recorder. Depth beyond the heatmap range (±3 %) is not included.
+
+## D32 — Point & Figure box sizes are rounded to readable steps
+A box of "0.25 % of price" gives levels like 147.33; P&F levels are meant to be read, so the box is rounded to 1, 2, 2.5 or 5 × 10ⁿ. Kagi uses the unrounded % as its reversal amount.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

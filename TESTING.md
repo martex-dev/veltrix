@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 156 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run e2e` — 8 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 167 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -16,6 +16,8 @@
 | `deepIndicators.test.ts` (6) | Dynamic POC rolling window; zig-zag confirmation index; divergence (volume/delta) incl. no-look-ahead; stop-spotter rule conjunction; imbalance rejector at swing highs | Hand-built bars |
 | `fpColors.test.ts` (5) | All 20 Sierra colouring method names render every cell; diagonal difference sign/size; percentage scaling; "actual" threshold saturation and auto scale; separate bid/ask halves | Hand calculations |
 | `tbtWorker.test.ts` (2) | Worker handler loads a recording itself (fake IndexedDB) and returns exactly the in-thread result; cached events reused by the next job; batch; error reporting | In-thread run as oracle |
+| `altCharts.test.ts` (5) | Point & Figure columns and reversals on a box grid, first-column volume; Kagi reversals and yang/yin flips at shoulders/waists; 3-line and 1-line break reversals | Hand-built candles |
+| `portfolio.test.ts` (4) | Weight split, cash strategy stays flat, combined equity = sum of standalone sleeves, union timeline with late-starting assets, rebalancing, P&L attribution sums to portfolio P&L | Standalone single-asset runs as oracle |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -45,6 +47,12 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 7 (2026-11-29)
+- E2E suite extended to 10 checks (command line `MB ETH` → Binance+Bybit+OKX book; replay download of 5 min of BTC trades, +1m ×2, rewind, +1m ×2 → identical state); 10/10.
+- Charts: P&F (X/O columns), Kagi (yang/yin), line break rendered on live BTC 5m candles.
+- Heatmap cumulative depth column (staircase, in-view totals, bid share); DOM Power panel since connect; TPO poor low marked on a live 30-min profile.
+- Portfolio backtest BTC:2/ETH:1/SOL:1, 1,500 × 4h, monthly rebalance: correlation matrix ρ(BTC,ETH)=0.48; found and fixed the rebalancing-transfer attribution bug (D30).
 
 ## Live verification, session 6 (2026-11-29)
 - Split profiles: five 5-minute BTC profiles with their own POCs; click + shift-click merged three into one composite (⊕), "unmerge all" restored them.
