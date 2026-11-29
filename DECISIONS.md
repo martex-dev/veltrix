@@ -108,6 +108,12 @@ The knowledge base is rendered client-side, so it was read in a real browser. Ab
 ## D36 — Window icon without native tooling
 `scripts/make-icon.mjs` rasterises the favicon design with signed-distance anti-aliasing and writes a PNG with Node's zlib. Electron uses it for windows and the taskbar; embedding it in the .exe resources would need rcedit (a download), so the file icon stays Electron's.
 
+## D37 — Alerts on drawings are evaluated in time, not on screen (session 10)
+A trend-line alert compares each trade with the line's value at that trade's timestamp (the line is extended to the right as a ray and does not exist before its first point), so a rising line can be crossed by a flat price. Alert rules live in the main window's store; pop-outs do not offer the button because their separate alert store could overwrite the main window's saved rules.
+
+## D38 — Liquidity Marker ranks changes inside the visible prices
+The first live test showed the top-N changes were large walls far outside the view, so nothing was drawn. Bookmap marks what is on the heatmap, so only rows inside the visible price range compete for the top N. Outside Liquidity shows "no book recorded" at a left edge earlier than the first recorded column instead of silently using a later column.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

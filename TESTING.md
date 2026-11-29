@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 194 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 201 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -20,6 +20,7 @@
 | `portfolio.test.ts` (4) | Weight split, cash strategy stays flat, combined equity = sum of standalone sleeves, union timeline with late-starting assets, rebalancing, P&L attribution sums to portfolio P&L | Standalone single-asset runs as oracle |
 | `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
+| `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -49,6 +50,11 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 10 (2026-11-29)
+- Bookmap Liquidity Marker and Outside Liquidity read in Chrome; heatmap markers (+20.2 / −12.4 …) inside the view after restricting the top N to visible rows (first attempt drew nothing — D38); Outside Liquidity ask 2,592 / bid 3,462 / Δ +870 at the right edge, "no book recorded" at the left.
+- Chart: horizontal line drawn, selected, alert attached (rule created), dragged (line and alert moved to 59,247), deleted with the Delete key (rule removed — checked in localStorage; a test-time `import()` after hot reload returned a second module copy and showed stale state).
+- Accessibility: 7 workspace tabs and 10 panel tabs exposed as ARIA tabs, ArrowRight moved selection and focus, panels are named regions, no unnamed buttons.
 
 ## Live verification, session 9 (2026-11-29)
 - Bookmap knowledge base read in Chrome (Absorption, Sweeps, Liquidity Tracker, Stops & Icebergs).

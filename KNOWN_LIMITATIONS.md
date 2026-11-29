@@ -42,6 +42,6 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | MotiveWave strategies | 10 of ~30 ported (only those with published rules); guide levels the docs leave unspecified use the zero line; default parameters only in PORT. |
 | Swing profiles | Zig-zag runs on the trades loaded in the session; a swing older than the backfill cannot be found. |
 | Bookmap add-ons | Absorption/Sweeps automatic thresholds use the last 5 min before now for the whole view; Stops & Icebergs lines come from MBP heuristics; Liquidity Tracker covers the heatmap's ±3 % band without order-size filtering. |
-| Drawing tools | Drawings cannot be selected/edited after placement (clear all only); notes use the browser prompt. |
-| Accessibility | Canvas panels are not screen-reader accessible. |
+| Drawing tools | Drawings move as a whole (no per-point handles yet); notes use the browser prompt; alerts only for horizontal and trend lines. |
+| Accessibility | Tabs, segmented controls, panel regions and alerts are keyboard/ARIA accessible; canvas contents (heatmap, footprint, charts) are not described to screen readers and many settings are pointer-first. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |

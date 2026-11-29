@@ -52,12 +52,18 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Drawing tools: channel, Fib extension, Gann fan, notes. PORT parameters + optimisation. Big Trades on chart and footprint.
 - ✅ Window/taskbar icon.
 
-## Next (v1.0)
-1. Drawing editing (select, move, delete one), drawing templates; alerts on drawings (price crosses a trend line/channel).
-2. Alerts: burst alerts with message templates (Bookmap ${type} ${side} ${size} …) for Absorption/Sweeps/Stops/Icebergs.
-3. Remaining Bookmap pages (Market Pulse, DOM Pro, Liquidity Marker, Outside Liquidity) and build what fits crypto.
-4. **Installer** and exe icon/version resources if a free route without downloads appears; otherwise document as final.
-5. Accessibility pass (keyboard navigation of toolbars, readable tables for canvas data).
+## Done in session 10
+- ✅ Bookmap Liquidity Marker, Max Liquidity Levels, Outside Liquidity.
+- ✅ Drawing editing (select / move / delete) and alerts on horizontal and trend lines.
+- ✅ Burst alerts with Bookmap-style message templates.
+- ✅ Accessibility pass: keyboard tabs, radio groups, named regions, live alerts, reduced motion.
+
+## Next (v1.1)
+1. Per-point drawing handles, drawing templates/colours, channel-edge alerts.
+2. Text alternatives for canvas panels (data tables for footprint/DOM/profile on demand).
+3. Remaining Bookmap pages (Market Pulse, DOM Pro, Tradermap Pro) where they fit crypto.
+4. **Installer** and exe icon/version resources only if a route without downloads appears (otherwise final as documented).
+5. Long-run stability check: 8-hour live session memory/CPU profile in the packaged app.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.
