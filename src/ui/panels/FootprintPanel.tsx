@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
+import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
 import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
@@ -46,6 +47,13 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [diag, setDiag] = useSetting(st, update, 'diag', true);
   const [stackN, setStackN] = useSetting(st, update, 'stackN', 3);
   const [showStats, setShowStats] = useSetting(st, update, 'stats', true);
+  const [showPB, setShowPB] = useSetting(st, update, 'pullback', true);
+  // DeepCharts-style overlays (heuristics)
+  const [dynN, setDynN] = useSetting(st, update, 'dynPocN', 0); // bars, 0 = off
+  const [showStops, setShowStops] = useSetting(st, update, 'stopSpot', false);
+  const [showRej, setShowRej] = useSetting(st, update, 'rejector', false);
+  const [showDiv, setShowDiv] = useSetting(st, update, 'divergence', false);
+  const [zzRows, setZzRows] = useSetting(st, update, 'zzRows', 8); // zig-zag reversal in footprint rows
   const [showDpoc, setShowDpoc] = useSetting(st, update, 'dpoc', true);
   const [clusterMin, setClusterMin] = useSetting(st, update, 'cluster', 0);
   const [uaLines, setUaLines] = useSetting(st, update, 'uaLines', true);
@@ -124,7 +132,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     const plotW = w - AXIS_W;
     const plotH = h - statsH - timeH;
     const bars = e.bars;
-    const nVis = Math.ceil(plotW / V.barW) + 1;
+    // Sierra pullback column sits after the developing bar (only when the chart follows the last bar)
+    const pbW = showPB && Math.round(V.offset) === 0 && bars[bars.length - 1].pb ? Math.round(V.barW * 0.9) : 0;
+    const nVis = Math.ceil((plotW - pbW) / V.barW) + 1;
     const lastIdx = bars.length - 1 - Math.round(V.offset);
     const firstIdx = Math.max(0, lastIdx - nVis + 1);
     const last = bars[bars.length - 1];
@@ -134,7 +144,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     } else if (!isFinite(V.center)) V.center = last.c;
     const rowTop = V.center + ((plotH / 2) / V.rowH) * g;
     const Y = (pi: number) => ((rowTop - pi) / g) * V.rowH; // top edge of the row containing pi when pi is a row key
-    const xOf = (i: number) => plotW - (lastIdx - i + 1) * V.barW;
+    const xOf = (i: number) => plotW - pbW - (lastIdx - i + 1) * V.barW;
     const rowH = V.rowH;
     const fs = Math.max(7, Math.min(12, rowH - 3));
     const showText = rowH >= 9;
@@ -326,6 +336,102 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         hline(ctx, y, x, plotW, 'rgba(245,181,68,0.65)', [3, 3]);
       }
     }
+    // ── DeepCharts-style overlays (heuristics) ──
+    if (dynN > 0) {
+      // Dynamic POC: POC of the last N bars, ±0.10 / 0.25 / 0.50 % envelopes
+      const pts = dynamicPoc(bars, dynN, firstIdx, Math.min(lastIdx, bars.length - 1));
+      const envs = [0.001, 0.0025, 0.005];
+      const lines: [number, string, number[]][] = [[0, 'rgba(255,214,102,0.95)', []], ...envs.flatMap((e, k) => [[e, `rgba(255,214,102,${0.45 - k * 0.1})`, [2, 3]], [-e, `rgba(255,214,102,${0.45 - k * 0.1})`, [2, 3]]] as [number, string, number[]][])];
+      for (const [e, col, dash] of lines) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = e === 0 ? 1.5 : 1;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        pts.forEach((pt, k) => {
+          // row centre, shifted by the envelope (row × pct = offset in ticks)
+          const yy = Y(pt.row) + rowH / 2 - ((pt.row * e) / g) * rowH;
+          const x = xOf(pt.i) + V.barW / 2;
+          if (k === 0) ctx.moveTo(x, yy);
+          else ctx.lineTo(x, yy);
+        });
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+    }
+    if (showStops || showRej) {
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textAlign = 'center';
+      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
+        const b = bars[i];
+        if (!b.closed) continue;
+        const x = xOf(i) + V.barW / 2;
+        if (showStops) {
+          const sd = stopSpotter(bars, i, DEFAULT_STOP_RULES, g);
+          if (sd) {
+            const y = sd === 'buy' ? Y(Math.floor(b.h / g) * g) - 12 : Y(Math.floor(b.l / g) * g) + rowH + 12;
+            ctx.fillStyle = sd === 'buy' ? C.buy : C.sell;
+            ctx.fillText(sd === 'buy' ? '▲STOP' : '▼STOP', x, y);
+          }
+        }
+      }
+      if (showRej)
+        for (const r of imbalanceRejections(bars, firstIdx, Math.min(lastIdx, bars.length - 2), { lookback: 10, nearRows: 1, ratio: imbRatio, group: g })) {
+          const x = xOf(r.i) + V.barW - 8;
+          const y = Y(r.row) + rowH / 2;
+          ctx.fillStyle = r.side === 'bearish' ? C.sell : C.buy;
+          ctx.fillText('◀R', x, y + 3);
+        }
+    }
+    if (showDiv) {
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textAlign = 'center';
+      for (const d of divergences(bars, Math.max(1, zzRows) * g, 'any')) {
+        if (d.i < firstIdx || d.i > lastIdx) continue;
+        const b = bars[d.i];
+        const up = d.side === 'bearish';
+        const y1 = up ? Y(Math.floor(b.h / g) * g) : Y(Math.floor(b.l / g) * g) + rowH;
+        const y0 = up ? Y(Math.floor(d.ref.pi / g) * g) : Y(Math.floor(d.ref.pi / g) * g) + rowH;
+        ctx.strokeStyle = 'rgba(143,123,255,0.9)';
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath();
+        ctx.moveTo(xOf(d.ref.i) + V.barW / 2, y0);
+        ctx.lineTo(xOf(d.i) + V.barW / 2, y1);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = C.vio;
+        ctx.fillText(`DIV ${d.on.map((o) => (o === 'delta' ? 'Δ' : 'V')).join('')}`, xOf(d.i) + V.barW / 2, up ? y1 - 4 : y1 + 11);
+      }
+    }
+    // pullback column (Sierra Chart): bid x ask since the developing bar's latest new high / low
+    if (pbW && last.pb) {
+      const x0 = plotW - pbW;
+      ctx.fillStyle = 'rgba(255,255,255,0.025)';
+      ctx.fillRect(x0, 0, pbW, plotH);
+      vline(ctx, x0 + 0.5, 0, plotH, C.grid2);
+      let pbMax = 0;
+      for (const l of last.pb.values()) pbMax = Math.max(pbMax, l.bid + l.ask);
+      ctx.font = `${fs}px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      for (const [r, l] of last.pb) {
+        const y = Y(r);
+        if (y + rowH < 0 || y > plotH) continue;
+        const d = l.ask - l.bid;
+        const a = pbMax ? (l.bid + l.ask) / pbMax : 0;
+        ctx.fillStyle = d >= 0 ? C.buyA(0.08 + a * 0.4) : C.sellA(0.08 + a * 0.4);
+        ctx.fillRect(x0 + 3, y + 0.5, pbW - 6, rowH - 1);
+        if (!showText) continue;
+        ctx.fillStyle = C.tx;
+        ctx.textAlign = 'right';
+        ctx.fillText(fq(l.bid) || '0', x0 + pbW / 2 - 3, y + rowH / 2);
+        ctx.textAlign = 'left';
+        ctx.fillText(fq(l.ask) || '0', x0 + pbW / 2 + 3, y + rowH / 2);
+      }
+      ctx.fillStyle = C.tx3;
+      ctx.font = `9px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(last.pbFrom === 'high' ? 'PB ▼ hi' : last.pbFrom === 'low' ? 'PB ▲ lo' : 'PB', x0 + pbW / 2, 8);
+    }
     ctx.restore();
 
     // stats rows (Sierra "Numbers Bars Calculated Values")
@@ -491,8 +597,20 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showNaked} set={setShowNaked} label="nPOC" title="Naked POC lines" />
         <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
         <Check v={showStats} set={setShowStats} label="stats" />
+        <Check v={showPB} set={setShowPB} label="pullback" />
         <Check v={showDpoc} set={setShowDpoc} label="ΔPOC" title="Delta POC: row with the largest |ask − bid| (dashed)" />
         <Check v={uaLines} set={setUaLines} label="UA lines" title="Extend unfinished-auction highs/lows until price trades beyond them" />
+        <label title="Dynamic POC: POC of the last N bars with ±0.10/0.25/0.50% envelopes (0 = off)">
+          dPOC <Num value={dynN} min={0} max={500} w={42} onChange={setDynN} />
+        </label>
+        <Check v={showStops} set={setShowStops} label="stops" title="Stop Spotter (HEURISTIC): |Δ|/vol ≥ 35%, volume ≥ 2× previous bar, body agrees with delta" />
+        <Check v={showRej} set={setShowRej} label="rejector" title="Imbalance Rejector (HEURISTIC): diagonal imbalance against the move within 1 row of a 10-bar extreme" />
+        <Check v={showDiv} set={setShowDiv} label="div" title="Divergence Detector (HEURISTIC): price breaks the previous zig-zag swing while volume (V) and/or delta (Δ) of the breaking bar is weaker than the swing bar's" />
+        {showDiv && (
+          <label title="zig-zag reversal, in footprint rows">
+            zz <Num value={zzRows} min={1} max={200} w={38} onChange={setZzRows} />r
+          </label>
+        )}
         <label title="Volume cluster: mark rows with total volume ≥ (0 = off)">
           cluster≥ <Num value={clusterMin} step={0.5} min={0} w={50} onChange={setClusterMin} />
         </label>
