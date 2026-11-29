@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FootprintEngine, diagonalImbalances, stackedImbalances, unfinishedAuction, valueArea, pocRow, nakedPocs, flowSignals, horizontalImbalances } from '../src/engines/footprint';
+import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, stackedImbalances, unfinishedAuction, valueArea, pocRow, nakedPocs, flowSignals, horizontalImbalances } from '../src/engines/footprint';
 import { TradeStore } from '../src/engines/tradeStore';
 
 const T = (ts: number, price: number, size: number, side: 1 | -1) => [ts, price, size, side] as const;
@@ -177,5 +177,38 @@ describe('footprint analytics', () => {
     const s = flowSignals(f.bars[0], { group: 1, absorbMult: 2, exhaustMax: 1, closeFrac: 0.3 });
     expect(s.some((x) => x.kind === 'absorption' && x.side === 'sell')).toBe(true);
     expect(s.some((x) => x.kind === 'delta-divergence')).toBe(true);
+  });
+});
+
+describe('DeepCharts-style bar analytics', () => {
+  it('COT High / COT Low reset on new lows / highs', () => {
+    const f = new FootprintEngine({ spec: { type: 'time', value: 1e12 }, tick: 1, group: 1 });
+    f.onTrade(0, 100, 2, 1); // open; cotH=cotL=+2
+    f.onTrade(1, 99, 3, -1); // new low → cotHigh restarts: −3 ; cotL = −1
+    f.onTrade(2, 100, 5, 1); // cotH = +2 ; cotL = +4
+    f.onTrade(3, 101, 1, 1); // new high → cotLow restarts: +1 ; cotH = +3
+    const b = f.bars[0];
+    expect([b.cotHigh, b.cotLow]).toEqual([3, 1]);
+  });
+  it('delta trades and delta POC', () => {
+    const f = new FootprintEngine({ spec: { type: 'time', value: 1e12 }, tick: 1, group: 1 });
+    f.onTrade(0, 100, 1, 1);
+    f.onTrade(1, 100, 1, 1);
+    f.onTrade(2, 101, 9, -1);
+    f.onTrade(3, 102, 4, 1);
+    const b = f.bars[0];
+    expect(deltaTrades(b)).toBe(2); // 3 at ask − 1 at bid
+    expect(deltaPocRow(b)).toBe(101); // |−9| is the largest
+  });
+  it('imbalance zones become triggered when traded through; UA revisits', () => {
+    const f = new FootprintEngine({ spec: { type: 'tick', value: 2 }, tick: 1, group: 1 });
+    [[100, 1], [104, 1], [103, 1], [105, 1], [99, 1], [101, 1]].forEach(([p, s], i) => f.onTrade(i, p, s, 1));
+    // bars: [100..104], [103..105], [99..101]
+    expect(zoneTrigger(f.bars, 0, 'buy', 101, 102)).toBe(2); // bar 2 trades below 101
+    expect(zoneTrigger(f.bars, 0, 'sell', 103, 104)).toBe(1); // bar 1 trades above 104
+    expect(zoneTrigger(f.bars, 1, 'buy', 90, 95)).toBe(-1); // still fresh
+    expect(uaRevisit(f.bars, 0, 'high')).toBe(1);
+    expect(uaRevisit(f.bars, 1, 'high')).toBe(-1);
+    expect(uaRevisit(f.bars, 0, 'low')).toBe(2);
   });
 });

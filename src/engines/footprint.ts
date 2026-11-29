@@ -40,6 +40,9 @@ export class FPBar {
   /** running delta extremes inside the bar */
   maxDelta = 0;
   minDelta = 0;
+  /** DeepCharts COT H: cumulative delta since the bar last made a new low; COT L: since its last new high */
+  cotHigh = 0;
+  cotLow = 0;
   levels = new Map<number, FPLevel>();
   closed = false;
   /** cumulative delta at bar close (session/all, set by engine) */
@@ -58,6 +61,11 @@ export class FPBar {
 
   add(ts: number, pi: number, row: number, size: number, side: number) {
     this.t1 = ts;
+    if (pi < this.l) this.cotHigh = 0;
+    if (pi > this.h) this.cotLow = 0;
+    const sd = side > 0 ? size : -size;
+    this.cotHigh += sd;
+    this.cotLow += sd;
     if (pi > this.h) this.h = pi;
     if (pi < this.l) this.l = pi;
     this.c = pi;
@@ -461,4 +469,50 @@ export function nakedPocs(bars: FPBar[]): { barIndex: number; row: number }[] {
     maxHighAfter = Math.max(maxHighAfter, bars[i].h);
   }
   return out.reverse();
+}
+
+/** trades at ask minus trades at bid (DeepCharts Delta NT) */
+export function deltaTrades(b: FPBar) {
+  let a = 0,
+    d = 0;
+  for (const l of b.levels.values()) {
+    a += l.at;
+    d += l.bt;
+  }
+  return a - d;
+}
+
+/** row with the largest |ask − bid| (DeepCharts Delta POC) */
+export function deltaPocRow(b: FPBar): number {
+  let best = NaN,
+    bv = -1;
+  for (const [r, l] of b.levels) {
+    const v = Math.abs(l.ask - l.bid);
+    if (v > bv) {
+      bv = v;
+      best = r;
+    }
+  }
+  return best;
+}
+
+/**
+ * Imbalance-zone state (DeepCharts Imbalance Tracker): a BUY zone (support) is
+ * "triggered" once a later bar trades below its low (or touches it, if
+ * touchOnly); a SELL zone once a later bar trades above its high. Returns the
+ * index of the triggering bar or -1 while the zone is fresh.
+ */
+export function zoneTrigger(bars: FPBar[], fromIdx: number, side: 'buy' | 'sell', lo: number, hi: number, touchOnly = false): number {
+  for (let i = fromIdx + 1; i < bars.length; i++) {
+    const b = bars[i];
+    if (side === 'buy' ? (touchOnly ? b.l <= hi : b.l < lo) : touchOnly ? b.h >= lo : b.h > hi) return i;
+  }
+  return -1;
+}
+
+/** first later bar that trades beyond an unfinished high (above) or low (below); -1 if none yet */
+export function uaRevisit(bars: FPBar[], fromIdx: number, which: 'high' | 'low'): number {
+  const ref = which === 'high' ? bars[fromIdx].h : bars[fromIdx].l;
+  for (let i = fromIdx + 1; i < bars.length; i++) if (which === 'high' ? bars[i].h > ref : bars[i].l < ref) return i;
+  return -1;
 }
