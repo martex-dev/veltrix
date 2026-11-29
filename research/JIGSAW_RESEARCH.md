@@ -34,3 +34,13 @@ Trade journaling, day journal, voice dictation, analytics dashboard with filters
 
 ## Crypto applicability
 Everything here except broker connectivity is reproducible with free crypto data. Iceberg alert (MBP heuristic: executed volume at a level > visible size with refills) must be labelled as heuristic.
+
+## Session-4 additions (pages read 2026-11-29: dscurr, dssnap, dsmeter, dspower, delta-price, dssmartq, dsparam, momentum-tails, ltq, market-replay)
+- **Current Trades**: contracts traded against the inside bid/ask "this time around"; a price that leaves and returns restarts from 0 UNLESS it returns within the **Clear Trades Timer** (default 2500 ms). Clear buttons: all (F3, also clears split profile), all current trades (F4), above ask (F5), below bid (F6); left click = this window, right click = all windows.
+- **Snapshot**: change in resting limit quantity at each price since the inside bid/offer last moved (pulling −, stacking +). Modes: *Delta* (net of what traded) / *Original* (size when the price became inside). Settings: Snapshot Depth, Snapshot Filter (min |change| shown), Merge Snapshot.
+- **Power meters** (Trades / Depth / Snapshot): Trades = hit-bid vs hit-offer volume since reset; Depth = sum of first N bid vs offer levels (default 5); Snapshot = Σ|adds to bids| + Σ|pulls from offers| (bullish) vs Σ|pulls from bids| + Σ|adds to offers| (bearish) over N levels. Resets: new position, close position, new session, on clear current trades; "active only when position on".
+- **Delta Price**: buys − sells per price since the column was activated.
+- **Smart Queue**: estimated contracts ahead of your earliest order at a price (method undocumented).
+- **LTQ**: last traded quantity per price; buy/sell/highlight colours; "Accumulate trades at price" option.
+- **Parameters**: auto-center ticks, show depth history, print outliers, update interval (200 ms), update interval prints (20), momentum tails on/off + interval (Momentum Tails mechanics are only in a video — undocumented in text).
+- **Market Replay**: Tradovate-only; date/time start, speed %, pause/continue.

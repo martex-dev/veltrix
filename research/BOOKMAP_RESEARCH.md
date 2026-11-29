@@ -65,3 +65,12 @@ Legend for "Crypto/free": ✅ fully reproducible with free crypto data, ◐ part
 
 ## 3. Packages / data notes
 Free "Digital" plan covers crypto. MBO bundle (icebergs, Tradermap, Market Pulse) needs CME MBO. Bookmap is honest that LLT is an approximation — Veltrix follows the same labelling discipline.
+
+## Session-4 additions (pages read 2026-11-29: Iceberg Orders Tracker, VWAP+POC, Columns, Run modes, Indicator display)
+| Feature | Behaviour | Veltrix |
+|---|---|---|
+| Iceberg detection algorithms | Underflow (deprecated: trade > book size), Native (MBO, refills at the same price), **Resistance** (MBP: new orders appear on the passive side right after executions; "instantly added" window + size threshold) | Veltrix adds a Resistance-style refill counter to its MBP iceberg heuristic |
+| Columns | COB (numbers/% of visible, aggregate mode), CVP/SVP (chart-range / session volume per price, split buy/sell), CTC/STC (trade counts), CQC (quote-update counts), **Quotes Delta** (liquidity added/pulled per price, resets on each BBO change), T&S (fills merged), Trading DOM, Notes (CSV), price alerts | DOM gains trade-count and quotes-delta (snapshot) columns |
+| POC / VWAP lines from columns | POC & VWAP drawn from session or chart-range column data | existing VAP / VWAP |
+| Column reset | now / scheduled / conditional (level idle > N ms) / double-click | DOM clear buttons |
+| Run modes | Live, local simulation on live data, Replay (feed files; slider, speed, pause, skip to next data point) | existing |

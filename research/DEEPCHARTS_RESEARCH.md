@@ -26,3 +26,14 @@ Research date: 2026-11-28. Sources read: deepcharts.com helpcenter/deepdom/artic
 
 ## Crypto applicability
 All non-MBO features reproducible. GEX features reproducible for BTC/ETH using Deribit's free options chain (OI per strike + IV) — with explicit dealer-positioning assumptions. Regime/liquidity sentiment: Veltrix defines its own transparent formulas (realised-vol percentile; distance-weighted book imbalance near vs far).
+
+## Session-4 additions (articles read 2026-11-29: deep-print, deep-stats, imbalance-tracker, imbalance-rejector, stop-spotter, speed-of-tape, dynamic-poc, divergence-detector, unfinished-auction)
+- **Deep Print**: types Volume / Ask-Bid split / Delta / Delta+Total; Profile or Box mode; input Volume / Aggregate / Order-book / Num trades; grouping fixed or based on open/close; colour calculation Volume / Delta / Imbalance / Dominant volume / Dominant delta; Volume POC, **Delta POC** (min delta), value area, **single prints** (min value, only at high/low), ratio text, **volume clusters** (min volume), pullback; up to 4 columns.
+- **Deep Stats**: Tot/Bid/Ask volume, delta, max/min delta, **trades total & ΔNT (ask trades − bid trades)**, delta HL ticks, delta %, CVD, **Vol/s**, **COT H** (cumulative delta since the bar last made a low), **COT L** (since it last made a high), COT Bar, duration, high/low ratios, effort (volume or delta per bar width); std-dev colouring, thresholds.
+- **Imbalance Tracker**: consecutive-imbalance zones drawn as **fresh** (untouched) or **triggered** (touched/crossed, option "trigger only on touch"), extension bars, alerts.
+- **Imbalance Rejector**: diagonal imbalance at the extreme of a swing bar (bearish highs / bullish lows) → reversal marker; lookback for swing definition.
+- **Stop Spotter**: threshold rules (delta %, volume, volume increase, body ticks, horizontal delta, imbalance %, consecutive imbalances; computed at close or N s before close).
+- **Speed of Tape**: activity per N-second window as candles, std-dev filter.
+- **Dynamic POC**: POC of last N minutes/bars with ±% envelopes (0.10/0.25/0.50 %).
+- **Divergence Detector**: volume / delta / both divergence at zig-zag swing breaks; evaluated on tick, N s before close, or close.
+- **Unfinished Auction**: high with bid volume or low with ask volume → rectangle + **extension lines** (reset daily, stop at next touch).
