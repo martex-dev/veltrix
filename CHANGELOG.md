@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.8.0 (2026-11-29): Iceberg refills, limit entries in backtests
+
+- Detect icebergs by their refills
+- Anchored volume profile
+- Limit entries in tick backtests
+- Performance benchmarks
+
 ## 0.7.0 (2026-11-29): Ladder and footprint details
 
 - Ladder engine: snapshots, power meters, last trades
