@@ -5,6 +5,8 @@
  *  - VFL formula on candles of a chosen interval (on bar close)
  *  - order-flow events (large trade, sweep, iceberg, pulled liquidity…)
  *  - funding-rate threshold (on mark updates)
+ *  - price crossing a line drawn on a chart (horizontal, trend ray, channel edge)
+ *  - Bookmap-style bursts: absorption / sweep / iceberg / stop volume ≥ V within T, with message templates
  */
 import { create } from 'zustand';
 import { sessionHooks } from '../data/session';
@@ -12,8 +14,9 @@ import { compile } from '../engines/formula';
 import { klines } from '../data/binance';
 import { useToasts } from '../ui/components/common';
 import type { FlowEventKind } from '../engines/orderflow';
+import { BurstTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
 
-export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below';
+export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst';
 
 export interface AlertRule {
   id: string;
@@ -30,6 +33,13 @@ export interface AlertRule {
   created: number;
   lastFired?: number;
   note?: string;
+  /** line-cross: the drawn line (chart time/price) */
+  line?: AlertLine;
+  /** burst: what to watch, the window, the minimum distinct levels (sweep) and the message template */
+  burstKind?: BurstKind;
+  windowMs?: number;
+  levels?: number;
+  template?: string;
 }
 
 export interface AlertHit {
@@ -109,13 +119,41 @@ function fire(r: AlertRule, text: string, ts = Date.now()) {
   }
 }
 
+/** burst detectors per rule (rebuilt when the rule's parameters change) */
+const trackers = new Map<string, { sig: string; tr: BurstTracker }>();
+function trackerFor(r: AlertRule) {
+  const sig = `${r.burstKind}|${r.value}|${r.windowMs}|${r.levels}`;
+  let x = trackers.get(r.id);
+  if (!x || x.sig !== sig) trackers.set(r.id, (x = { sig, tr: new BurstTracker(r.burstKind!, r.value, r.windowMs ?? 1000, r.levels ?? 1) }));
+  return x.tr;
+}
+function burstText(r: AlertRule, h: { type: string; side: string; size: number; price: number; time: number }, symbol: string) {
+  const [exchange, sym] = symbol.split(':');
+  const label = { absorption: 'Absorption', sweep: 'Sweep', iceberg: 'Iceberg', stop: 'Stop' }[h.type] ?? h.type;
+  return renderTemplate(r.template || DEFAULT_TEMPLATE, { ...h, type: label, symbol: sym ?? symbol, exchange: exchange ?? '' });
+}
+
 const lastPx = new Map<string, number>();
+const lastTs = new Map<string, number>();
 sessionHooks.trade.add((s, t) => {
   const prev = lastPx.get(s.id);
+  const prevT = lastTs.get(s.id) ?? t.ts;
   lastPx.set(s.id, t.price);
+  lastTs.set(s.id, t.ts);
+  for (const r of useAlerts.getState().rules) {
+    if (!r.enabled || r.symbol !== s.id || r.kind !== 'burst' || (r.burstKind !== 'absorption' && r.burstKind !== 'sweep')) continue;
+    const h = trackerFor(r).push(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1);
+    if (h && !(r.lastFired && t.ts - r.lastFired < 1000)) fire(r, burstText(r, h, s.id), t.ts);
+  }
   if (prev === undefined) return;
   for (const r of useAlerts.getState().rules) {
     if (!r.enabled || r.symbol !== s.id) continue;
+    if (r.kind === 'line-cross' && r.line) {
+      if (r.lastFired && t.ts - r.lastFired < 10_000) continue;
+      const x = lineCross(r.line, { t: prevT, p: prev }, { t: t.ts, p: t.price });
+      if (x) fire(r, `price crossed ${x === 'up' ? 'above' : 'below'} the ${r.note ?? 'drawn line'} (last ${t.price})`, t.ts);
+      continue;
+    }
     if (r.lastFired && t.ts - r.lastFired < 10_000) continue; // debounce
     if (r.kind === 'price-above' && prev < r.value && t.price >= r.value) fire(r, `price crossed above ${r.value} (last ${t.price})`, t.ts);
     if (r.kind === 'price-below' && prev > r.value && t.price <= r.value) fire(r, `price crossed below ${r.value} (last ${t.price})`, t.ts);
@@ -123,6 +161,17 @@ sessionHooks.trade.add((s, t) => {
 });
 
 sessionHooks.flow.add((s, e) => {
+  // Bookmap-style iceberg / stop bursts from Veltrix's (heuristic) flow events
+  if (e.kind === 'iceberg' || e.kind === 'stop-run')
+    for (const r of useAlerts.getState().rules) {
+      if (!r.enabled || r.kind !== 'burst' || r.symbol !== s.id) continue;
+      if ((r.burstKind === 'iceberg' && e.kind !== 'iceberg') || (r.burstKind === 'stop' && e.kind !== 'stop-run') || (r.burstKind !== 'iceberg' && r.burstKind !== 'stop')) continue;
+      const vol = e.kind === 'stop-run' ? (e.vol ?? 0) : e.size;
+      // icebergs are signed by the aggressors trading into them (iceberg on the ask = buyers)
+      const side: 1 | -1 = e.kind === 'iceberg' ? (e.side === 'ask' ? 1 : -1) : e.side === 'buy' ? 1 : -1;
+      const h = vol > 0 ? trackerFor(r).push(e.ts, e.price, vol, side) : null;
+      if (h) fire(r, burstText(r, h, s.id) + ' (heuristic)', e.ts);
+    }
   for (const r of useAlerts.getState().rules) {
     if (!r.enabled || r.kind !== 'flow' || r.symbol !== s.id || r.flowKind !== e.kind) continue;
     if (r.minSize && e.size < r.minSize) continue;

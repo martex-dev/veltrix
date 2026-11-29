@@ -5,6 +5,7 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion, useAsync } from 
 import { C, clear, xyChart } from '../canvas/draw';
 import { paper, markOf } from '../../paper/instance';
 import type { OrderType, OrdSide } from '../../paper/engine';
+import { DEFAULT_TEMPLATE } from '../../alerts/rules';
 import { useAlerts, type AlertKind } from '../../alerts/alerts';
 import { listSessions, deleteSession, type RecSession } from '../../data/recorder';
 import { replayFromRecording, replayFromHistory, type ReplayController } from '../../data/replay';
@@ -319,6 +320,10 @@ export function AlertsPanel({ p }: PanelProps) {
   const [flowKind, setFlowKind] = useState<any>('large-trade');
   const [minSize, setMinSize] = useState(0);
   const [repeat, setRepeat] = useState(false);
+  const [burstKind, setBurstKind] = useState<'absorption' | 'sweep' | 'iceberg' | 'stop'>('absorption');
+  const [windowMs, setWindowMs] = useState(1000);
+  const [levels, setLevels] = useState(3);
+  const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   void p;
   return (
     <>
@@ -331,8 +336,37 @@ export function AlertsPanel({ p }: PanelProps) {
           <option value="flow">Order-flow event</option>
           <option value="funding-above">Funding ≥ %</option>
           <option value="funding-below">Funding ≤ %</option>
+          <option value="burst">Burst (Bookmap): absorption / sweep / iceberg / stop</option>
         </select>
-        {(kind.startsWith('price') || kind.startsWith('funding')) && <Num value={value} step={kind.startsWith('funding') ? 0.001 : 1} w={90} onChange={setValue} />}
+        {kind === 'burst' && (
+          <>
+            <select value={burstKind} onChange={(e) => setBurstKind(e.target.value as any)} title="absorption = one price & side; sweep = all prices of one side on ≥ N levels; iceberg/stop = Veltrix heuristics">
+              <option value="absorption">absorption</option>
+              <option value="sweep">sweep</option>
+              <option value="iceberg">iceberg (heuristic)</option>
+              <option value="stop">stop (heuristic)</option>
+            </select>
+            <label title="volume threshold V">
+              V≥ <Num value={value} step={0.5} min={0} w={60} onChange={setValue} />
+            </label>
+            <label title="window T (ms)">
+              T <Num value={windowMs} step={100} min={50} max={600000} w={60} onChange={setWindowMs} />
+              ms
+            </label>
+            {burstKind === 'sweep' && (
+              <label title="minimum distinct price levels">
+                lv <Num value={levels} min={1} max={50} w={36} onChange={setLevels} />
+              </label>
+            )}
+            <input
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+              style={{ width: 260, fontFamily: 'var(--mono)' }}
+              title="Message template (Bookmap syntax): ${type} ${symbol} ${exchange} ${sym} ${side} ${size} ${price} ${time} ${N}; text after ${multi} is used for aggregated alerts"
+            />
+          </>
+        )}
+        {(kind === 'price-above' || kind === 'price-below' || kind.startsWith('funding')) && <Num value={value} step={kind.startsWith('funding') ? 0.001 : 1} w={90} onChange={setValue} />}
         {kind === 'formula' && (
           <>
             <input value={formula} onChange={(e) => setFormula(e.target.value)} style={{ width: 230, fontFamily: 'var(--mono)' }} />
@@ -356,7 +390,7 @@ export function AlertsPanel({ p }: PanelProps) {
           </>
         )}
         <Check v={repeat} set={setRepeat} label="repeat" />
-        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat, sound: true })}>
+        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}) })}>
           + Add alert
         </button>
         <span className="grow" />
@@ -382,7 +416,7 @@ export function AlertsPanel({ p }: PanelProps) {
                   </td>
                   <td>{r.symbol.split(':')[1]}</td>
                   <td>
-                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : `${r.kind} ${r.value}`}
+                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
                     {r.repeat ? ' ↻' : ''}
                   </td>
                   <td className="dim">{r.lastFired ? fmtTime(r.lastFired) : '—'}</td>
