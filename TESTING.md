@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 187 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 194 tests (incl. `perf.test.ts` benchmarks), ~8 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -19,6 +19,7 @@
 | `altCharts.test.ts` (5) | Point & Figure columns and reversals on a box grid, first-column volume; Kagi reversals and yang/yin flips at shoulders/waists; 3-line and 1-line break reversals | Hand-built candles |
 | `portfolio.test.ts` (4) | Weight split, cash strategy stays flat, combined equity = sum of standalone sleeves, union timeline with late-starting assets, rebalancing, P&L attribution sums to portfolio P&L | Standalone single-asset runs as oracle |
 | `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
+| `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -48,6 +49,13 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 9 (2026-11-29)
+- Bookmap knowledge base read in Chrome (Absorption, Sweeps, Liquidity Tracker, Stops & Icebergs).
+- Heatmap Absorption/Sweeps markers on live BTC with automatic thresholds (absorption ≥ 2.78, sweeps ≥ 12.7 BTC on ≥ 3 levels in 1 s); Liquidity Tracker bid/ask/imbalance lines since connect.
+- Chart: parallel channel fitted to the 10:00–12:00 drop, Gann fan from the low; Big Trades circles on the 1m chart.
+- PORT optimisation of MW·VIDYA on BTC/ETH/SOL (25 runs), top row re-run from the table.
+- Unit 194/194; E2E 10/10 on dev Electron and on the re-packaged build.
 
 ## Live verification, session 8 (2026-11-29)
 - Swing profile on live BTC (0.15 % zig-zag): started at the last confirmed high, 7 peaks / 8 valleys at ±3 rows.

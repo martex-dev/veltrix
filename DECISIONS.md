@@ -102,6 +102,12 @@ Ten strategies were ported where docs.motivewave.com gives the indicator and the
 ## D34 — Zip with the OS tar instead of a zip library
 Windows 10+ ships bsdtar (`System32\tar.exe`), which writes zip archives; macOS/Linux use `tar -czf`. The System32 path is explicit because Git's GNU tar can shadow it on PATH and reads `C:` as a remote host (it failed exactly that way on this machine).
 
+## D35 — Bookmap add-ons rebuilt from their published descriptions (session 9)
+The knowledge base is rendered client-side, so it was read in a real browser. Absorption and Sweeps follow the stated rules (per-price vs all-prices threshold, minimum distinct levels, automatic size = multiplier × σ of traded volume); Liquidity Tracker uses the published formula Σ q·2^(−d/half-life). The MBO-only parts (order-size filters, exact stop/iceberg identification) are replaced by Veltrix's labelled MBP heuristics. Automatic thresholds are computed over the 5 minutes before "now" and applied to the whole visible range (simpler than Bookmap's rolling recomputation; disclosed in the tooltip).
+
+## D36 — Window icon without native tooling
+`scripts/make-icon.mjs` rasterises the favicon design with signed-distance anti-aliasing and writes a PNG with Node's zlib. Electron uses it for windows and the taskbar; embedding it in the .exe resources would need rcedit (a download), so the file icon stays Electron's.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

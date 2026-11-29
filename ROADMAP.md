@@ -47,12 +47,17 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ 10 MotiveWave strategies + 8 studies; replay jump-by-trades, skip gaps, 1k×/4k×.
 - ✅ `npm run package:zip`.
 
-## Next (v0.9)
-1. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
-2. **Bookmap add-ons** research through a real browser session (Absorption, Liquidity Tracker, Market Pulse, DOM Pro), then build.
-3. Drawing tools: Fibonacci retracement/extension, Gann fan, parallel channel, text notes on charts (MotiveWave/Sierra).
-4. Strategy parameters in PORT; strategy optimisation across a portfolio.
-5. Big Trades on the candle chart and footprint; Sierra "depth numbers after last bar".
+## Done in session 9
+- ✅ Bookmap add-ons researched in a browser and built: Absorption, Sweeps, Liquidity Tracker, Stops & Icebergs accumulation.
+- ✅ Drawing tools: channel, Fib extension, Gann fan, notes. PORT parameters + optimisation. Big Trades on chart and footprint.
+- ✅ Window/taskbar icon.
+
+## Next (v1.0)
+1. Drawing editing (select, move, delete one), drawing templates; alerts on drawings (price crosses a trend line/channel).
+2. Alerts: burst alerts with message templates (Bookmap ${type} ${side} ${size} …) for Absorption/Sweeps/Stops/Icebergs.
+3. Remaining Bookmap pages (Market Pulse, DOM Pro, Liquidity Marker, Outside Liquidity) and build what fits crypto.
+4. **Installer** and exe icon/version resources if a free route without downloads appears; otherwise document as final.
+5. Accessibility pass (keyboard navigation of toolbars, readable tables for canvas data).
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.
