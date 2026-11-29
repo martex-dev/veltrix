@@ -4,6 +4,10 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.14.1 (2026-11-29): Accessibility
+
+- Keyboard and screen-reader support
+
 ## 0.14.0 (2026-11-29): Liquidity markers, editable drawings, more alerts
 
 - Liquidity markers and liquidity outside the view
