@@ -14,6 +14,7 @@
  * relative order is not guaranteed, so trade-compensation is approximate
  * within one depth-update interval (100ms on Binance). Documented in KNOWN_LIMITATIONS.
  */
+import { topLevels } from './orderbook';
 import type { LevelChange } from './orderbook';
 
 interface PSEvent {
@@ -189,14 +190,12 @@ export class DomEngine {
 
   /** the three Jigsaw power meters over `levels` levels from the inside */
   powerMeters(book: { bids: Map<number, number>; asks: Map<number, number>; bestBid: number; bestAsk: number }, levels = 5): PowerMeters {
-    const topB = [...book.bids.keys()].filter((p) => p <= book.bestBid).sort((a, b) => b - a).slice(0, levels);
-    const topA = [...book.asks.keys()].filter((p) => p >= book.bestAsk).sort((a, b) => a - b).slice(0, levels);
     let depthBid = 0,
       depthAsk = 0,
       snapBull = 0,
       snapBear = 0;
-    for (const p of topB) depthBid += book.bids.get(p) ?? 0;
-    for (const p of topA) depthAsk += book.asks.get(p) ?? 0;
+    for (const [, q] of topLevels(book.bids, 1, levels, book.bestBid)) depthBid += q;
+    for (const [, q] of topLevels(book.asks, -1, levels, book.bestAsk)) depthAsk += q;
     for (let i = 0; i < levels; i++) {
       const b = this.snapshotAt(book.bestBid - i, 1),
         a = this.snapshotAt(book.bestAsk + i, -1);

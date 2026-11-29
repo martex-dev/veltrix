@@ -162,10 +162,7 @@ export class OrderBook {
 
   /** top-N levels, sorted best first */
   top(side: 1 | -1, n: number): [number, number][] {
-    const m = side === 1 ? this.bids : this.asks;
-    const arr = [...m.entries()];
-    arr.sort((a, b) => (side === 1 ? b[0] - a[0] : a[0] - b[0]));
-    return arr.slice(0, n);
+    return topLevels(side === 1 ? this.bids : this.asks, side, n);
   }
 
   /** sum of size within `levels` ticks from best (inclusive) */
@@ -309,4 +306,35 @@ export class DepthSync {
     this.lastSeq = last;
     return 'apply';
   }
+}
+
+/**
+ * The best `n` levels of one side, best first. For small n a single pass keeps a short sorted
+ * list (O(levels · n) worst case, usually ~O(levels)) instead of copying and sorting the whole
+ * side — the DOM and heatmap ask for a handful of levels every frame on books with thousands.
+ * `bound`: only levels at or beyond it count (bids ≤ bound, asks ≥ bound).
+ */
+export function topLevels(m: Map<number, number>, side: 1 | -1, n: number, bound?: number): [number, number][] {
+  if (n <= 0) return [];
+  const better = side === 1 ? (a: number, b: number) => a > b : (a: number, b: number) => a < b;
+  if (n > 64) {
+    const arr = [...m.entries()].filter(([p]) => bound === undefined || !better(p, bound));
+    arr.sort((a, b) => (side === 1 ? b[0] - a[0] : a[0] - b[0]));
+    return arr.slice(0, n);
+  }
+  const out: [number, number][] = [];
+  for (const [p, q] of m) {
+    if (bound !== undefined && better(p, bound)) continue;
+    if (out.length === n && !better(p, out[n - 1][0])) continue;
+    let i = out.length < n ? out.length : n - 1;
+    if (out.length < n) out.push([p, q]);
+    else out[i] = [p, q];
+    while (i > 0 && better(out[i][0], out[i - 1][0])) {
+      const t = out[i];
+      out[i] = out[i - 1];
+      out[i - 1] = t;
+      i--;
+    }
+  }
+  return out;
 }
