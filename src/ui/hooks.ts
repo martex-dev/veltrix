@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback, useContext } from 'react';
+import { PanelCtx, recordDraw } from './renderStats';
 import { sessions, type MarketSession } from '../data/session';
 
 /** acquire a shared MarketSession for an instrument id (ref-counted) */
@@ -42,6 +43,7 @@ export function useRaf(draw: () => void, dirty: () => boolean, fps = 30) {
   dref.current = draw;
   dirtyRef.current = dirty;
   const poke = useRef(true);
+  const panel = useContext(PanelCtx);
   useEffect(() => {
     let raf = 0,
       last = 0;
@@ -51,16 +53,18 @@ export function useRaf(draw: () => void, dirty: () => boolean, fps = 30) {
       if (poke.current || dirtyRef.current()) {
         poke.current = false;
         last = t;
+        const t0 = performance.now();
         try {
           dref.current();
         } catch (e) {
           console.error('[draw]', e);
         }
+        recordDraw(panel, performance.now() - t0);
       }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [fps]);
+  }, [fps, panel]);
   return useCallback(() => {
     poke.current = true;
   }, []);

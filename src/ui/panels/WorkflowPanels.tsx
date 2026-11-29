@@ -16,6 +16,7 @@ import { Badge, Check, Num, Seg, SymbolPicker, useToasts } from '../components/c
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { FEATURES, STATUS_ORDER, type FeatureStatus } from '../../registry/features';
 import { COMMANDS } from '../../workspace/commands';
+import { RenderMeter } from '../renderStats';
 
 // ─────────────────────────────── PAPER ───────────────────────────────
 export function PaperPanel({ p, update }: PanelProps) {
@@ -625,6 +626,9 @@ export function DiagnosticsPanel() {
   useVersion(() => provenance.version + Math.floor(Date.now() / 1000), 1000);
   const mem = (performance as any).memory;
   const ss = sessions.all();
+  const meter = useRef<RenderMeter | null>(null);
+  meter.current ??= new RenderMeter();
+  const rates = meter.current.read();
   return (
     <div className="grow scroll">
       <div className="row pad wrap" style={{ gap: 8 }}>
@@ -641,6 +645,29 @@ export function DiagnosticsPanel() {
         ))}
         {mem && <div className="card mono">JS heap {(mem.usedJSHeapSize / 1e6).toFixed(0)} / {(mem.jsHeapSizeLimit / 1e6).toFixed(0)} MB</div>}
       </div>
+      <table className="t" aria-label="Render cost per panel">
+        <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>
+          Canvas render cost per panel, last second — draws only, not React or GC ({rates.reduce((a, r) => a + r.msPerSec, 0).toFixed(0)} ms/s in total ≈ {(rates.reduce((a, r) => a + r.msPerSec, 0) / 10).toFixed(1)} % of one core). Panels in background tabs or hidden windows do not draw.
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" style={{ textAlign: 'left' }}>Panel</th>
+            <th scope="col">Draws/s</th>
+            <th scope="col">ms/s</th>
+            <th scope="col">Avg ms</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rates.map((r) => (
+            <tr key={r.panel}>
+              <th scope="row" style={{ textAlign: 'left', fontWeight: 400 }}>{r.panel}</th>
+              <td>{r.drawsPerSec.toFixed(1)}</td>
+              <td className={r.msPerSec > 100 ? 'warn-t' : ''}>{r.msPerSec.toFixed(1)}</td>
+              <td>{r.avgMs.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table className="t">
         <thead>
           <tr>

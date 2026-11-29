@@ -1,6 +1,7 @@
 import { Suspense, useRef, useState, Component, type ReactNode } from 'react';
 import { useWS, LINK_COLORS, type LayoutNode, type PanelState, type LinkGroup } from '../../workspace/store';
 import { PANEL_BY_TYPE, PANELS } from '../panels/registry';
+import { PanelCtx } from '../renderStats';
 
 class Boundary extends Component<{ children: ReactNode; name: string }, { err: string | null }> {
   state = { err: null as string | null };
@@ -35,7 +36,9 @@ export function PanelHost({ p, onUpdate }: { p: PanelState; onUpdate?: (patch: R
       <Suspense fallback={<div className="empty">Loading {def.title}…</div>}>
         {/* display:contents keeps the panel's flex layout while giving assistive tech a named region */}
         <section aria-label={`${def.title}${p.symbol ? ' — ' + p.symbol : ''}`} style={{ display: 'contents' }}>
-          <Comp p={p} update={onUpdate ?? ((patch: Record<string, any>) => updateSettings(p.id, patch))} />
+          <PanelCtx.Provider value={`${def.title}${p.symbol ? ' · ' + p.symbol : ''} [${p.id}]`}>
+            <Comp p={p} update={onUpdate ?? ((patch: Record<string, any>) => updateSettings(p.id, patch))} />
+          </PanelCtx.Provider>
         </section>
       </Suspense>
     </Boundary>
