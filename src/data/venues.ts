@@ -249,6 +249,10 @@ export class CoinbaseFeed implements MarketFeed {
   largeOrder = Infinity;
   /** Trade Impact: groups matches by taker order id; large = the snapshot's large-order size */
   impact = new TradeImpactTracker(0, Infinity, 20, (t) => this.h.onTape?.(t));
+  /** orders that vanished between two level-3 snapshots without being fully filled = cancelled (Tradermap "canceled book") */
+  cancels: { ts: number; side: 1 | -1; price: number; size: number }[] = [];
+  /** time of the last level-3 snapshot (cancellations are only known at snapshot resolution) */
+  lastL3 = 0;
   private impactTimer: any = null;
   makerStats = { matched: 0, unmatched: 0 };
   constructor(public inst: Instrument, private h: FeedHandlers) {
@@ -327,6 +331,13 @@ export class CoinbaseFeed implements MarketFeed {
         next.set(id, { side: sd, price: +p, size: +q, exec: prev?.exec ?? 0, seen: prev?.seen ?? now });
         sizes.push(+q);
       }
+    // cancellations since the previous snapshot: present before, absent now, not fully executed by public matches
+    if (this.orders.size) {
+      for (const [id, o] of this.orders)
+        if (!next.has(id) && o.size - o.exec > 1e-12) this.cancels.push({ ts: now, side: o.side, price: o.price, size: o.size - o.exec });
+      if (this.cancels.length > 50_000) this.cancels.splice(0, 10_000);
+    }
+    this.lastL3 = now;
     sizes.sort((a, b) => a - b);
     // "large" = top 1% AND at least 10× the median order (guards against degenerate distributions)
     this.largeOrder = sizes.length ? Math.max(sizes[Math.floor(sizes.length * 0.99)], 10 * sizes[sizes.length >> 1]) : Infinity;
