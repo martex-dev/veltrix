@@ -3,6 +3,7 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, ticks, timeTicks, vline } from '../canvas/draw';
 import { STUDIES, heikinAshi } from '../../engines/indicators';
+import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
 import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
 import { INTERVALS, INTERVAL_MS, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
@@ -23,7 +24,8 @@ interface StudyInst {
   name?: string;
 }
 type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string };
-type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko';
+type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
+const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
 const AXIS_W = 70;
 
@@ -43,6 +45,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [log, setLog] = useSetting(st, update, 'log', false);
   const [showVol, setShowVol] = useSetting(st, update, 'vol', true);
   const [renkoPct, setRenkoPct] = useSetting(st, update, 'renkoPct', 0.25);
+  const [pfRev, setPfRev] = useSetting(st, update, 'pfRev', 3);
+  const [lbN, setLbN] = useSetting(st, update, 'lbN', 3);
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
   const [addOpen, setAddOpen] = useState(false);
   const [vfl, setVfl] = useState('ema(close, 9) - ema(close, 21)');
@@ -98,7 +102,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
 
   // derived series (chart type transform + studies) — recomputed when data version changes
   const derived = useRef<{ v: number; bars: Candle[]; out: { inst: StudyInst; pane: 'overlay' | 'sub'; series: Record<string, number[]>; name: string }[] }>({ v: -1, bars: [], out: [] });
-  const studiesKey = JSON.stringify(studies) + ctype + renkoPct;
+  const studiesKey = JSON.stringify(studies) + ctype + renkoPct + pfRev + lbN;
   const lastKey = useRef('');
   function compute() {
     if (derived.current.v === ver.current && lastKey.current === studiesKey) return derived.current;
@@ -108,6 +112,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
       const ha = heikinAshi(bars.map((b) => b.o), bars.map((b) => b.h), bars.map((b) => b.l), bars.map((b) => b.c));
       bars = bars.map((b, i) => ({ ...b, o: ha.o[i], h: ha.h[i], l: ha.l[i], c: ha.c[i] }));
     } else if (ctype === 'renko' && bars.length) bars = renko(bars, renkoPct / 100);
+    else if (ctype === 'pnf' && bars.length) bars = pointFigure(bars, niceBox(bars[0].c * (renkoPct / 100)), pfRev);
+    else if (ctype === 'kagi' && bars.length) bars = kagi(bars, bars[0].c * (renkoPct / 100));
+    else if (ctype === 'linebreak' && bars.length) bars = lineBreak(bars, Math.max(1, lbN));
     const d = { o: bars.map((b) => b.o), h: bars.map((b) => b.h), l: bars.map((b) => b.l), c: bars.map((b) => b.c), v: bars.map((b) => b.v), vb: bars.map((b) => b.vb ?? NaN), t: bars.map((b) => b.t) };
     const out = studies.map((inst) => {
       if (inst.sid === 'vfl') {
@@ -220,7 +227,59 @@ export default function ChartPanel({ p, update }: PanelProps) {
     ctx.beginPath();
     ctx.rect(0, 0, plotW, mainH);
     ctx.clip();
-    if (ctype === 'line' || ctype === 'area') {
+    if (ctype === 'pnf') {
+      // X / O marks, one per box
+      for (let i = firstIdx; i <= lastIdx; i++) {
+        const b = bars[i] as PFColumn;
+        if (!b.box) continue;
+        const x = X(i);
+        const half = Math.max(1.5, Math.min(V.barW * 0.38, 9));
+        ctx.strokeStyle = b.dir > 0 ? C.buy : C.sell;
+        ctx.lineWidth = 1.2;
+        for (let lv = b.l; lv <= b.h + b.box * 1e-6; lv += b.box) {
+          const yTop = Y(lv + b.box / 2),
+            yBot = Y(lv - b.box / 2);
+          const hh = Math.max(1, (yBot - yTop) / 2 - 0.5);
+          const yc = (yTop + yBot) / 2;
+          ctx.beginPath();
+          if (b.dir > 0) {
+            ctx.moveTo(x - half, yc - hh);
+            ctx.lineTo(x + half, yc + hh);
+            ctx.moveTo(x + half, yc - hh);
+            ctx.lineTo(x - half, yc + hh);
+          } else ctx.ellipse(x, yc, half, hh, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.lineWidth = 1;
+    } else if (ctype === 'kagi') {
+      // vertical line per Kagi line, horizontal connectors at shoulders/waists; yang thick green, yin thin red
+      const seg = (x: number, a: number, b: number, yang: boolean) => {
+        ctx.strokeStyle = yang ? C.buy : C.sell;
+        ctx.lineWidth = yang ? 3 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, Y(a));
+        ctx.lineTo(x, Y(b));
+        ctx.stroke();
+      };
+      for (let i = firstIdx; i <= lastIdx; i++) {
+        const b = bars[i] as KagiLine;
+        const x = X(i);
+        if (i > 0) {
+          ctx.strokeStyle = (bars[i - 1] as KagiLine).yangEnd ? C.buy : C.sell;
+          ctx.lineWidth = (bars[i - 1] as KagiLine).yangEnd ? 3 : 1;
+          ctx.beginPath();
+          ctx.moveTo(X(i - 1), Y(b.o));
+          ctx.lineTo(x, Y(b.o));
+          ctx.stroke();
+        }
+        if (isFinite(b.flipAt)) {
+          seg(x, b.o, b.flipAt, b.yangStart);
+          seg(x, b.flipAt, b.c, b.yangEnd);
+        } else seg(x, b.o, b.c, b.yangEnd);
+      }
+      ctx.lineWidth = 1;
+    } else if (ctype === 'line' || ctype === 'area') {
       ctx.strokeStyle = C.acc;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -248,7 +307,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.fillRect(Math.round(x) - 0.5, Y(b.h), 1, Math.max(1, Y(b.l) - Y(b.h)));
           const y0 = Y(Math.max(b.o, b.c)),
             y1 = Y(Math.min(b.o, b.c));
-          if (up && V.barW > 4 && ctype !== 'renko') {
+          if (up && V.barW > 4 && !PRICE_ONLY.includes(ctype)) {
             ctx.fillStyle = C.bg;
             ctx.fillRect(x - bw / 2, y0, bw, Math.max(1, y1 - y0));
             ctx.strokeRect(x - bw / 2 + 0.5, y0 + 0.5, bw - 1, Math.max(1, y1 - y0) - 1);
@@ -574,10 +633,23 @@ export default function ChartPanel({ p, update }: PanelProps) {
           <option value="area">Area</option>
           <option value="heikin">Heikin-Ashi</option>
           <option value="renko">Renko (close)</option>
+          <option value="pnf">Point &amp; Figure (H/L)</option>
+          <option value="kagi">Kagi (close)</option>
+          <option value="linebreak">Line break (close)</option>
         </select>
-        {ctype === 'renko' && (
-          <label title="Renko box size, % of price">
-            box% <input type="number" step={0.05} value={renkoPct} onChange={(e) => setRenkoPct(+e.target.value || 0.25)} style={{ width: 52 }} />
+        {(ctype === 'renko' || ctype === 'pnf' || ctype === 'kagi') && (
+          <label title={ctype === 'kagi' ? 'Kagi reversal amount, % of the first price' : 'Box size, % of the first price (P&F boxes are rounded to a 1/2/2.5/5 × 10ⁿ step)'}>
+            {ctype === 'kagi' ? 'rev%' : 'box%'} <input type="number" step={0.05} value={renkoPct} onChange={(e) => setRenkoPct(+e.target.value || 0.25)} style={{ width: 52 }} />
+          </label>
+        )}
+        {ctype === 'pnf' && (
+          <label title="Point & Figure reversal in boxes">
+            rev <input type="number" min={1} step={1} value={pfRev} onChange={(e) => setPfRev(Math.max(1, Math.round(+e.target.value || 3)))} style={{ width: 40 }} />
+          </label>
+        )}
+        {ctype === 'linebreak' && (
+          <label title="Lines whose extreme must be broken to reverse">
+            lines <input type="number" min={1} step={1} value={lbN} onChange={(e) => setLbN(Math.max(1, Math.round(+e.target.value || 3)))} style={{ width: 40 }} />
           </label>
         )}
         <Check v={log} set={setLog} label="log" />
@@ -703,4 +775,12 @@ function renko(c: Candle[], pct: number): Candle[] {
     }
   }
   return out;
+}
+
+/** round a box size to 1, 2, 2.5 or 5 × 10ⁿ so P&F levels are readable prices */
+function niceBox(x: number): number {
+  if (!(x > 0)) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(x)));
+  const m = x / e;
+  return (m < 1.5 ? 1 : m < 2.25 ? 2 : m < 3.75 ? 2.5 : m < 7.5 ? 5 : 10) * e;
 }
