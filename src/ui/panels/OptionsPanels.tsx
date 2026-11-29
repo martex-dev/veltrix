@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ivRankPercentile } from '../../engines/derivStats';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SERIES_COLORS, clear, xyChart } from '../canvas/draw';
@@ -179,15 +180,12 @@ export function VolPanel({ p, update }: PanelProps) {
     if (view === 'dvol') {
       const d = dv.data ?? [];
       const closes = d.map((x: any) => x.c);
-      const last = closes[closes.length - 1];
-      const lo = Math.min(...closes),
-        hi = Math.max(...closes);
-      const rank = (last - lo) / (hi - lo);
-      const pct = closes.filter((c: number) => c <= last).length / closes.length;
+      const { last, lo, hi, rank, pct } = ivRankPercentile(closes);
       xyChart(ctx, { x: 0, y: 0, w, h: h - 20 }, [{ xs: d.map((x: any) => x.t), ys: closes, color: C.acc2, fill: true }], { xFmt: (t) => fmtDate(t).slice(5), title: `${cur === 'SOL' ? 'BTC' : cur} DVOL (30d implied vol index) — 1y`, yMarks: [{ y: last, color: C.acc, label: `now ${last?.toFixed(1)}` }] });
       ctx.fillStyle = C.tx2;
       ctx.font = `11px ${MONO}`;
-      ctx.fillText(`IV rank ${(rank * 100).toFixed(0)}%   IV percentile ${(pct * 100).toFixed(0)}%   1y range ${lo.toFixed(1)}–${hi.toFixed(1)}`, 8, h - 6);
+      const pc = (x: number) => (Number.isFinite(x) ? `${(x * 100).toFixed(0)}%` : '—');
+      ctx.fillText(`IV rank ${pc(rank)}   IV percentile ${pc(pct)}   1y range ${Number.isFinite(lo) ? `${lo.toFixed(1)}–${hi.toFixed(1)}` : '—'}`, 8, h - 6);
       return;
     }
     if (!data) return;

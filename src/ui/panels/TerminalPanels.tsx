@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { annualisedFunding, oiWeightedFunding8h } from '../../engines/derivStats';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting, useSession, useVersion } from '../hooks';
 import { C, MONO, clear, xyChart } from '../canvas/draw';
@@ -363,7 +364,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
                   <td className={r.basis >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.basis, 3)}</td>
                   <td className={r.funding >= 0 ? 'buy-t' : 'sell-t'}>{(r.funding * 100).toFixed(4)}%</td>
                   <td>{r.intervalH}h</td>
-                  <td>{fmtPct(r.funding * (8760 / r.intervalH), 1)}</td>
+                  <td>{fmtPct(annualisedFunding(r.funding, r.intervalH), 1)}</td>
                   <td>{fmtSize(r.oi)}</td>
                   <td>{fmtUsd(r.oiUsd, 1)}</td>
                   <td>{fmtUsd(r.vol24hUsd, 1)}</td>
@@ -373,7 +374,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
           </table>
           {xex.data && (
             <div className="dim" style={{ marginTop: 6 }}>
-              Aggregate OI {fmtUsd(xex.data.rows.reduce((s, r) => s + r.oiUsd, 0), 2)} · OI-weighted funding {((xex.data.rows.reduce((s, r) => s + r.funding * (8 / r.intervalH) * r.oiUsd, 0) / xex.data.rows.reduce((s, r) => s + r.oiUsd, 0)) * 100).toFixed(4)}% per 8h
+              Aggregate OI {fmtUsd(xex.data.rows.reduce((s, r) => s + r.oiUsd, 0), 2)} · OI-weighted funding {(() => { const f = oiWeightedFunding8h(xex.data.rows); return Number.isFinite(f) ? (f * 100).toFixed(4) + '%' : '—'; })()} per 8h
             </div>
           )}
         </div>
