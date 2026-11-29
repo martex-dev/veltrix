@@ -132,6 +132,32 @@ describe('Flow detectors', () => {
   });
 });
 
+describe('Iceberg refill heuristic', () => {
+  it('flags a level that is refilled repeatedly right after executions', () => {
+    const fd = new FlowDetector({ refillMs: 300, refillCount: 3, icebergMult: 1e9 });
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[100, 2]], asks: [[101, 2]] });
+    for (let k = 0; k < 3; k++) {
+      const t = 1000 + k * 1000;
+      fd.onTradeAtLevel(t, 100, 100, 2, 'sell', b); // 2 executed at the bid
+      fd.onLevel({ side: 1, pi: 100, prev: 0.5, next: 2 }, t + 100, b, 0); // refilled 100 ms later
+    }
+    const ev = fd.events.filter((e) => e.kind === 'iceberg');
+    expect(ev.length).toBe(1);
+    expect(ev[0].certainty).toBe('heuristic');
+    expect(ev[0].detail).toMatch(/refilled 3/);
+  });
+  it('ignores size increases long after executions', () => {
+    const fd = new FlowDetector({ refillMs: 300, refillCount: 2, icebergMult: 1e9 });
+    const b = new OrderBook(1);
+    b.loadSnapshot({ ts: 0, bids: [[100, 2]], asks: [[101, 2]] });
+    fd.onTradeAtLevel(1000, 100, 100, 1, 'sell', b);
+    fd.onLevel({ side: 1, pi: 100, prev: 1, next: 3 }, 2000, b, 0);
+    fd.onLevel({ side: 1, pi: 100, prev: 3, next: 4 }, 2100, b, 0);
+    expect(fd.events.some((e) => e.kind === 'iceberg')).toBe(false);
+  });
+});
+
 describe('Summary tape', () => {
   it('starts a row per price change with direction and cumulative delta', () => {
     const rows = summaryTape([

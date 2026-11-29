@@ -69,6 +69,9 @@ export interface DetectorOptions {
   /** stop-run heuristic: continuation after a sweep */
   stopRunWindowMs: number;
   stopRunTicks: number;
+  /** Bookmap "Resistance"-style refill detection: a size increase this soon after an execution counts as a refill */
+  refillMs: number;
+  refillCount: number;
 }
 
 export class FlowDetector {
@@ -79,10 +82,13 @@ export class FlowDetector {
   private medianCache = { ts: 0, v: 0 };
 
   constructor(o: Partial<DetectorOptions> = {}) {
-    this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, stopRunWindowMs: 5000, stopRunTicks: 10, ...o };
+    this.opts = { largeTradeMin: 0, largeTradePct: 0.995, sweepLevels: 3, icebergMult: 2.5, icebergWindowMs: 10_000, wallMult: 8, wallNearTicks: 20, stopRunWindowMs: 5000, stopRunTicks: 10, refillMs: 300, refillCount: 3, ...o };
   }
 
   private sweeps: { ts: number; side: 'buy' | 'sell'; price: number; levels: number }[] = [];
+  /** last passive execution time and refill counter per level (key pi*2+side) */
+  private lastExec = new Map<number, number>();
+  private refills = new Map<number, { n: number; since: number; exec: number }>();
 
   /** record an externally observed event (e.g. venue order-level fills) */
   observe(e: Omit<FlowEvent, 'id'>) {
@@ -96,11 +102,37 @@ export class FlowDetector {
     this.listeners.forEach((f) => f(this.events[this.events.length - 1]));
   }
 
+  /**
+   * ICEBERG HEURISTIC (Bookmap "Resistance" algorithm for MBP data): when size at a
+   * passive level INCREASES within refillMs of an execution there, count a refill.
+   * refillCount refills within icebergWindowMs → iceberg candidate. Fast re-quoting by
+   * market makers produces the same pattern, hence 'heuristic'.
+   */
+  private checkRefill(c: LevelChange, ts: number, book: OrderBook) {
+    if (c.next <= c.prev) return;
+    const k = c.pi * 2 + (c.side > 0 ? 1 : 0);
+    const le = this.lastExec.get(k);
+    if (le === undefined || ts - le > this.opts.refillMs) return;
+    let rf = this.refills.get(k);
+    if (!rf || ts - rf.since > this.opts.icebergWindowMs) {
+      rf = { n: 0, since: ts, exec: 0 };
+      this.refills.set(k, rf);
+    }
+    rf.n++;
+    if (rf.n >= this.opts.refillCount) {
+      this.push({ ts, kind: 'iceberg', side: c.side > 0 ? 'bid' : 'ask', price: c.pi * book.tick, size: rf.exec, certainty: 'heuristic', detail: `level refilled ${rf.n}× within ${this.opts.refillMs} ms of executions (${rf.exec.toFixed(3)} executed) — refill pattern` });
+      this.refills.delete(k);
+    }
+    if (this.refills.size > 5000) this.refills.clear();
+  }
+
   /** clear all detector state (listeners are kept) */
   reset() {
     this.events = [];
     this.lvl.clear();
     this.sweeps = [];
+    this.lastExec.clear();
+    this.refills.clear();
     this.medianCache = { ts: 0, v: 0 };
     this.version++;
   }
@@ -155,6 +187,9 @@ export class FlowDetector {
       this.lvl.set(k, s);
     }
     s.executed += size;
+    this.lastExec.set(k, ts);
+    const rf = this.refills.get(k);
+    if (rf) rf.exec += size;
     // ICEBERG HEURISTIC: executed volume at a single passive level exceeds the visible
     // size at window start by icebergMult while the level is still standing.
     if (s.startSize > 0 && s.executed >= this.opts.icebergMult * s.startSize && vis > 0) {
@@ -187,6 +222,7 @@ export class FlowDetector {
    * an observable cancellation. No intent is inferred.
    */
   onLevel(c: LevelChange, ts: number, book: OrderBook, executedAtLevel: number) {
+    this.checkRefill(c, ts, book);
     const med = this.median(book, ts);
     if (med <= 0) return;
     const dist = c.side > 0 ? book.bestBid - c.pi : c.pi - book.bestAsk;
