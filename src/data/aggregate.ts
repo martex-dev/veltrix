@@ -13,7 +13,8 @@
 import type { Instrument, LevelUpdate, Trade } from '../core/types';
 import { registerFeed, type FeedHandlers, type MarketFeed } from './feeds';
 import { provenance } from './provenance';
-import { aggComponents } from './instruments';
+import { aggComponents, spotAggComponents } from './instruments';
+import { getJSON } from './ws';
 import type { MarketSession } from './session';
 
 type Side = Map<number, number>;
@@ -33,11 +34,44 @@ export class AggregateFeed implements MarketFeed {
   private lastTs = 0;
   maxClampMs = 0;
   stopped = false;
+  /** spot composite: USDT→USD conversion from a quoted rate (Coinbase USDT-USD mid) */
+  readonly spot: boolean;
+  fx = { rate: NaN, ts: 0, source: 'Coinbase USDT-USD mid (REST ticker, 15 s poll)', min: Infinity, max: -Infinity };
+  private fxTimer: any;
   constructor(public inst: Instrument, private h: FeedHandlers, private acquire: (id: string) => Promise<MarketSession>, private release: (id: string) => void) {
     const base = inst.symbol;
+    this.spot = inst.id.startsWith('AGGS:');
     this.keys = { trades: `${inst.id}:trades`, depth: `${inst.id}:depth` };
-    provenance.register({ key: this.keys.trades, source: 'Merged venue trade streams', exchange: 'Multibook', instrument: base, dataType: 'Trades (all venues)', kind: 'calculated', tsPrecision: 'ms', updateFrequency: 'real-time', coverage: 'from connect', limitations: ['merged in arrival order; timestamps clamped monotonic across venues', 'tape reconstruction disabled (prints from different venues are never merged)', 'USDT perpetuals only (spot venues would cross the book by the spot/perp basis)'] });
-    provenance.register({ key: this.keys.depth, source: 'Sum of venue L2 books', exchange: 'Multibook', instrument: base, dataType: 'Aggregated L2 book', kind: 'calculated', tsPrecision: 'ms', updateFrequency: '100 ms batches', coverage: 'live only', limitations: ['bucketed to the coarsest venue tick (bids floored, asks ceiled)', 'venue books may briefly cross (latency/arbitrage) — not cleaned'] });
+    const scope = this.spot ? 'Binance spot (USDT, converted to USD) + Coinbase spot (USD)' : 'USDT perpetuals only (spot venues would cross the book by the spot/perp basis)';
+    provenance.register({ key: this.keys.trades, source: 'Merged venue trade streams', exchange: this.spot ? 'Spot Multibook' : 'Multibook', instrument: base, dataType: 'Trades (all venues)', kind: 'calculated', tsPrecision: 'ms', updateFrequency: 'real-time', coverage: 'from connect', limitations: ['merged in arrival order; timestamps clamped monotonic across venues', 'tape reconstruction disabled (prints from different venues are never merged)', scope] });
+    provenance.register({ key: this.keys.depth, source: 'Sum of venue L2 books', exchange: this.spot ? 'Spot Multibook' : 'Multibook', instrument: base, dataType: 'Aggregated L2 book', kind: 'calculated', tsPrecision: 'ms', updateFrequency: '100 ms batches', coverage: 'live only', limitations: ['bucketed to the coarsest venue tick (bids floored, asks ceiled)', 'venue books may briefly cross (latency/arbitrage) — not cleaned', ...(this.spot ? ['Coinbase level2_batch is top-50 levels only: the deep book is Binance-dominated'] : [])] });
+    if (this.spot)
+      provenance.register({ key: `${inst.id}:fx`, source: 'Coinbase Exchange REST /products/USDT-USD/ticker', exchange: 'Coinbase', instrument: 'USDT-USD', dataType: 'FX rate used to convert USDT prices to USD', kind: 'live', tsPrecision: 's', updateFrequency: '15 s poll', coverage: 'current', limitations: ['USDT legs are re-bucketed when the rate changes; a rate move shifts every converted level at once', 'mid of the Coinbase USDT-USD book, not an index; fees and transfer costs between venues ignored'] });
+  }
+
+  /** price multiplier for a component session (USDT → USD on the spot composite) */
+  private factor(s: MarketSession) {
+    return this.spot && s.inst.quote === 'USDT' ? this.fx.rate : 1;
+  }
+
+  /** set the conversion rate (exposed for tests); re-buckets the USDT legs when it changes */
+  setFx(r: number, ts = Date.now()) {
+    const changed = r !== this.fx.rate;
+    this.fx = { ...this.fx, rate: r, ts, min: Math.min(this.fx.min, r), max: Math.max(this.fx.max, r) };
+    if (changed) for (const s of this.comps) if (s.inst.quote === 'USDT' && s.book.ready) this.rebaseVenue(s);
+  }
+
+  private async pollFx() {
+    try {
+      const j = await getJSON<any>('https://api.exchange.coinbase.com/products/USDT-USD/ticker', { timeoutMs: 8000, retries: 1 });
+      const r = (+j.bid + +j.ask) / 2;
+      if (!(r > 0.5 && r < 1.5)) throw new Error(`implausible USDT-USD rate ${r}`);
+      this.setFx(r);
+      provenance.tick(`${this.inst.id}:fx`);
+      provenance.status(`${this.inst.id}:fx`, 'ok');
+    } catch {
+      provenance.status(`${this.inst.id}:fx`, 'degraded');
+    }
   }
   get id() {
     return this.inst.id;
@@ -77,8 +111,9 @@ export class AggregateFeed implements MarketFeed {
     ] as const) {
       const old = (side > 0 ? this.venueB : this.venueA).get(v)!;
       const nb = new Map<number, number>();
+      const f = this.factor(s);
       for (const [pi, q] of src) {
-        const b = this.bucket(pi * s.inst.tickSize, side);
+        const b = this.bucket(pi * s.inst.tickSize * f, side);
         nb.set(b, (nb.get(b) ?? 0) + q);
       }
       const keys = new Set([...old.keys(), ...nb.keys()]);
@@ -88,7 +123,17 @@ export class AggregateFeed implements MarketFeed {
 
   async start() {
     this.stopped = false;
-    const ids = aggComponents(this.inst.symbol);
+    if (this.spot && !(this.fx.rate > 0)) {
+      // nothing is published until the conversion rate is known
+      for (let k = 0; k < 3 && !(this.fx.rate > 0) && !this.stopped; k++) await this.pollFx();
+      if (!(this.fx.rate > 0)) {
+        this.h.onStatus?.('down');
+        provenance.status(this.keys.depth, 'down'); // USDT-USD rate unavailable: spot composite not started
+        return;
+      }
+    }
+    if (this.spot) this.fxTimer = setInterval(() => this.pollFx(), 15_000);
+    const ids = (this.spot ? spotAggComponents : aggComponents)(this.inst.symbol);
     const got = await Promise.allSettled(ids.map((id) => this.acquire(id)));
     if (this.stopped) {
       got.forEach((g, i) => g.status === 'fulfilled' && this.release(ids[i]));
@@ -107,7 +152,8 @@ export class AggregateFeed implements MarketFeed {
             this.rebaseVenue(s);
             return;
           }
-          for (const c of e.changes) this.applyVenue(s.id, c.side, this.bucket(c.pi * s.inst.tickSize, c.side), c.next - c.prev);
+          const f = this.factor(s);
+          for (const c of e.changes) this.applyVenue(s.id, c.side, this.bucket(c.pi * s.inst.tickSize * f, c.side), c.next - c.prev);
         }),
         s.on('trade', (t) => {
           let ts = t.ts;
@@ -117,7 +163,9 @@ export class AggregateFeed implements MarketFeed {
           }
           this.lastTs = ts;
           provenance.tick(this.keys.trades);
-          this.h.onTrade({ ...t, ts, venue: s.id.split(':')[0] });
+          const f = this.factor(s);
+          const price = f === 1 ? t.price : +(Math.round((t.price * f) / this.inst.tickSize) * this.inst.tickSize).toFixed(10);
+          this.h.onTrade({ ...t, ts, price, venue: s.id.split(':')[0] });
         }),
       );
     }
@@ -146,6 +194,19 @@ export class AggregateFeed implements MarketFeed {
     this.h.onDiff({ ts: now, bids, asks });
   }
 
+  /**
+   * Spot composite: residual basis between the converted USDT leg and the USD leg, in bps
+   * (converted Binance mid ÷ Coinbase mid − 1). Non-zero = the venues' implied USDT-USD rate
+   * differs from the quoted one, which is why the composite book may cross by a few dollars.
+   */
+  basisBps(): number {
+    if (!this.spot) return NaN;
+    const usdt = this.comps.find((c) => c.inst.quote === 'USDT' && c.book.ready);
+    const usd = this.comps.find((c) => c.inst.quote !== 'USDT' && c.book.ready);
+    if (!usdt || !usd) return NaN;
+    return ((usdt.book.mid() * this.fx.rate) / usd.book.mid() - 1) * 1e4;
+  }
+
   /** per-venue share of resting size within ±frac of mid — for the venue breakdown */
   venueShare(frac = 0.005) {
     const out: { venue: string; bid: number; ask: number }[] = [];
@@ -164,6 +225,7 @@ export class AggregateFeed implements MarketFeed {
   stop() {
     this.stopped = true;
     clearInterval(this.timer);
+    clearInterval(this.fxTimer);
     this.offs.forEach((f) => f());
     this.offs = [];
     for (const s of this.comps) this.release(s.id);
@@ -178,5 +240,6 @@ export function setAggregateDeps(d: typeof deps) {
 }
 
 registerFeed('AGG', (inst, h) => new AggregateFeed(inst, h, (id) => deps!.acquire(id), (id) => deps!.release(id)));
+registerFeed('AGGS', (inst, h) => new AggregateFeed(inst, h, (id) => deps!.acquire(id), (id) => deps!.release(id)));
 
 export type { Trade };

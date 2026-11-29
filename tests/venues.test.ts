@@ -114,4 +114,39 @@ describe('Multibook aggregation', () => {
     expect(f.maxClampMs).toBe(10);
     f.stop();
   });
+
+  it('spot composite converts USDT legs to USD with the quoted rate and re-buckets on a rate change', async () => {
+    const bn = new MarketSession({ ...I('BINANCE:BTCUSDT', 0.01), type: 'spot' }, 'live');
+    const cb = new MarketSession({ ...I('COINBASE:BTC-USD', 0.01), quote: 'USD', type: 'spot' }, 'live');
+    bn.ingestSnapshot({ ts: 1, bids: [[100.0, 1]], asks: [[100.1, 1]] });
+    cb.ingestSnapshot({ ts: 1, bids: [[99.9, 2]], asks: [[100.0, 3]] });
+    const map: Record<string, MarketSession> = { [bn.id]: bn, [cb.id]: cb };
+    const { out, h } = capture();
+    const f = new AggregateFeed({ ...I('AGGS:BTC', 0.01), symbol: 'BTC', quote: 'USD' }, h, async (id) => map[id], () => {});
+    f.setFx(0.999); // skip the network poll
+    await f.start();
+    (f as any).flush();
+    const bids = new Map(out.snaps[0].bids.map(([p, q]) => [p, q]));
+    const asks = new Map(out.snaps[0].asks.map(([p, q]) => [p, q]));
+    // 100.00 USDT × 0.999 = 99.90 USD → same bucket as Coinbase 99.90
+    expect(bids.get(99.9)).toBe(3);
+    // 100.10 × 0.999 = 99.9999 → ask ceiled to 100.00 → joins Coinbase 100.00
+    expect(asks.get(100)).toBe(4);
+    // trades on the USDT leg are converted and rounded to the composite tick
+    bn.ingestTrade({ ts: 5, price: 100.0, size: 1, side: 'buy' });
+    cb.ingestTrade({ ts: 6, price: 99.95, size: 1, side: 'sell' });
+    expect(out.trades.map((t) => [t.venue, t.price])).toEqual([
+      ['BINANCE', 99.9],
+      ['COINBASE', 99.95],
+    ]);
+    // rate moves to 1.0 → the Binance leg moves to 100.00 bid / 100.10 ask
+    f.setFx(1);
+    (f as any).flush();
+    const d = out.diffs[out.diffs.length - 1];
+    expect(new Map(d.bids.map(([p, q]) => [p, q])).get(99.9)).toBe(2);
+    expect(new Map(d.bids.map(([p, q]) => [p, q])).get(100)).toBe(1);
+    expect(new Map(d.asks.map(([p, q]) => [p, q])).get(100)).toBe(3);
+    expect(new Map(d.asks.map(([p, q]) => [p, q])).get(100.1)).toBe(1);
+    f.stop();
+  });
 });

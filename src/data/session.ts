@@ -1,3 +1,4 @@
+import { isAggregate } from './instruments';
 /**
  * MarketSession — the per-instrument hub every panel shares.
  *
@@ -9,6 +10,7 @@
  * Engines never talk to the network; replay feeds the very same ingest
  * methods, which is what makes replay deterministic.
  */
+import { shared } from '../core/shared';
 import type { DataKind, DepthDiff, DepthSnapshot, Instrument, Trade } from '../core/types';
 import { Emitter } from '../core/emitter';
 import { TradeStore } from '../engines/tradeStore';
@@ -89,7 +91,7 @@ export class MarketSession extends Emitter<Events> {
     this.book = new OrderBook(inst.tickSize);
     // heatmap bucket: ~0.002% of price, rounded to a tick multiple (≈ $1 for BTC at 60k with 0.1 tick)
     this.heat = new HeatmapHistory({ intervalMs: 250, capacity: 14_400, bucketTicks: 1, rangeFrac: 0.03 });
-    if (inst.id.startsWith('AGG:')) {
+    if (isAggregate(inst.id)) {
       this.book.allowCross = true;
       this.tape.opts.reconstruct = false; // never merge prints from different venues
     }
@@ -406,6 +408,7 @@ class SessionManager {
   }
 }
 
-export const sessions = new SessionManager();
+/** one manager for all windows: pop-outs reuse the main window's (see core/shared.ts) */
+export const sessions = shared('sessions', () => new SessionManager()).value;
 
 setAggregateDeps({ acquire: (id) => sessions.acquire(id), release: (id) => sessions.release(id) });

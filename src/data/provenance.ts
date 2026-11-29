@@ -5,6 +5,7 @@
  * reads from it so users always know whether data is live, historical,
  * reconstructed, estimated, simulated or unavailable.
  */
+import { shared } from '../core/shared';
 import type { DataKind, Provenance, StreamStatus } from '../core/types';
 
 class ProvenanceRegistry {
@@ -66,7 +67,7 @@ class ProvenanceRegistry {
   }
 }
 
-export const provenance = new ProvenanceRegistry();
+export const provenance = shared('provenance', () => new ProvenanceRegistry()).value;
 
 export const KIND_LABEL: Record<DataKind, string> = {
   live: 'LIVE',

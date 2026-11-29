@@ -46,6 +46,16 @@ export const COMMANDS: Command[] = [
       useWS.getState().addPanel('heatmap', { symbol: `AGG:${base}`, link: 0 });
     },
   },
+  {
+    key: 'MBS',
+    title: 'Spot Multibook heatmap',
+    desc: 'Binance spot (USDT→USD) + Coinbase spot (USD) aggregated heatmap (e.g. MBS ETH)',
+    group: 'Order flow',
+    run: (a?: string) => {
+      const base = (a ?? useWS.getState().links[1] ?? 'BTC').split(':').pop()!.replace(/USDT$|-USDT-SWAP$|-USD$/, '');
+      useWS.getState().addPanel('heatmap', { symbol: `AGGS:${base}`, link: 0 });
+    },
+  },
   { key: 'WS:REPLAY', title: 'New workspace: Replay', desc: 'Heatmap, footprint, DOM, tape and dashboard following the replay (link group 4)', group: 'Workspace', run: () => useWS.getState().addWorkspace('Replay', 'Replay') },
   ...PRESETS.map((n) => ({ key: 'WS:' + n.toUpperCase().replace(/\s/g, ''), title: `New workspace: ${n}`, desc: 'Create a workspace from this preset', group: 'Workspace', run: () => useWS.getState().addWorkspace(n, n) })),
   { key: 'RESET', title: 'Reset layouts', desc: 'Restore all preset workspaces (discards layout changes)', group: 'Workspace', run: () => confirm('Reset all workspaces to presets?') && useWS.getState().resetLayouts() },
