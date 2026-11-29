@@ -49,3 +49,23 @@ All footprint/DOM/bar-type features are fully reproducible from free exchange tr
 - **High / Low Pullback Ask/Bid Vol Diff** (Calculated Values): ask − bid volume since the bar's last new high (low); historical bars only, needs *Historical Pullback Data* in chart settings. Veltrix: identical to DeepCharts COT L / COT H.
 - **Colouring methods** (background; text uses the same list): Volume %, Trades %, AskVol/BidVol %, Dominant AskVol BidVol to VAP %, Above/At or Below Last, Dominant Side %, Diagonal Dominant Side %, Diagonal Dominant to VAP %, Diagonal Dominant Difference – Actual, Diagonal Difference % of Bar Range, Volume – Actual, Trades – Actual, Dominant – Actual, AskVol BidVol Difference – Actual, Separate Ask/Bid – Actual, Separate Diagonal %, Separate %, Dominant Total Volume – Actual, Difference % of Max Dominant Side, Diagonal Dominant – Actual (+ None). Earlier dossier count of 21 included "None".
 
+## Session-7 additions (read 2026-11-29: StudiesReference/TimePriceOpportunityCharts.html, StudiesReference.php&ID=141 Volume by Price; tails of both pages only summarised)
+
+### TPO Profile Chart — input groups
+- **Rows & periods**: letter/block price increment in ticks (0 = auto); profile period length/unit; multiple fixed profiles / one at end / single profile from a start date-time; custom intraday sessions (up to 5); evening-session handling.
+- **Sub-periods**: letter period length (default 30 min); two custom sub-period windows; handling of odd 30-min starts; display style Blocks / Letters / Horizontal bars; custom letter sequence; shading by time.
+- **Value area & POC**: TPO VA % (default 70), optional volume-based VA/POC, "count 2 levels at a time" VA method, colour rows by % of POC; extend VA/POC: none / end of period / end of window / until future intersection.
+- **Singles & poor extremes**: extend singles as lines or as shrinking areas (filled by later prices); singles compared with next sub-period only or all following; **poor high / poor low** (extreme rows with ≥ 2 TPOs, compared within a tolerance in increments; same profile, prior, or both).
+- **Initial balance & ranges**: IB = N sub-periods; **IB extension levels 1–4 in %** (lines); opening-range / closing-range bars (minutes).
+- **Highlights**: open, close, midpoint (TPO high/low midpoint or letter-count balance point).
+- **Peaks & valleys**: none / both / peaks / valleys, sensitivity = rows compared above & below, include high/low, extend.
+- Split and merge are right-click commands, not inputs.
+
+### Volume by Price — input groups
+- **Period type** (the key input): visible bars; multiple profiles by bar count or fixed time; one period at end; based on TPO chart; from start date-time; session start to end; all bars; **specified volume per profile**; **based on Zig Zag study** (swing profiles); trading-day start.
+- **Ticks per volume bar** (default 2).
+- **Volume bar calculation**: Total, Bid, Ask, Ask − Bid (delta), Diagonal Ask − Bid, Average trade volume.
+- **Bid/Ask colouring**: none, separate bid/ask, difference, dominant side (full or partial), diagonal difference.
+- **VA / POC / VWAP**: VA %, highlight VAH/VAL only, extend options, **developing POC & VA**, colour bars by % of POC, extend VWAP, **mean price & standard-deviation bands**.
+- **Peaks & valleys** with sensitivity (no separate HVN/LVN input found in the part read).
+- Display: draw method (filled/outline/hollow), width %, right-align, side-by-side profiles, numbers in bars (total, bid×ask, delta, trades, average size, % of total).

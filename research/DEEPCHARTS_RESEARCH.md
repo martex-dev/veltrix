@@ -37,3 +37,7 @@ All non-MBO features reproducible. GEX features reproducible for BTC/ETH using D
 - **Dynamic POC**: POC of last N minutes/bars with ±% envelopes (0.10/0.25/0.50 %).
 - **Divergence Detector**: volume / delta / both divergence at zig-zag swing breaks; evaluated on tick, N s before close, or close.
 - **Unfinished Auction**: high with bid volume or low with ask volume → rectangle + **extension lines** (reset daily, stop at next touch).
+
+## Session-7 additions (deepcharts.com feature pages, marketing copy only, read 2026-11-29)
+- Profiles listed: Volume Profile (POC, merging), Volume/Delta Profile (delta outliers on the volume profile), Delta Profile, TPO (single prints, IB letters), **Deep Swing Profile** (volume distribution / dynamic fair value of the most recent long- or short-term swing), Anchored Profile (three clicks). No "Deep Profile" article; inputs undocumented.
+- **DeepGamma**: GEX profile by strike, gamma heatmap (1-min), big flows, hedging profile, gamma envelopes, put/call walls, gamma levels, total GEX — computed from **tagged CBOE market-maker data, SPX only** (paid, from $37/month). Not reproducible from free data; Veltrix's Deribit GEX stays assumption-based (KNOWN_LIMITATIONS).

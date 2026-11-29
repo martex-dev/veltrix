@@ -44,3 +44,6 @@ Everything here except broker connectivity is reproducible with free crypto data
 - **LTQ**: last traded quantity per price; buy/sell/highlight colours; "Accumulate trades at price" option.
 - **Parameters**: auto-center ticks, show depth history, print outliers, update interval (200 ms), update interval prints (20), momentum tails on/off + interval (Momentum Tails mechanics are only in a video — undocumented in text).
 - **Market Replay**: Tradovate-only; date/time start, speed %, pause/continue.
+
+## Session-7 attempt
+- Auction Vista: jigsawtrading.com/auction-vista/ and /knowledge-base/ return HTTP 404 (2026-11-29). Not researchable from the public site any more; nothing implemented from it.

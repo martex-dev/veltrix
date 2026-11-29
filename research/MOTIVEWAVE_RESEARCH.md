@@ -46,3 +46,9 @@ Workspaces/desktops, docking, linking, component templates, object viewer, drawi
 
 ## Crypto applicability
 All analytical features reproducible. Elliott Wave auto-count is heuristic (zig-zag based); label as such.
+
+## Session-7 additions (docs.motivewave.com, read 2026-11-29 — the old motivewave.com/studies URLs now redirect there)
+- **DOM Power** (user-guide/volume-order-flow-analysis-guide/dom-power): records the history of total bid size and total ask size from the depth of market from the moment the study/DOM is opened (no earlier history); plotted as bars — asks above zero, bids below — plus delta = bid size − ask size. No inputs documented.
+- **Big Trades** (A–B studies): trades ≥ a minimum size from tick data; *Aggregate Period (ms)* merges same-price, same-aggressor prints inside the window; up to **5 minimum-size tiers**; outline circle / rectangle / rounded / none; separate font & colours for @ask and @bid; shapes sized by volume, larger drawn on top; caps of 25k computed / 500 drawn.
+- **Iceberg Tracker** (I–J studies): needs **MBO with fill ids (Rithmic only)**; flags a price after *Min Fills* fills of at least *Min Fill Qty*; red line = hidden seller (ask), green = hidden buyer (bid); fill markers, fill counts, up to 3 alert size thresholds per side. → Crypto: only Coinbase exposes order ids publicly (Veltrix already tracks fills of known resting orders, D19); Binance/Bybit/OKX icebergs stay heuristic.
+- **Strategies**: ~30 built-in, indicator-based (MA Cross, PSAR, Fisher Transform, Vortex, Coppock, Elder Ray, Klinger, Twiggs Money Flow, VIDYA, Three-Bar Inside Bar, …) with Automatic/Manual modes, trade lots, two session windows, close-on-session-end; Trade Manager with up to 3 exits + stop. No order-flow strategies in the list.
