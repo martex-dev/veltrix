@@ -317,17 +317,20 @@ export default function App() {
 }
 
 /** stand-alone panel window (multi-monitor pop-out); settings edits stay local to the window */
-export function PopoutApp({ type, symbol, settings }: { type: string; symbol: string; settings: any }) {
+export function PopoutApp({ type, symbol, settings, shared }: { type: string; symbol: string; settings: any; shared?: boolean }) {
   const [p, setP] = useState(() => ({ id: 'popout', type, link: 0 as const, symbol: resolveSymbol(symbol) ?? symbol, settings }));
   useEffect(() => {
-    document.title = `VELTRIX · ${type.toUpperCase()} · ${symbol}`;
-  }, [type, symbol]);
+    document.title = `VELTRIX · ${type.toUpperCase()} · ${symbol}${shared ? '' : ' · own connection'}`;
+  }, [type, symbol, shared]);
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div className="tabs" style={{ borderRadius: 0 }}>
         <div className="panelbody">
           <PanelHost p={p} onUpdate={(patch) => setP((x) => ({ ...x, settings: { ...x.settings, ...patch } }))} />
         </div>
+      </div>
+      <div className="popout-conn" title={shared ? "This window uses the main window's data connections, paper account and provenance registry" : 'Main window not available: this window opened its own data connections'}>
+        {shared ? '⇄ shared feed' : '● own feed'}
       </div>
       <Toasts />
     </div>

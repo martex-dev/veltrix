@@ -765,3 +765,13 @@ table.t tr.sel td {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+
+.popout-conn {
+  position: fixed;
+  right: 6px;
+  bottom: 4px;
+  font: 10px var(--mono, monospace);
+  color: var(--tx3, #6b7686);
+  pointer-events: auto;
+  opacity: 0.8;
+}
