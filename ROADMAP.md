@@ -74,11 +74,15 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Order automation on the paper account (breakeven, trailing stop, cancel all on flat); Large Trades alerts on tapes or trades.
 - ✅ Tests for volatility regime, block-trade threshold and workspace import (import now re-ids panels and validates the file); paper settings now persist without a trade.
 
-## Next (v1.4)
-1. Record and act on the 8-hour soak results.
-2. Execution Pro remainder where it is safe on a simulator: bracket resize on scale-out, order rules after partial fills.
-3. Alerts engine wiring tests (hooks → rules) with a fake session.
-4. **Installer** and exe resources only if a route without downloads appears.
+## Done in session 14
+- ✅ Execution Pro: resize exits on scale-out, cancel rest after a partial fill.
+- ✅ Paper engine fixes: reduce-only enforced at fill time, brackets on partial fills, OCO groups restored with the account (D45).
+- ✅ Alert engine wiring tests; soak harness keeps samples from interrupted runs and measures retained heap.
+
+## Next (v1.5)
+1. Record the second 8-hour soak (release/soak8h-run2.log, CSV in release/) and act on any growth.
+2. Remaining logic-bearing "Implemented" features: list them from the registry and test or verify each.
+3. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

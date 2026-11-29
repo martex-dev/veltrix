@@ -132,6 +132,9 @@ Bookmap's Execution Pro runs beside the order entry. Veltrix evaluates breakeven
 
 ## D44 — Large-trade alerts on reconstructed tapes, labelled (session 13)
 Bookmap alerts on tapes rebuilt from order ids. Only Coinbase publishes taker ids; there the alert uses those tapes. Elsewhere one aggressive order shows up as fills sharing side and matching timestamp, so the alert merges those (as the tape engine does) and says "reconstructed" in the message. A live check on Binance futures found 1,095 of 5,600 same-timestamp groups with several fills (up to 124) in 22 minutes.
+
+## D45 — Reduce-only is enforced when an order fills, not only when it is placed (session 14)
+The paper engine checked reduce-only at placement. A bracket stop sized for the whole entry could therefore flip the position after a manual scale-out. Fills now clamp a reduce-only order to the open position and cancel its remainder; with nothing left to reduce it is cancelled, and its OCO sibling with it. Brackets are created on the entry's first fill and grow with later fills, so a partly filled entry is protected. The OCO group counter is restored with the account, so a new bracket cannot share a group with a restored one.
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

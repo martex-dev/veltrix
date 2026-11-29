@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 228 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 240 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -21,7 +21,8 @@
 | `mwStrategies.test.ts` (15) | Vortex vs hand calculation; Coppock warm-up; Elder Ray; VIDYA adaptivity; COG/Fisher direction; Klinger linear time; each of the 10 MotiveWave strategies trades, is deterministic and has no look-ahead | Hand calculations; prefix-run oracle |
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
-| `execPro.test.ts` (5) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger | Hand calculations |
+| `execPro.test.ts` (11) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger; reduce-only clamp at fill time (no flip, cancel when nothing to reduce, OCO sibling cancelled), brackets on partial fills, cancel rest after partial fill, resize on scale-out, OCO groups after reload | Hand calculations |
+| `alertsWiring.test.ts` (6) | The alert engine against a fake session module: price crossing (one-shot), flow rules (kind, size, debounce), funding, absorption template, Large trades — reconstructed tapes with idle flush, Coinbase taker-id tapes, individual trades | Hand calculations |
 | `session13.test.ts` (6) | Large-trade tracker (tape vs trade, idle flush), volatility regime percentile, block-trade auto threshold, workspace import normalisation | Hand calculations |
 | `tradeStats.test.ts` (2) | Flat-to-flat positions incl. scale-in/out and a flip (fee split), MAE/MFE and post-trade excursions, scratch counting, unknown excursions without price data | Hand calculations |
 | `mboLens.test.ts` (4) | Per-price order count/size/average, size-range and order-age filters before transforms, row grouping, cancelled-book window, size distribution | Hand calculations |
@@ -55,6 +56,11 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 14 (2026-11-29)
+- Paper on live BINANCEF:BTCUSDT with resize on scale-out: long 0.02 with bracket → TP/SL 0.02; reduce-only sell 0.015 → both resized to 0.005 (logged `RESIZE`); flatten cancelled them.
+- Order automation checkboxes toggle the engine and are saved.
+- The first 8-hour soak was cut off at 105 min (the harness process ended with the Claude session). Samples: heap 30 → 53 MB in the first hour, then 83–112 MB from minute 70 while trades rose from 148k to 870k (four live sessions in a busy market); DOM nodes ~7,600 and listeners constant (394–440); main thread 2–10 % busy. Every per-trade structure is capped (trade store 1.5M/session, tape events 200k, flow events 2k, DOM windows by time), so this is expected to level off as the buffers fill. `soak.mjs` now forces a GC before each sample (retained heap only) and appends each row to the CSV as it goes; a second 8-hour run was started detached from the session.
 
 ## Live verification, session 13 (2026-11-29)
 - Bookmap Large Trades Alert and Execution Pro read in Chrome.

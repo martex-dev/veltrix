@@ -44,7 +44,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Trade Impact | Coinbase only (order ids); large-order classes require DOM › MBO polling. |
 | MBO Lens | Coinbase only; snapshots every 20 s, so order ages and cancellations have that resolution; order-change and bot-remover filters (need streaming MBO) not implemented. |
 | Trading statistics | MAE/MFE only for positions whose whole life lies within the trades loaded in this session. |
-| Order automation | Breakeven, trailing stop and cancel-all-on-flat only; no payup, VWAP orders, bracket resizing or partial-fill rules. Simulated account only. |
+| Order automation | No payup (chasing a limit) or VWAP orders; resize-on-scale-out only shrinks exits (it never grows them when you add). Simulated account only. |
 | Large Trades Alert | Tapes are observed (taker ids) only on Coinbase; elsewhere reconstructed from side + matching timestamp, so two takers matched in the same millisecond merge. |
 | Bookmap add-ons | Absorption/Sweeps automatic thresholds use the last 5 min before now for the whole view; Stops & Icebergs lines come from MBP heuristics; Liquidity Tracker covers the heatmap's ±3 % band without order-size filtering. |
 | Drawing tools | Notes use the browser prompt; alerts for horizontal lines, trend rays and channel edges only; channel alerts watch the width frozen at alert time. |
