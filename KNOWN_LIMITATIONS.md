@@ -41,7 +41,8 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | DOM Power | Limited to the ±3 % band the heatmap records; history starts when the session connected. |
 | MotiveWave strategies | 10 of ~30 ported (only those with published rules); guide levels the docs leave unspecified use the zero line; default parameters only in PORT. |
 | Swing profiles | Zig-zag runs on the trades loaded in the session; a swing older than the backfill cannot be found. |
+| Trade Impact | Coinbase only (order ids); large-order classes require DOM › MBO polling. |
 | Bookmap add-ons | Absorption/Sweeps automatic thresholds use the last 5 min before now for the whole view; Stops & Icebergs lines come from MBP heuristics; Liquidity Tracker covers the heatmap's ±3 % band without order-size filtering. |
-| Drawing tools | Drawings move as a whole (no per-point handles yet); notes use the browser prompt; alerts only for horizontal and trend lines. |
-| Accessibility | Tabs, segmented controls, panel regions and alerts are keyboard/ARIA accessible; canvas contents (heatmap, footprint, charts) are not described to screen readers and many settings are pointer-first. |
+| Drawing tools | Notes use the browser prompt; alerts for horizontal lines, trend rays and channel edges only; channel alerts watch the width frozen at alert time. |
+| Accessibility | Tabs, segmented controls, regions, alerts and data tables (DOM, profile, footprint, chart, heatmap summary) are accessible; some settings are pointer-first. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |

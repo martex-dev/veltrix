@@ -58,12 +58,17 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Burst alerts with Bookmap-style message templates.
 - ✅ Accessibility pass: keyboard tabs, radio groups, named regions, live alerts, reduced motion.
 
-## Next (v1.1)
-1. Per-point drawing handles, drawing templates/colours, channel-edge alerts.
-2. Text alternatives for canvas panels (data tables for footprint/DOM/profile on demand).
-3. Remaining Bookmap pages (Market Pulse, DOM Pro, Tradermap Pro) where they fit crypto.
-4. **Installer** and exe icon/version resources only if a route without downloads appears (otherwise final as documented).
-5. Long-run stability check: 8-hour live session memory/CPU profile in the packaged app.
+## Done in session 11
+- ✅ Research: Bookmap DOM Pro and Trade Impact; Trade Impact built on Coinbase order ids.
+- ✅ DOM Pro: VPS/VPB/VPD with range reset, depth highlight ≥ % of average, PIQ column, theo (breakeven) price.
+- ✅ Drawing endpoint handles, colours, channel-edge alerts.
+- ✅ Data tables for DOM / profile / footprint / chart / heatmap; soak-test script and a 30-minute run of the packaged app.
+
+## Next (v1.2)
+1. Longer soak (8 h) on the packaged app with several workspaces open; fix anything that grows.
+2. Remaining Bookmap pages (Market Pulse, Tradermap, Trading Statistics) where they fit crypto.
+3. Execution-side DOM Pro features for the paper engine: click offset, single-click-move.
+4. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

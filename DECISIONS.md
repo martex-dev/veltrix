@@ -114,6 +114,12 @@ A trend-line alert compares each trade with the line's value at that trade's tim
 ## D38 — Liquidity Marker ranks changes inside the visible prices
 The first live test showed the top-N changes were large walls far outside the view, so nothing was drawn. Bookmap marks what is on the heatmap, so only rows inside the visible price range compete for the top N. Outside Liquidity shows "no book recorded" at a left edge earlier than the first recorded column instead of silently using a later column.
 
+## D39 — Trade Impact only where order ids are public (session 11)
+Bookmap's Trade Impact needs MBO. Of the free crypto feeds only Coinbase publishes taker and maker order ids in its public matches, so tapes are grouped by taker id there and classified from the maker ids; large-order sizes come from the polled level-3 snapshot. On Binance/Bybit/OKX the feature is not offered (no heuristic substitute), so nothing is labelled "observed" that is not.
+
+## D40 — Data tables as the text alternative for canvas panels
+Describing a heatmap or footprint in prose would be lossy; the panels that carry numbers (DOM, profile, footprint) render the same data as an HTML table on demand, with captions that state the summary (best bid/ask, POC/VA, OHLC/volume/delta). Tables refresh once a second so screen readers are not flooded (aria-live off).
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
