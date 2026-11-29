@@ -27,12 +27,18 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Sierra pullback column; DeepCharts Dynamic POC, Divergence Detector, Stop Spotter, Imbalance Rejector.
 - ✅ Tick-backtest walk-forward (rolling/anchored) and multi-recording batches.
 
-## Next (v0.6)
-1. **Footprint**: remaining 13 Sierra colouring methods (names confirmed), composite/split/merge profiles, Stop Spotter thresholds in the UI.
-2. **Workers** for live footprint rebuilds and tick backtests (walk-forward replays the prefix once per combo).
-3. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
-4. **Research gaps**: Sierra TPO / VbP verbatim inputs, MotiveWave strategies & DOM Power, Jigsaw Auction Vista settings, DeepCharts deep-profile / DeepGamma.
-5. Playwright E2E suite (workspace presets, pop-out sharing, replay).
+## Done in session 6
+- ✅ All 20 Sierra colouring methods (named; interpreted formulas, unit-tested) with an "actual" threshold.
+- ✅ Stop Spotter rule inputs; split / merged (composite) volume profiles.
+- ✅ Tick backtests (run, sweep, walk-forward, batch) in a Web Worker with a stop button.
+- ✅ End-to-end smoke suite on the real desktop app (`npm run e2e`, also `--packaged`); fixed the ＋ menu missing Multibook/Replay.
+
+## Next (v0.7)
+1. **Research gaps**: Sierra TPO / VbP verbatim inputs, MotiveWave strategies & DOM Power, Jigsaw Auction Vista settings, DeepCharts deep-profile / DeepGamma — then build what they reveal.
+2. **Installer** (MSI/NSIS) and code signing if a free route exists; app icon and version resources.
+3. **Charts**: point & figure, Kagi, three-line break; aggregated / cumulative depth view on the heatmap.
+4. Portfolio-level (multi-asset) bar backtests.
+5. Extend the E2E suite to replay (record → replay → seek determinism) and the command line.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

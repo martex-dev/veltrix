@@ -75,6 +75,18 @@ Pop-outs are same-origin windows opened by the main window, so they can use the 
 ## D25 — DeepCharts indicators as transparent re-implementations
 Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector follow the behaviour described in DeepCharts' articles; their exact formulas are not public, so every rule is written down in `engines/deepIndicators.ts`, exposed in tooltips, and labelled HEURISTIC. Zig-zag swings are only used after the bar that confirmed them (no look-ahead).
 
+## D26 — Sierra colouring methods are interpretations of their names (session 6)
+Sierra's documentation lists the 20 Numbers Bars colouring methods but not their maths. Each is implemented from its name in `ui/canvas/fpColors.ts`: "Percentage" = a 0–1 ratio, "Actual" = value ÷ a user threshold (0 = auto: visible maximum), "Diagonal" = ask[r] vs bid[r−1] / bid[r] vs ask[r+1], "Separate" = bid and ask halves coloured independently. The module is pure and unit-tested.
+
+## D27 — The tick-backtest worker loads its own events
+Posting a million recorded events to a worker means a structured clone of every event per job. Instead the worker receives a source descriptor (recording id or symbol + time range), loads from IndexedDB / Binance REST itself and caches the last set, so a sweep or walk-forward after a run reuses it. Cancelling terminates the worker (the only way to stop a synchronous replay loop) and the next job starts a fresh one.
+
+## D28 — End-to-end tests drive Electron over CDP instead of Playwright
+Playwright would add a large browser download. The desktop app already embeds Chromium, so `scripts/e2e.mjs` starts it with `--remote-debugging-port` and a throw-away `--user-data-dir` and speaks the DevTools protocol over the WebSocket that Node ships. The same suite runs against the dev Electron and the packaged build.
+
+## D29 — Live footprint rebuilds stay on the main thread
+Measured: a 500k-trade rebuild with imbalance analysis takes ≈19 ms and incremental updates are O(1) per trade (TESTING.md › Performance). Moving it to a worker would force every overlay to work from serialised bars for no visible gain, so it stays where the panels can read bars directly.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

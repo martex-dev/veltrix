@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 148 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 156 tests (incl. `perf.test.ts` benchmarks), ~7 s. `npm run e2e` — 8 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -14,6 +14,8 @@
 | `venues.test.ts` (7) | Spot Multibook: USDT→USD conversion of book and trades, re-bucketing on a rate change;  Bybit snapshot/delta/gap + taker & liquidation side; OKX contract→base conversion, order counts, seqId chain; Coinbase maker→aggressor inversion, L2 batches, L3 summarisation; Multibook bucketing (bids floored / asks ceiled), updates, venue tags, monotonic clamp | Hand-built venue messages |
 | `tickBacktest.test.ts` (9) | Active trading window (warm-up / flat after); walk-forward IS selection, OOS tiling, determinism, anchored windows; batch runs with failure isolation; passive limit entries;  Determinism; execution only after latency; trades-only disclosure and fees; bracket exits; built-in tick strategies run on a book recording | Synthetic event streams |
 | `deepIndicators.test.ts` (6) | Dynamic POC rolling window; zig-zag confirmation index; divergence (volume/delta) incl. no-look-ahead; stop-spotter rule conjunction; imbalance rejector at swing highs | Hand-built bars |
+| `fpColors.test.ts` (5) | All 20 Sierra colouring method names render every cell; diagonal difference sign/size; percentage scaling; "actual" threshold saturation and auto scale; separate bid/ask halves | Hand calculations |
+| `tbtWorker.test.ts` (2) | Worker handler loads a recording itself (fake IndexedDB) and returns exactly the in-thread result; cached events reused by the next job; batch; error reporting | In-thread run as oracle |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
 ## Bugs found by tests (kept as regressions)
@@ -40,6 +42,14 @@
 - **Spot Multibook** `AGGS:BTC`: rate 0.99907 (Coinbase USDT-USD), Binance 52% / Coinbase 48% of liquidity within ±0.5%, both venues in the tape, residual basis 1.1–1.3 bps (book crossed by ≈ $6 — expected, see D24).
 - **Footprint overlays** on 85 live 400-tick bars: dynamic POC + envelopes drawn; 12 divergences, 4 rejections, 1 stop bar; pullback column rendered after the last bar.
 - **Tick walk-forward** on 20 min of Binance BTCUSDT trades, 3 folds: per-fold IS window, chosen parameters, OOS return/trades; folds without enough IS trades fall back to the base parameters.
+
+## End-to-end suite (`npm run e2e`, session 6)
+Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Live verification, session 6 (2026-11-29)
+- Split profiles: five 5-minute BTC profiles with their own POCs; click + shift-click merged three into one composite (⊕), "unmerge all" restored them.
+- Tick walk-forward (4 folds, 30 min of BTC trades) ran in `tbtWorker`; longest main-thread stall during the job 68 ms.
+- Footprint "Separate diagonal %" colouring renders bid/ask halves independently; Stop Spotter rule inputs in the toolbar.
 
 ## Performance (dev machine, 2026-11-29)
 | Benchmark | Result | Floor asserted |

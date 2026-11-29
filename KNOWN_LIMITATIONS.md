@@ -27,13 +27,14 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Order-level fill tracking | Coinbase only; orders placed after the last level-3 snapshot are unknown until the next poll. |
 | Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. |
 | Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |
-| Footprint colouring | 7 of Sierra's 20 background colouring methods implemented (list confirmed from the Numbers Bars documentation, session 5). |
+| Footprint colouring | All 20 Sierra method names are available, but their formulas are Veltrix interpretations (Sierra documents names only); Sierra's multi-step gradients and per-method threshold inputs are reduced to one threshold. |
 | DeepCharts-style indicators | Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector are re-implementations from the public descriptions; exact vendor formulas are unpublished. Stop Spotter thresholds are fixed defaults in the UI. |
 | Bar backtester | Single instrument; no partial-fill/market-impact model beyond slippage bps (tick backtests use the paper engine's book-walking instead). |
 | Paper engine | Cannot see cancellations ahead in queue (MBP); liquidation price is a simplified isolated-margin estimate; account is local to the browser profile. |
 | Persistence | localStorage + IndexedDB per browser profile; no cloud sync. |
 | Pop-out windows | Share the main window's sessions and paper account. Alert rules are evaluated in the main window only; a pop-out whose main window was closed falls back to its own connections. Settings edits in a pop-out stay local to it. |
 | Desktop packaging | `npm run package` produces a portable folder for the current OS; not code-signed, no installer (MSI/DMG), no custom icon, no auto-update. |
-| Performance | Bar-backtest optimisation/walk-forward run in a Web Worker; live engines and tick backtests still on the main thread (tick backtests yield every 20k events). |
+| Performance | Bar-backtest optimisation and all tick-backtest jobs run in Web Workers; live engines (book, footprint, heatmap) stay on the main thread by design (D29). |
+| Testing | E2E smoke suite needs internet (live public data) and checks rendering by the absence of crashed panels and exceptions, not pixels. |
 | Accessibility | Canvas panels are not screen-reader accessible. |
 | Real-money execution | Not implemented by design (simulation & analytics prioritised). |
