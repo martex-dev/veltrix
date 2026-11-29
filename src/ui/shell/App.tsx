@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useWS, LINK_COLORS, activeWorkspace, PRESETS, type Workspace } from '../../workspace/store';
+import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, type Workspace } from '../../workspace/store';
 import { COMMANDS, runCommandLine, resolveSymbol } from '../../workspace/commands';
 import { Node, PanelHost } from './Layout';
 import { Toasts, useToasts, allInstruments, SymbolPicker } from '../components/common';
@@ -211,7 +211,7 @@ function WsTabs() {
         {menu && (
           <div className="menu" style={{ position: 'absolute', top: 24, left: 0 }} onMouseLeave={() => setMenu(false)}>
             <div className="mh">New from preset</div>
-            {PRESETS.map((p) => (
+            {MENU_PRESETS.map((p) => (
               <div key={p} className="mi" onClick={() => (addWorkspace(p, p), setMenu(false))}>
                 {p}
               </div>

@@ -14,7 +14,8 @@
     "registry": "node scripts/gen-registry.ts",
     "desktop": "vite build && electron electron/main.cjs",
     "desktop:only": "electron electron/main.cjs",
-    "package": "npm run build && node scripts/package-desktop.mjs"
+    "package": "npm run build && node scripts/package-desktop.mjs",
+    "e2e": "npm run build && node scripts/e2e.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

@@ -1,0 +1,231 @@
+/**
+ * End-to-end smoke suite — drives the real desktop app over the Chrome DevTools Protocol.
+ *
+ *   npm run e2e               → Electron from node_modules against dist/ (run `npm run build` first; the script does)
+ *   npm run e2e -- --packaged → the portable build in release/ (run `npm run package` first)
+ *
+ * No extra dependencies (no Playwright download): Electron is started with
+ * --remote-debugging-port and a throw-away --user-data-dir, so the user's own layouts,
+ * paper account and recordings are never touched. Needs internet (live public market data).
+ */
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import os from 'node:os';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const packaged = process.argv.includes('--packaged');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function freePort() {
+  return new Promise((res) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const p = s.address().port;
+      s.close(() => res(p));
+    });
+  });
+}
+
+// ── launch ──
+const port = await freePort();
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'veltrix-e2e-'));
+let cmd, args;
+if (packaged) {
+  const dir = fs.readdirSync(path.join(ROOT, 'release')).find((d) => d.startsWith('Veltrix-'));
+  if (!dir) throw new Error('no release/ build — run `npm run package`');
+  cmd = path.join(ROOT, 'release', dir, process.platform === 'win32' ? 'Veltrix.exe' : process.platform === 'darwin' ? 'Veltrix.app/Contents/MacOS/Electron' : 'veltrix');
+  args = [];
+} else {
+  if (!fs.existsSync(path.join(ROOT, 'dist/index.html'))) throw new Error('dist/ missing — run `npm run build`');
+  cmd = createRequire(import.meta.url)('electron'); // path of the electron binary
+  args = [path.join(ROOT, 'electron/main.cjs')];
+}
+args.push(`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`);
+const env = { ...process.env };
+delete env.VELTRIX_URL; // always test the built app
+const proc = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+let procOut = '';
+proc.stdout.on('data', (d) => (procOut += d));
+proc.stderr.on('data', (d) => (procOut += d));
+
+// ── minimal CDP client ──
+const targets = async () => (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+function connect(url) {
+  const ws = new WebSocket(url);
+  let id = 0;
+  const pend = new Map();
+  const exceptions = [];
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pend.has(d.id)) {
+      pend.get(d.id)(d);
+      pend.delete(d.id);
+    } else if (d.method === 'Runtime.exceptionThrown') exceptions.push(d.params.exceptionDetails?.exception?.description ?? d.params.exceptionDetails?.text);
+  };
+  const ready = new Promise((r) => (ws.onopen = r));
+  const send = async (method, params = {}) => {
+    await ready;
+    const i = ++id;
+    ws.send(JSON.stringify({ id: i, method, params }));
+    return new Promise((r) => pend.set(i, r));
+  };
+  return {
+    exceptions,
+    send,
+    close: () => ws.close(),
+    eval: async (expression) => {
+      const d = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (d.result?.exceptionDetails) throw new Error(d.result.exceptionDetails.exception?.description ?? d.result.exceptionDetails.text);
+      return d.result?.result?.value;
+    },
+  };
+}
+async function until(fn, timeoutMs, everyMs = 500) {
+  const t0 = Date.now();
+  let last;
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = e;
+    }
+    await sleep(everyMs);
+  }
+  throw new Error(`timed out (${timeoutMs} ms)${last instanceof Error ? ': ' + last.message : ''}`);
+}
+
+// ── tests ──
+const results = [];
+async function test(name, fn) {
+  const t0 = Date.now();
+  try {
+    const info = await fn();
+    results.push({ name, ok: true, ms: Date.now() - t0, info });
+    console.log(`  ✓ ${name}${info ? ` — ${info}` : ''} (${Date.now() - t0} ms)`);
+  } catch (e) {
+    results.push({ name, ok: false, ms: Date.now() - t0, info: String(e?.message ?? e) });
+    console.log(`  ✗ ${name} — ${e?.message ?? e}`);
+  }
+}
+
+console.log(`[e2e] ${packaged ? 'packaged build' : 'electron + dist'} · CDP port ${port} · profile ${profile}`);
+let main;
+try {
+  const page = await until(async () => (await targets()).find((t) => t.type === 'page' && !t.url.startsWith('devtools')), 30_000);
+  main = connect(page.webSocketDebuggerUrl);
+  await main.send('Runtime.enable');
+
+  await test('boots the workstation', async () => {
+    await until(() => main.eval(`document.title === 'VELTRIX' && document.querySelectorAll('.wstab').length > 1`), 20_000);
+    return `served from ${new URL(page.url).origin}`;
+  });
+
+  await test('receives live market data (trades + synced book)', async () =>
+    until(
+      () =>
+        main.eval(`(() => { const s = window.__veltrixShared?.sessions?.all().find((x) => x.store.length > 0 && x.book.ready); return s ? s.id + ': ' + s.store.length + ' trades, spread ' + (s.book.toPrice(s.book.bestAsk) - s.book.toPrice(s.book.bestBid)).toFixed(2) : false; })()`),
+      45_000,
+    ));
+
+  await test('every workspace renders without crashed panels', async () => {
+    const names = await main.eval(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim()).filter((n) => n && n !== '＋')`);
+    const crashed = [];
+    for (let i = 0; i < names.length; i++) {
+      await main.eval(`[...document.querySelectorAll('.wstab')][${i}].click(); 1`);
+      await sleep(2500);
+      const bad = await main.eval(`[...document.querySelectorAll('.err')].map((e) => e.textContent).filter((t) => /crashed/.test(t))`);
+      for (const b of bad) crashed.push(`${names[i]}: ${b}`);
+    }
+    await main.eval(`[...document.querySelectorAll('.wstab')][0].click(); 1`);
+    if (crashed.length) throw new Error(crashed.join('; '));
+    return `${names.length} workspaces: ${names.join(', ')}`;
+  });
+
+  await test('every other preset can be created and renders', async () => {
+    const have = await main.eval(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim())`);
+    await main.eval(`[...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); 1`);
+    const presets = await main.eval(`[...document.querySelectorAll('.menu .mh')][0] ? [...document.querySelectorAll('.menu .mh')[0].parentElement.querySelectorAll('.mi')].map((m) => m.textContent.trim()).filter((t) => !/…|Import|Export/.test(t)) : []`);
+    await main.eval(`document.querySelector('.menu')?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); [...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); 1`);
+    const todo = presets.filter((p) => !have.includes(p));
+    const crashed = [];
+    for (const p of todo) {
+      await main.eval(`(() => { if (!document.querySelector('.menu')) [...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); return 1; })()`);
+      await sleep(150);
+      await main.eval(`[...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.trim() === ${JSON.stringify(p)}).click(); 1`);
+      await sleep(3000);
+      const bad = await main.eval(`[...document.querySelectorAll('.err')].map((e) => e.textContent).filter((t) => /crashed/.test(t))`);
+      for (const b of bad) crashed.push(`${p}: ${b}`);
+    }
+    await main.eval(`[...document.querySelectorAll('.wstab')][0].click(); 1`);
+    if (!todo.length) throw new Error(`no extra presets found in the menu (${presets.join(', ')})`);
+    if (crashed.length) throw new Error(crashed.join('; '));
+    return `created ${todo.join(', ')}`;
+  });
+
+  await test('pop-out window shares the main window feed', async () => {
+    const id = await main.eval(`window.__veltrixShared.sessions.all().find((x) => x.store.length > 0).id`);
+    const refs0 = await main.eval(`window.__veltrixShared.sessions.get(${JSON.stringify(id)}).refs`);
+    await main.eval(`window.open(location.pathname + '?popout=dom&symbol=' + encodeURIComponent(${JSON.stringify(id)}), '_blank'); 1`);
+    const popT = await until(async () => (await targets()).find((t) => t.type === 'page' && t.url.includes('popout=')), 15_000);
+    const pop = connect(popT.webSocketDebuggerUrl);
+    const footer = await until(() => pop.eval(`document.querySelector('.popout-conn')?.textContent`), 15_000);
+    const refs1 = await until(async () => {
+      const r = await main.eval(`window.__veltrixShared.sessions.get(${JSON.stringify(id)}).refs`);
+      return r > refs0 ? r : false;
+    }, 15_000);
+    await pop.eval(`window.close(); 1`).catch(() => {});
+    pop.close();
+    const refs2 = await until(async () => {
+      const r = await main.eval(`window.__veltrixShared.sessions.get(${JSON.stringify(id)}).refs`);
+      return r === refs0 ? r : false;
+    }, 10_000);
+    if (!/shared/.test(footer)) throw new Error(`footer says "${footer}"`);
+    return `refs ${refs0} → ${refs1} → ${refs2}, footer "${footer.trim()}"`;
+  });
+
+  await test('simulated market order fills against the live book', async () => {
+    const r = await main.eval(`(() => {
+      const s = window.__veltrixShared.sessions.all().find((x) => x.book.ready && x.store.length > 0);
+      const p = window.__veltrixShared.paper;
+      const o = p.place({ symbol: s.id, side: 'buy', type: 'market', qty: s.inst.lotSize * 10, reduceOnly: false, postOnly: false, tif: 'IOC' }, s.book, Date.now());
+      const pos = p.positions.get(s.id)?.qty ?? 0;
+      p.flatten(s.id, s.book, Date.now());
+      return { status: o.status, pos, after: p.positions.get(s.id)?.qty ?? 0, fills: p.fills.length };
+    })()`);
+    if (r.status !== 'filled' || !(r.pos > 0) || r.after !== 0) throw new Error(JSON.stringify(r));
+    return `filled, position ${r.pos}, flattened, ${r.fills} fills`;
+  });
+
+  await test('news proxy serves an allow-listed feed and refuses others', async () => {
+    const ok = await main.eval(`fetch('/proxy/news/coindesk').then((r) => r.status)`);
+    const bad = await main.eval(`fetch('/proxy/news/not-a-feed').then((r) => r.status)`);
+    if (ok !== 200 || bad !== 404) throw new Error(`coindesk ${ok}, unknown ${bad}`);
+    return 'coindesk 200, unknown 404';
+  });
+
+  await test('no uncaught exceptions', async () => {
+    if (main.exceptions.length) throw new Error(main.exceptions.slice(0, 3).join(' | '));
+    return '';
+  });
+} catch (e) {
+  console.log(`  ✗ harness — ${e?.message ?? e}`);
+  results.push({ name: 'harness', ok: false });
+} finally {
+  main?.close();
+  proc.kill();
+  await sleep(500);
+  try {
+    fs.rmSync(profile, { recursive: true, force: true });
+  } catch {
+    /* Electron may still hold files for a moment */
+  }
+}
+const failed = results.filter((r) => !r.ok);
+console.log(`[e2e] ${results.length - failed.length}/${results.length} passed`);
+if (failed.length && procOut) console.log('[e2e] app output (tail):\n' + procOut.split('\n').slice(-15).join('\n'));
+process.exit(failed.length ? 1 : 0);

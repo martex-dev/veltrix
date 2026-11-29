@@ -118,6 +118,8 @@ export function preset(name: string): Workspace {
 }
 
 export const PRESETS = ['Order Flow', 'Options', 'Quant', 'Terminal', 'Execution'];
+/** presets offered in the ＋ menu (Multibook and Replay also have their own WS: commands) */
+export const MENU_PRESETS = [...PRESETS, 'Multibook', 'Replay'];
 
 function findTabs(n: LayoutNode, pred: (t: Extract<LayoutNode, { kind: 'tabs' }>) => boolean): Extract<LayoutNode, { kind: 'tabs' }> | null {
   if (n.kind === 'tabs') return pred(n) ? n : null;
