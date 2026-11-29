@@ -4,6 +4,15 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.15.0 (2026-11-29): Trade impact, ladder tools, data tables
+
+- Trade impact from Coinbase order ids
+- Heatmap shows trade impact
+- Ladder: split profile, place in queue, theoretical price
+- Drawings: handles, colours and alerts on channels
+- Every canvas panel can be read as a table
+- Endurance test
+
 ## 0.14.1 (2026-11-29): Accessibility
 
 - Keyboard and screen-reader support
