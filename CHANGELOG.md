@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.18.0 (2026-11-29): Simulated orders made exact
+
+- Reduce-only and brackets hold on partial fills
+- Options for scaling out and partial fills
+- Tests that alerts reach the user
+- Endurance test: collect garbage before measuring
+
 ## 0.17.0 (2026-11-29): Order automation, large-trade alerts
 
 - Simulated orders: breakeven, trailing stop, cancel when flat
