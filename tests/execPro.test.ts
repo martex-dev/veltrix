@@ -83,3 +83,82 @@ describe('Execution Pro automation (paper)', () => {
     expect(pe2.automation.trailTrigger).toBe(7);
   });
 });
+
+describe('reduce-only at fill time, brackets on partial fills, scale-out and partial-fill rules', () => {
+  const limitBuy = (pe: PaperEngine, b: OrderBook, price: number, qty: number, bracket?: { tp?: number; sl?: number }) =>
+    pe.place({ symbol: 'X', side: 'buy', type: 'limit', price, qty, reduceOnly: false, postOnly: false, tif: 'GTC', bracket }, b, 0);
+
+  it('a reduce-only stop larger than the position closes it and never flips it', () => {
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    const sl = longWithStop(pe, b, 95, 120); // long 1 with a 1-lot stop and target
+    pe.place({ symbol: 'X', side: 'sell', type: 'market', qty: 0.6, reduceOnly: false, postOnly: false, tif: 'IOC' }, b, 1); // scale out by hand
+    pe.onTrade('X', 2, 95, 1, 'sell', b); // stop triggers for 1 lot, only 0.4 is left
+    expect(pe.positions.get('X')!.qty).toBeCloseTo(0, 12);
+    expect(sl.filled).toBeCloseTo(0.4, 12);
+    expect(sl.status).toBe('cancelled'); // remainder cancelled
+    expect(pe.orders.find((o) => o.type === 'limit' && o.reduceOnly)!.status).toBe('cancelled'); // OCO target too
+  });
+
+  it('a reduce-only order with nothing left to reduce is cancelled when it would fill', () => {
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    const sl = longWithStop(pe, b, 95);
+    pe.place({ symbol: 'X', side: 'sell', type: 'market', qty: 1, reduceOnly: false, postOnly: false, tif: 'IOC' }, b, 1);
+    pe.onTrade('X', 2, 95, 1, 'sell', b);
+    expect(pe.positions.get('X')!.qty).toBe(0);
+    expect([sl.filled, sl.status]).toEqual([0, 'cancelled']);
+  });
+
+  it('bracket orders appear on the first partial fill and grow with the filled size', () => {
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    const o = limitBuy(pe, b, 99, 3, { tp: 110, sl: 90 }); // 100 ahead in the queue
+    pe.onTrade('X', 1, 99, 101, 'sell', b); // 100 queue + 1 for us
+    const kids = () => pe.orders.filter((k) => k.parentId === o.id);
+    expect(o.status).toBe('partial');
+    expect(kids().map((k) => k.qty)).toEqual([1, 1]);
+    pe.onTrade('X', 2, 98, 1, 'sell', b); // trades through: rest fills
+    expect(o.status).toBe('filled');
+    expect(kids().map((k) => k.qty)).toEqual([3, 3]);
+  });
+
+  it('cancel rest after a partial fill leaves brackets sized to what filled', () => {
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    pe.automation.cancelRestOnPartial = true;
+    const o = limitBuy(pe, b, 99, 3, { sl: 90 });
+    pe.onTrade('X', 1, 99, 101.5, 'sell', b);
+    expect([o.filled, o.status]).toEqual([1.5, 'cancelled']);
+    expect(pe.orders.find((k) => k.parentId === o.id)!.qty).toBe(1.5);
+  });
+
+  it('resize on scale-out shrinks exit orders to the open position', () => {
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    const b = book();
+    pe.automation.resizeOnScaleOut = true;
+    const sl = longWithStop(pe, b, 90, 120);
+    const tp = pe.orders.find((k) => k.type === 'limit' && k.reduceOnly)!;
+    pe.place({ symbol: 'X', side: 'sell', type: 'market', qty: 0.25, reduceOnly: true, postOnly: false, tif: 'IOC' }, b, 1);
+    expect([sl.qty, tp.qty]).toEqual([0.75, 0.75]);
+    expect(pe.log.some((l) => l.msg.startsWith(`RESIZE #${sl.id} 1 → 0.75`))).toBe(true);
+  });
+});
+
+describe('restored accounts', () => {
+  it('a new bracket after reload never shares an OCO group with a restored working bracket', () => {
+    const b = book();
+    const pe = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    longWithStop(pe, b, 90, 120);
+    const saved = JSON.parse(JSON.stringify(pe.toJSON()));
+    const bump = 1; // the restored group equals the next group this page would hand out (as after a reload)
+    saved.orders.forEach((o: any) => o.ocoGroup && (o.ocoGroup += bump));
+    const pe2 = new PaperEngine({ takerBps: 0, makerBps: 0 });
+    pe2.load(saved);
+    pe2.place({ symbol: 'Y', side: 'buy', type: 'market', qty: 1, reduceOnly: false, postOnly: false, tif: 'IOC', bracket: { sl: 90 } }, b, 1);
+    const groups = pe2.orders.filter((o) => o.ocoGroup).map((o) => o.ocoGroup);
+    const newG = pe2.orders.find((o) => o.symbol === 'Y' && o.ocoGroup)!.ocoGroup!;
+    expect(groups.filter((g) => g === newG).length).toBe(1);
+  });
+});
+

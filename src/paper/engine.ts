@@ -96,7 +96,8 @@ let OID = 1,
  * Bookmap Execution Pro-style automation for the simulated account (0 = off):
  * breakeven stop (after N ticks in favour, move protective stops to entry ± M ticks),
  * trailing stop (after a trigger distance, keep stops N ticks behind the best price reached),
- * cancel all working orders on the symbol when the position returns to flat.
+ * cancel all working orders on the symbol when the position returns to flat,
+ * shrink exit orders when the position is scaled out, cancel the rest of a resting entry after a partial fill.
  */
 export interface ExecAutomation {
   breakevenTicks: number;
@@ -104,10 +105,14 @@ export interface ExecAutomation {
   trailTrigger: number;
   trailTicks: number;
   cancelAllOnFlat: boolean;
+  /** reduce-only orders larger than the position shrink to it after every fill */
+  resizeOnScaleOut: boolean;
+  /** a resting (non-reduce-only) limit that fills partially has its remainder cancelled */
+  cancelRestOnPartial: boolean;
 }
 
 export class PaperEngine {
-  automation: ExecAutomation = { breakevenTicks: 0, breakevenPlus: 0, trailTrigger: 0, trailTicks: 0, cancelAllOnFlat: false };
+  automation: ExecAutomation = { breakevenTicks: 0, breakevenPlus: 0, trailTrigger: 0, trailTicks: 0, cancelAllOnFlat: false, resizeOnScaleOut: false, cancelRestOnPartial: false };
   private bestSince = new Map<string, number>();
   private wasOpen = new Map<string, boolean>();
   cfg: PaperConfig;
@@ -287,22 +292,39 @@ export class PaperEngine {
       }
     }
     for (const [pi, q] of levels) {
-      if (rem <= 1e-12) break;
+      if (rem <= 1e-12 || o.status === 'cancelled') break;
       const px = book.toPrice(pi);
       if (limitPx !== undefined && (o.side === 'buy' ? px > limitPx : px < limitPx)) break;
       const take = Math.min(q, rem);
       this.fill(o, take, px, 'taker', now);
       rem -= take;
     }
-    if (rem > 1e-12 && o.type === 'market') {
+    if (rem > 1e-12 && o.type === 'market' && o.status !== 'cancelled') {
       o.status = o.filled > 0 ? 'cancelled' : 'rejected';
       o.reason = 'insufficient visible depth; remainder cancelled';
     }
   }
 
   private fill(o: PaperOrder, qty: number, px: number, liq: 'maker' | 'taker', now: number) {
-    const fee = qty * px * ((liq === 'maker' ? this.cfg.makerBps : this.cfg.takerBps) / 1e4);
     const p = this.pos(o.symbol);
+    // reduce-only is enforced at fill time too: it may close the position, never flip or grow it
+    let clamped = false;
+    if (o.reduceOnly) {
+      const opposite = (o.side === 'buy' && p.qty < 0) || (o.side === 'sell' && p.qty > 0);
+      const allowed = opposite ? Math.abs(p.qty) : 0;
+      if (allowed <= 1e-12) {
+        o.status = 'cancelled';
+        o.reason = 'reduce-only: no position left to reduce';
+        this.note(now, 'info', `CANCEL #${o.id} (reduce-only, position already closed)`);
+        this.cancelOco(o, now);
+        return;
+      }
+      if (qty > allowed + 1e-12) {
+        qty = allowed;
+        clamped = true;
+      }
+    }
+    const fee = qty * px * ((liq === 'maker' ? this.cfg.makerBps : this.cfg.takerBps) / 1e4);
     const signed = o.side === 'buy' ? qty : -qty;
     let realized = 0;
     if (p.qty === 0 || Math.sign(p.qty) === Math.sign(signed)) {
@@ -326,20 +348,51 @@ export class PaperEngine {
     o.status = o.filled >= o.qty - 1e-12 ? 'filled' : 'partial';
     this.fills.push({ id: FID++, orderId: o.id, ts: now, symbol: o.symbol, side: o.side, qty, price: px, fee, liquidity: liq, realized });
     this.note(now, 'info', `FILL #${o.id} ${o.side} ${qty} @ ${px} (${liq}, fee ${fee.toFixed(4)})`);
-    if (o.status === 'filled') this.onParentFilled(o, now);
+    if (clamped && o.status !== 'filled') {
+      o.status = 'cancelled';
+      o.reason = 'reduce-only remainder cancelled (position closed)';
+      this.note(now, 'info', `CANCEL #${o.id} remainder (reduce-only, position closed)`);
+    }
+    // brackets protect what has filled so far, growing with each partial fill
+    if (o.bracket && !o.parentId) this.syncBracket(o, now);
+    if (o.status === 'filled' || clamped) this.cancelOco(o, now);
+    const a = this.automation;
+    if (a.cancelRestOnPartial && liq === 'maker' && !o.reduceOnly && o.type === 'limit' && o.status === 'partial') this.cancel(o.id, now, 'rest cancelled after partial fill');
+    if (a.resizeOnScaleOut) this.resizeExits(o.symbol, now);
   }
 
-  private onParentFilled(o: PaperOrder, now: number) {
-    // activate bracket children
-    if (o.bracket && !o.parentId) {
+  /** create the bracket's TP/SL on the first fill of the parent and keep their size equal to the filled quantity */
+  private syncBracket(o: PaperOrder, now: number) {
+    const kids = this.orders.filter((k) => k.parentId === o.id);
+    if (!kids.length) {
       const g = OCO++;
       const exitSide: OrdSide = o.side === 'buy' ? 'sell' : 'buy';
-      if (o.bracket.tp) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'limit', qty: o.qty, filled: 0, avgPx: 0, price: o.bracket.tp, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'working', parentId: o.id, ocoGroup: g, fees: 0, queueAhead: 0 });
-      if (o.bracket.sl) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'stop', qty: o.qty, filled: 0, avgPx: 0, stopPx: o.bracket.sl, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'pending-trigger', parentId: o.id, ocoGroup: g, fees: 0 });
-      this.note(now, 'info', `BRACKET for #${o.id}: TP ${o.bracket.tp ?? '—'} SL ${o.bracket.sl ?? '—'}`);
+      if (o.bracket!.tp) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'limit', qty: o.filled, filled: 0, avgPx: 0, price: o.bracket!.tp, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'working', parentId: o.id, ocoGroup: g, fees: 0, queueAhead: 0 });
+      if (o.bracket!.sl) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'stop', qty: o.filled, filled: 0, avgPx: 0, stopPx: o.bracket!.sl, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'pending-trigger', parentId: o.id, ocoGroup: g, fees: 0 });
+      this.note(now, 'info', `BRACKET for #${o.id}: TP ${o.bracket!.tp ?? '—'} SL ${o.bracket!.sl ?? '—'} × ${o.filled}`);
+      return;
     }
-    // OCO: cancel siblings
+    for (const k of kids) if (['working', 'partial', 'pending-trigger'].includes(k.status) && k.qty < o.filled) k.qty = o.filled;
+  }
+
+  private cancelOco(o: PaperOrder, now: number) {
     if (o.ocoGroup) for (const s of this.orders) if (s.ocoGroup === o.ocoGroup && s.id !== o.id && ['working', 'partial', 'pending-trigger'].includes(s.status)) this.cancel(s.id, now, 'OCO');
+  }
+
+  /** Execution Pro "resize on scale-out": exit orders never exceed the open position */
+  private resizeExits(symbol: string, now: number) {
+    const p = this.positions.get(symbol);
+    const open = p ? Math.abs(p.qty) : 0;
+    if (open < 1e-12) return; // flat: handled by the reduce-only clamp / cancel-all-on-flat
+    const exitSide: OrdSide = p!.qty > 0 ? 'sell' : 'buy';
+    for (const o of this.orders) {
+      if (o.symbol !== symbol || !o.reduceOnly || o.side !== exitSide || !['working', 'partial', 'pending-trigger'].includes(o.status)) continue;
+      if (o.qty - o.filled > open + 1e-12) {
+        const to = +(o.filled + open).toFixed(10);
+        this.note(now, 'info', `RESIZE #${o.id} ${o.qty} → ${to} (scale-out)`);
+        o.qty = to;
+      }
+    }
   }
 
   /** feed every live trade print */
@@ -493,6 +546,8 @@ export class PaperEngine {
     this.equityCurve = j.equityCurve ?? [];
     OID = Math.max(OID, ...this.orders.map((o) => o.id + 1), 1);
     FID = Math.max(FID, ...this.fills.map((f) => f.id + 1), 1);
+    // OCO groups too: a restored working bracket must not share a group with a new one
+    OCO = Math.max(OCO, ...this.orders.map((o) => (o.ocoGroup ?? 0) + 1), 1);
     this.bump();
   }
 }
