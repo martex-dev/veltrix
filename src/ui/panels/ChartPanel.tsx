@@ -875,6 +875,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
           <button
             key={t}
             className={tool === t ? 'on' : 'ghost'}
+            aria-pressed={tool === t}
+            aria-label={{ hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Parallel channel', fib: 'Fibonacci retracement', fibext: 'Fibonacci extension', gann: 'Gann fan', note: 'Text note', avwap: 'Anchored VWAP' }[t]}
             onClick={() => setTool(tool === t ? 'none' : t)}
             title={{ hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Parallel channel: drag the axis; width fits the highs/lows between the points', fib: 'Fibonacci retracement', fibext: 'Fibonacci extension: drag A→B, levels projected beyond B', gann: 'Gann fan: drag sets the 1×1 angle', note: 'Text note', avwap: 'Anchored VWAP' }[t]}
           >

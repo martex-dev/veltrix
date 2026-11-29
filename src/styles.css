@@ -775,3 +775,19 @@ table.t tr.sel td {
   pointer-events: auto;
   opacity: 0.8;
 }
+
+/* accessibility: visible keyboard focus on tabs, menu items and focusable canvases */
+.tab:focus-visible,
+.wstab:focus-visible,
+.mi:focus-visible,
+.canvas-host:focus-visible {
+  outline: 1px solid var(--acc);
+  outline-offset: -1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+

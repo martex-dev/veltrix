@@ -27,11 +27,22 @@ export function kindTitle(k: DataKind) {
   }[k];
 }
 
-export function Seg<T extends string | number>({ value, options, onChange, labels }: { value: T; options: T[]; onChange: (v: T) => void; labels?: Record<string, string> }) {
+/** segmented control = an ARIA radio group: one tab stop, arrow keys move the choice */
+export function Seg<T extends string | number>({ value, options, onChange, labels, label }: { value: T; options: T[]; onChange: (v: T) => void; labels?: Record<string, string>; label?: string }) {
+  const move = (e: React.KeyboardEvent<HTMLSpanElement>) => {
+    const k = e.key;
+    if (k !== 'ArrowRight' && k !== 'ArrowLeft' && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+    e.preventDefault();
+    const i = Math.max(0, options.indexOf(value));
+    const j = k === 'Home' ? 0 : k === 'End' ? options.length - 1 : (i + (k === 'ArrowRight' || k === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+    onChange(options[j]);
+    const btns = e.currentTarget.querySelectorAll('button');
+    (btns[j] as HTMLButtonElement | undefined)?.focus();
+  };
   return (
-    <span className="seg">
+    <span className="seg" role="radiogroup" aria-label={label} onKeyDown={move}>
       {options.map((o) => (
-        <button key={String(o)} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
+        <button key={String(o)} role="radio" aria-checked={o === value} tabIndex={o === value ? 0 : -1} className={o === value ? 'on' : ''} onClick={() => onChange(o)}>
           {labels?.[String(o)] ?? String(o)}
         </button>
       ))}
@@ -46,6 +57,7 @@ export function Num({ value, onChange, step = 1, min, max, w = 64, title }: { va
     <input
       type="number"
       title={title}
+      aria-label={title}
       style={{ width: w }}
       value={txt}
       step={step}
@@ -157,7 +169,7 @@ export const useToasts = create<{ list: Toast[]; push: (t: string, color?: strin
 export function Toasts() {
   const list = useToasts((s) => s.list);
   return (
-    <div className="toast-host">
+    <div className="toast-host" role="status" aria-live="polite">
       {list.map((t) => (
         <div key={t.id} className="toast" style={{ borderLeftColor: t.color }}>
           {t.text}

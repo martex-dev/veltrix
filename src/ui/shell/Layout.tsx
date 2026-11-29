@@ -33,7 +33,10 @@ export function PanelHost({ p, onUpdate }: { p: PanelState; onUpdate?: (patch: R
   return (
     <Boundary name={def.title}>
       <Suspense fallback={<div className="empty">Loading {def.title}…</div>}>
-        <Comp p={p} update={onUpdate ?? ((patch: Record<string, any>) => updateSettings(p.id, patch))} />
+        {/* display:contents keeps the panel's flex layout while giving assistive tech a named region */}
+        <section aria-label={`${def.title}${p.symbol ? ' — ' + p.symbol : ''}`} style={{ display: 'contents' }}>
+          <Comp p={p} update={onUpdate ?? ((patch: Record<string, any>) => updateSettings(p.id, patch))} />
+        </section>
       </Suspense>
     </Boundary>
   );
@@ -77,7 +80,7 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
         setZone(null);
       }}
     >
-      <div className="tabbar" onDoubleClick={(e) => e.target === e.currentTarget && setMenu({ x: e.clientX, y: e.clientY })}>
+      <div className="tabbar" role="tablist" aria-label="Panels in this stack" onDoubleClick={(e) => e.target === e.currentTarget && setMenu({ x: e.clientX, y: e.clientY })}>
         {node.panels.map((pid) => {
           const p = panels[pid];
           if (!p) return null;
@@ -87,6 +90,25 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
             <div
               key={pid}
               className={'tab' + (pid === active ? ' active' : '')}
+              role="tab"
+              aria-selected={pid === active}
+              tabIndex={pid === active ? 0 : -1}
+              onKeyDown={(e) => {
+                // Enter/Space activate; Arrow keys move between tabs; the context menu key / Shift+F10 open the panel menu
+                if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), activateTab(node.id, pid));
+                else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  const i = node.panels.indexOf(pid);
+                  const j = (i + (e.key === 'ArrowRight' ? 1 : -1) + node.panels.length) % node.panels.length;
+                  activateTab(node.id, node.panels[j]);
+                  const tabs = (e.currentTarget.parentElement?.querySelectorAll('[role=tab]') ?? []) as NodeListOf<HTMLElement>;
+                  tabs[j]?.focus();
+                } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                  e.preventDefault();
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setMenu({ x: r.left, y: r.bottom, pid });
+                }
+              }}
               draggable
               onDragStart={(e) => {
                 dragPid = pid;

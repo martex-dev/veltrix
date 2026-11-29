@@ -184,11 +184,15 @@ function WsTabs() {
   const { workspaces, active, setActive, addWorkspace, removeWorkspace, renameWorkspace, importWorkspace } = useWS();
   const [menu, setMenu] = useState(false);
   return (
-    <div className="wstabs">
+    <div className="wstabs" role="tablist" aria-label="Workspaces">
       {workspaces.map((w, i) => (
         <div
           key={w.id}
           className={'wstab' + (w.id === active ? ' active' : '')}
+          role="tab"
+          aria-selected={w.id === active}
+          tabIndex={0}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setActive(w.id))}
           onClick={() => setActive(w.id)}
           onDoubleClick={() => {
             const n = prompt('Rename workspace', w.name);
@@ -205,14 +209,14 @@ function WsTabs() {
         </div>
       ))}
       <div style={{ position: 'relative' }}>
-        <div className="wstab" onClick={() => setMenu(!menu)}>
+        <div className="wstab" role="button" tabIndex={0} aria-label="New workspace" aria-expanded={menu} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setMenu(!menu))} onClick={() => setMenu(!menu)}>
           ＋
         </div>
         {menu && (
           <div className="menu" style={{ position: 'absolute', top: 24, left: 0 }} onMouseLeave={() => setMenu(false)}>
             <div className="mh">New from preset</div>
             {MENU_PRESETS.map((p) => (
-              <div key={p} className="mi" onClick={() => (addWorkspace(p, p), setMenu(false))}>
+              <div key={p} className="mi" role="menuitem" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (addWorkspace(p, p), setMenu(false))} onClick={() => (addWorkspace(p, p), setMenu(false))}>
                 {p}
               </div>
             ))}
