@@ -1,7 +1,8 @@
+import { useRef } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting } from '../hooks';
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
-import { profileFromTrades, tpoFromTrades, TPO_LETTERS } from '../../engines/profile';
+import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
 import { Badge, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
@@ -11,7 +12,12 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const { s, err } = useSession(symbol);
   const st = p.settings;
   const [kind, setKind] = useSetting<'volume' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
-  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor'>(st, update, 'period', 'hours');
+  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor' | 'split'>(st, update, 'period', 'hours');
+  // split profiles: one profile per `splitMin` period; `merges` = [firstPeriodStart, lastPeriodStart] ranges drawn as one composite
+  const [splitMin, setSplitMin] = useSetting(st, update, 'splitMin', 30);
+  const [merges, setMerges] = useSetting<[number, number][]>(st, update, 'merges', []);
+  const segHit = useRef<{ x0: number; x1: number; from: number; to: number; periods: number[] }[]>([]);
+  const anchorP = useRef<number | null>(null);
   const [anchor, setAnchor] = useSetting(st, update, 'anchor', new Date(Date.now() - 2 * 3600_000).toISOString().slice(0, 16));
   const [hours, setHours] = useSetting(st, update, 'hours', 1);
   const [rows, setRows] = useSetting(st, update, 'rows', 80);
@@ -62,6 +68,10 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     const top = (h - nR * rh) / 2;
     const Y = (r: number) => top + ((hiR - r) / step) * rh;
     ctx.font = `10px ${MONO}`;
+    if (period === 'split') {
+      drawSplit(ctx, w, h, tick);
+      return;
+    }
     if (kind === 'tpo') {
       const t = tpoFromTrades(s.store, t0, now, tick, step, tpoMin * 60_000, 2, va / 100);
       const cw = Math.max(5, Math.min(11, plotW / Math.max(1, Math.max(...[...t.rows.values()].map((a) => a.length)) + 2)));
@@ -138,13 +148,113 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     }
   }
 
+  /** split mode: one profile per period (Sierra/MotiveWave split profiles); merged ranges form composites */
+  function drawSplit(ctx: CanvasRenderingContext2D, w: number, h: number, tick: number) {
+    if (!s) return;
+    const len = Math.max(1, splitMin) * 60_000;
+    const now = s.now();
+    const first = s.store.firstTs();
+    const segs = splitSegments(first, now, len, merges, 24);
+    if (!segs.length) return;
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let k = s.store.lowerBound(segs[0].from); k < s.store.length; k++) {
+      const pr = s.store.price[s.store.idx(k)];
+      if (pr < lo) lo = pr;
+      if (pr > hi) hi = pr;
+    }
+    if (!isFinite(lo)) return;
+    const step = Math.max(1, Math.round((hi - lo) / tick / rows));
+    const axW = 66,
+      headH = 16;
+    const plotW = w - axW;
+    const loR = Math.floor(lo / tick / step) * step,
+      hiR = Math.floor(hi / tick / step) * step;
+    const nR = (hiR - loR) / step + 1;
+    const rh = Math.max(1, Math.min(14, (h - headH - 22) / nR));
+    const top = headH + 4;
+    const Y = (r: number) => top + ((hiR - r) / step) * rh;
+    const nP = segs.reduce((a, g) => a + g.periods.length, 0);
+    const pw = plotW / nP;
+    let x = 0;
+    segHit.current = [];
+    ctx.font = `9px ${MONO}`;
+    for (const sg of segs) {
+      const cw = pw * sg.periods.length;
+      const vp = profileFromTrades(s.store, sg.from, Math.min(sg.to, now + 1), tick, step, va / 100);
+      const merged = sg.periods.length > 1;
+      if (merged) {
+        ctx.fillStyle = 'rgba(143,123,255,0.06)';
+        ctx.fillRect(x, 0, cw, h);
+      }
+      for (const [r, row] of vp.rows) {
+        const y = Y(r);
+        const inVa = r <= vp.vah && r >= vp.val;
+        const wv = vp.maxVol ? (row.vol / vp.maxVol) * (cw - 6) : 0;
+        ctx.fillStyle = r === vp.poc ? 'rgba(245,181,68,0.85)' : inVa ? 'rgba(90,169,255,0.55)' : 'rgba(90,169,255,0.25)';
+        ctx.fillRect(x + 2, y, wv, Math.max(1, rh - (rh > 3 ? 1 : 0)));
+      }
+      if (isFinite(vp.poc)) hline(ctx, Y(vp.poc) + rh / 2, x, x + cw, C.acc2, [2, 2]);
+      ctx.strokeStyle = C.grid2;
+      ctx.beginPath();
+      ctx.moveTo(x + cw - 0.5, 0);
+      ctx.lineTo(x + cw - 0.5, h);
+      ctx.stroke();
+      ctx.fillStyle = merged ? C.vio : C.tx3;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const t0 = new Date(sg.from);
+      ctx.fillText(`${merged ? '⊕ ' : ''}${t0.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, x + 3, 8);
+      segHit.current.push({ x0: x, x1: x + cw, from: sg.from, to: sg.to, periods: sg.periods });
+      x += cw;
+    }
+    const lastPx = s.store.price[s.store.idx(s.store.length - 1)];
+    axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#000', axW - 2);
+    for (const r of [hiR, loR]) axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), C.tx3, '#000', axW - 2);
+    ctx.fillStyle = C.tx3;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${splitMin}m split profiles · each scaled to its own max · click a period then shift-click another to merge · click a merged (⊕) profile to split it`, 6, h - 7);
+    if (segs[0].from < first) {
+      ctx.fillStyle = C.acc2;
+      ctx.fillText(`⚠ first period starts before loaded trades (${new Date(first).toLocaleTimeString()})`, 6, h - 18);
+    }
+  }
+
+  const onSplitClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (period !== 'split') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const hit = segHit.current.find((h) => x >= h.x0 && x < h.x1);
+    if (!hit) return;
+    if (hit.periods.length > 1 && !e.shiftKey) {
+      // unmerge
+      setMerges(merges.filter(([a]) => a !== hit.periods[0]));
+      anchorP.current = null;
+    } else if (e.shiftKey && anchorP.current != null) {
+      const a = Math.min(anchorP.current, hit.periods[0]),
+        b = Math.max(anchorP.current, hit.periods[hit.periods.length - 1]);
+      // a new merge absorbs any overlapping one
+      setMerges([...merges.filter(([x0, x1]) => x1 < a || x0 > b), [a, b]]);
+      anchorP.current = null;
+    } else anchorP.current = hit.periods[0];
+    poke();
+  };
+
   return (
     <>
       <div className="ptools">
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Seg value={kind} options={['volume', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', delta: 'Delta', tpo: 'TPO' }} />
-        <Seg value={period} options={['hours', 'session', 'anchor']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored' }} />
+        <Seg value={period} options={['hours', 'session', 'anchor', 'split']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored', split: 'Split' }} />
+        {period === 'split' && (
+          <>
+            <label title="period length of each split profile">
+              <Num value={splitMin} min={1} max={1440} w={44} onChange={(v) => (setSplitMin(v), setMerges([]))} />m
+            </label>
+            {merges.length > 0 && <button onClick={() => setMerges([])}>unmerge all</button>}
+          </>
+        )}
         {period === 'hours' && <Num value={hours} step={0.25} min={0.25} max={24} w={50} onChange={setHours} />}
         {period === 'anchor' && <input type="datetime-local" value={anchor} onChange={(e) => (setAnchor(e.target.value), poke())} title="Anchor: profile from this time to now" />}
         <label>
@@ -162,7 +272,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
           {s ? `${s.store.length.toLocaleString()} trades` : ''}
         </span>
       </div>
-      <div className="canvas-host">
+      <div className="canvas-host" onClick={onSplitClick}>
         <canvas ref={canvas.ref} />
         {err && <div className="overlay-msg err">{err}</div>}
       </div>

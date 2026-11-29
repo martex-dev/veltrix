@@ -212,3 +212,26 @@ export function vwapSeries(t: number[], h: number[], l: number[], c: number[], v
   }
   return { vwap: out, sd: sdo };
 }
+
+/**
+ * Split / merged profile segments. Periods of `len` ms aligned to the epoch, covering
+ * [first, now], at most `maxPeriods` (most recent). Each merge [a, b] (period start times,
+ * inclusive) collapses those periods into one composite segment.
+ */
+export function splitSegments(first: number, now: number, len: number, merges: [number, number][], maxPeriods = 24): { from: number; to: number; periods: number[] }[] {
+  if (!(len > 0) || !isFinite(first) || now < first) return [];
+  let p0 = Math.floor(first / len) * len;
+  const pN = Math.floor(now / len) * len;
+  if ((pN - p0) / len + 1 > maxPeriods) p0 = pN - (maxPeriods - 1) * len;
+  const out: { from: number; to: number; periods: number[] }[] = [];
+  for (let p = p0; p <= pN; p += len) {
+    const m = merges.find(([a, b]) => p >= a && p <= b);
+    const last = out[out.length - 1];
+    if (m && last && last.periods.length && last.periods[0] >= m[0] && last.periods[0] <= m[1]) {
+      last.periods.push(p);
+      last.to = p + len;
+    } else out.push({ from: p, to: p + len, periods: [p] });
+  }
+  return out;
+}
+

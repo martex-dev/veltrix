@@ -323,3 +323,22 @@ describe('PaperEngine', () => {
     expect(p.balance).toBeCloseTo(1000 - 0.1, 10);
   });
 });
+
+describe('split / merged profile segments', () => {
+  it('aligns periods, caps their number and collapses merged ranges', async () => {
+    const { splitSegments } = await import('../src/engines/profile');
+    const H = 3600_000;
+    const segs = splitSegments(10 * H + 5, 14 * H + 10, H, []);
+    expect(segs.map((s) => s.from)).toEqual([10, 11, 12, 13, 14].map((x) => x * H));
+    // cap keeps the most recent periods
+    expect(splitSegments(0, 30 * H, H, [], 24)[0].from).toBe(7 * H);
+    // merge 11h..13h → one composite segment
+    const m = splitSegments(10 * H, 14 * H + 1, H, [[11 * H, 13 * H]]);
+    expect(m.map((s) => [s.from / H, s.to / H, s.periods.length])).toEqual([
+      [10, 11, 1],
+      [11, 14, 3],
+      [14, 15, 1],
+    ]);
+  });
+});
+
