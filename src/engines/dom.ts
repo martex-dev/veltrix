@@ -251,3 +251,32 @@ export class DomEngine {
     return { bid, ask };
   }
 }
+
+/**
+ * Bookmap DOM Pro "Range Size (in Ticks)" split volume profile (VPS / VPB / VPD): volume sold and
+ * bought at each price since the last reset; it resets to zero as soon as the price range since
+ * the reset would exceed `rangeTicks` (0 = never resets, i.e. a session profile).
+ */
+export class RangeProfile {
+  sell = new Map<number, number>();
+  buy = new Map<number, number>();
+  hi = -Infinity;
+  lo = Infinity;
+  resets = 0;
+  since = NaN;
+  constructor(public rangeTicks: number) {}
+  add(ts: number, pi: number, size: number, side: 1 | -1) {
+    if (this.rangeTicks > 0 && isFinite(this.hi) && Math.max(this.hi, pi) - Math.min(this.lo, pi) > this.rangeTicks) {
+      this.sell.clear();
+      this.buy.clear();
+      this.hi = -Infinity;
+      this.lo = Infinity;
+      this.resets++;
+    }
+    if (!isFinite(this.hi)) this.since = ts;
+    this.hi = Math.max(this.hi, pi);
+    this.lo = Math.min(this.lo, pi);
+    const m = side > 0 ? this.buy : this.sell;
+    m.set(pi, (m.get(pi) ?? 0) + size);
+  }
+}

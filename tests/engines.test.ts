@@ -440,3 +440,36 @@ describe('Big Trades (MotiveWave)', () => {
     ]);
   });
 });
+
+describe('DOM Pro range-reset split profile', () => {
+  it('accumulates sold/bought per price and resets when the range exceeds N ticks', async () => {
+    const { RangeProfile } = await import('../src/engines/dom');
+    const r = new RangeProfile(3);
+    r.add(0, 100, 1, 1);
+    r.add(1, 101, 2, -1);
+    r.add(2, 103, 1, 1); // range 3 → still inside
+    expect([r.buy.get(100), r.sell.get(101), r.buy.get(103), r.resets]).toEqual([1, 2, 1, 0]);
+    r.add(3, 104, 5, -1); // range would be 4 > 3 → reset, then add
+    expect([r.resets, r.buy.size, r.sell.get(104), r.since]).toEqual([1, 0, 5, 3]);
+    const never = new RangeProfile(0);
+    for (let i = 0; i < 50; i++) never.add(i, 100 + i, 1, 1);
+    expect([never.resets, never.buy.size]).toEqual([0, 50]);
+  });
+});
+
+describe('paper theo (breakeven) price', () => {
+  it('is the exit price where realized + fees + funding + exit fee net to zero', async () => {
+    const { PaperEngine } = await import('../src/paper/engine');
+    const { OrderBook } = await import('../src/engines/orderbook');
+    const pe = new PaperEngine({ takerBps: 10, makerBps: 0, startBalance: 100_000 });
+    const b = new OrderBook(0.1);
+    b.loadSnapshot({ ts: 0, bids: [[99.9, 100]], asks: [[100, 100]] });
+    pe.place({ symbol: 'X', side: 'buy', type: 'market', qty: 2, reduceOnly: false, postOnly: false, tif: 'IOC' }, b, 0);
+    const pos = pe.positions.get('X')!;
+    const theo = pe.theoPrice('X');
+    // entry fee 2·100·0.001 = 0.2; close at theo: 2·(theo − 100) − 2·theo·0.001 − 0.2 = 0
+    expect(2 * (theo - pos.avgPx) - 2 * theo * 0.001 - pos.fees + pos.realized - pos.funding).toBeCloseTo(0, 9);
+    expect(theo).toBeGreaterThan(100);
+    expect(Number.isNaN(pe.theoPrice('none'))).toBe(true);
+  });
+});

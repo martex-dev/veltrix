@@ -1,10 +1,11 @@
 import { isAggregate } from '../../data/instruments';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { RangeProfile } from '../../engines/dom';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSession, useSetting } from '../hooks';
+import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, clear } from '../canvas/draw';
 import { fmtPrice } from '../../core/format';
-import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, SymbolPicker, DataTable } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { paper } from '../../paper/instance';
 import { orderBookImbalance } from '../../engines/orderflow';
@@ -31,6 +32,10 @@ export const DOM_COLUMNS: Record<string, { label: string; title: string; w: numb
   nOrd: { label: '#Ord', title: 'Number of resting orders at the level (OKX publishes it live; Coinbase via MBO snapshot)', w: 40 },
   maxOrd: { label: 'MaxOrd', title: 'Largest single resting order at the level (Coinbase market-by-order snapshot)', w: 54 },
   profile: { label: 'VP', title: 'Session volume profile', w: 60 },
+  vps: { label: 'VPS', title: 'DOM Pro split profile: volume SOLD at price since the last range reset (see "range" setting)', w: 50 },
+  vpb: { label: 'VPB', title: 'DOM Pro split profile: volume BOUGHT at price since the last range reset', w: 50 },
+  vpd: { label: 'VPD', title: 'DOM Pro split profile delta (VPB − VPS) since the last range reset', w: 50 },
+  piq: { label: 'PIQ', title: 'Position in queue of your simulated limit orders: displayed size still ahead of them (MBP queue model)', w: 50 },
 };
 const DEFAULT_COLS = ['orders', 'snapBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'snapAsk', 'ltq', 'profile'];
 
@@ -57,6 +62,20 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [comp, setComp] = useSetting(st, update, 'comp', true);
   const [qty, setQty] = useSetting(st, update, 'qty', 0.01);
   const [hl, setHl] = useSetting(st, update, 'hl', 0); // highlight depth ≥
+  const [hlPct, setHlPct] = useSetting(st, update, 'hlPct', 0); // DOM Pro: highlight depth ≥ % of the average visible depth (0 = off)
+  const [rangeTicks, setRangeTicks] = useSetting(st, update, 'rangeTicks', 0); // DOM Pro split profile range reset (0 = session)
+  const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  useVersion(() => (showTable ? Math.floor(Date.now() / 1000) : 0), 1000);
+  const rp = useRef<RangeProfile | null>(null);
+  useEffect(() => {
+    if (!s) return;
+    // rebuild from the session's trades, then follow live
+    const r = new RangeProfile(rangeTicks);
+    s.store.forEach((ts, p, sz, sd) => r.add(ts, Math.round(p / s.inst.tickSize), sz, sd > 0 ? 1 : -1));
+    rp.current = r;
+    const off = s.on('trade', (t) => rp.current === r && r.add(t.ts, Math.round(t.price / s.inst.tickSize), t.size, t.side === 'buy' ? 1 : -1));
+    return () => off();
+  }, [s, rangeTicks]);
   const [snapMode, setSnapMode] = useSetting<'delta' | 'raw'>(st, update, 'snapMode', 'delta');
   const [snapMin, setSnapMin] = useSetting(st, update, 'snapMin', 0);
   const [clearMs, setClearMs] = useSetting(st, update, 'clearMs', 2500);
@@ -159,8 +178,22 @@ export default function DomPanel({ p, update }: PanelProps) {
     let maxDepth = 0,
       maxVol = 0,
       maxPs = 0;
-    for (const v of bid.values()) maxDepth = Math.max(maxDepth, v);
-    for (const v of ask.values()) maxDepth = Math.max(maxDepth, v);
+    let sumDepth = 0,
+      nDepth = 0;
+    for (const v of bid.values()) (maxDepth = Math.max(maxDepth, v)), (sumDepth += v), nDepth++;
+    for (const v of ask.values()) (maxDepth = Math.max(maxDepth, v)), (sumDepth += v), nDepth++;
+    const avgDepth = nDepth ? sumDepth / nDepth : 0;
+    const hot = (v: number) => (hl > 0 && v >= hl) || (hlPct > 0 && avgDepth > 0 && v >= (avgDepth * hlPct) / 100);
+    // DOM Pro split profile rows (grouped like the ladder)
+    const vpS = new Map<number, number>(),
+      vpB = new Map<number, number>();
+    if (rp.current) {
+      for (const [pi, v] of rp.current.sell) if (pi >= lo && pi <= hi + group) vpS.set(rowOf(pi), (vpS.get(rowOf(pi)) ?? 0) + v);
+      for (const [pi, v] of rp.current.buy) if (pi >= lo && pi <= hi + group) vpB.set(rowOf(pi), (vpB.get(rowOf(pi)) ?? 0) + v);
+    }
+    let maxVp = 0;
+    for (const v of vpS.values()) maxVp = Math.max(maxVp, v);
+    for (const v of vpB.values()) maxVp = Math.max(maxVp, v);
     const sesVol = new Map<number, number>();
     for (const [r, v] of volB) sesVol.set(r, v + (sesVol.get(r) ?? 0));
     for (const [r, v] of volA) sesVol.set(r, v + (sesVol.get(r) ?? 0));
@@ -241,7 +274,7 @@ export default function DomPanel({ p, update }: PanelProps) {
             const v = m.get(r) ?? 0;
             if (v > 0) {
               const fr = v / maxDepth;
-              ctx.fillStyle = c.key === 'bid' ? C.buyA(0.18 + (hl && v >= hl ? 0.35 : 0)) : C.sellA(0.18 + (hl && v >= hl ? 0.35 : 0));
+              ctx.fillStyle = c.key === 'bid' ? C.buyA(0.18 + (hot(v) ? 0.35 : 0)) : C.sellA(0.18 + (hot(v) ? 0.35 : 0));
               if (c.key === 'bid') ctx.fillRect(cx + cw - fr * cw, y + 1, fr * cw, rowH - 2);
               else ctx.fillRect(cx, y + 1, fr * cw, rowH - 2);
               txt(fq(v), c.key === 'bid' ? C.buy : C.sell, c.key === 'bid' ? 'right' : 'left');
@@ -346,6 +379,29 @@ export default function DomPanel({ p, update }: PanelProps) {
             }
             break;
           }
+          case 'vps':
+          case 'vpb': {
+            const v = (c.key === 'vps' ? vpS : vpB).get(r) ?? 0;
+            if (v > 0) {
+              const fr = maxVp ? v / maxVp : 0;
+              ctx.fillStyle = c.key === 'vps' ? C.sellA(0.3) : C.buyA(0.3);
+              if (c.key === 'vps') ctx.fillRect(cx + cw - fr * cw, y + 1, fr * cw, rowH - 2);
+              else ctx.fillRect(cx, y + 1, fr * cw, rowH - 2);
+              txt(fq(v), c.key === 'vps' ? C.sell : C.buy);
+            }
+            break;
+          }
+          case 'vpd': {
+            const v = (vpB.get(r) ?? 0) - (vpS.get(r) ?? 0);
+            if (v) txt(fq(v), v > 0 ? C.buy : C.sell);
+            break;
+          }
+          case 'piq': {
+            // queue position of simulated limit orders at this row (paper engine queue model)
+            const at = orders.filter((o) => o.type === 'limit' && rowOf(Math.round((o.price ?? 0) / tick)) === r);
+            if (at.length) txt(fq(Math.max(...at.map((o) => o.queueAhead ?? 0))) || '0', C.acc2);
+            break;
+          }
           case 'orders': {
             const at = orders.filter((o) => rowOf(Math.round((o.price ?? o.stopPx ?? 0) / tick)) === r);
             if (at.length) {
@@ -422,7 +478,23 @@ export default function DomPanel({ p, update }: PanelProps) {
       const last = d.lastPi * tick;
       const u = pos.qty * (last - pos.avgPx);
       ctx.fillStyle = u >= 0 ? C.buy : C.sell;
-      ctx.fillText(`SIM pos ${pos.qty.toFixed(3)} @ ${fmtPrice(pos.avgPx, tick)} uPnL ${u.toFixed(2)}`, 220, fy + 22);
+      const theo = paper.theoPrice(s.id);
+      ctx.fillText(`SIM pos ${pos.qty.toFixed(3)} @ ${fmtPrice(pos.avgPx, tick)} uPnL ${u.toFixed(2)}${isFinite(theo) ? ` · theo ${fmtPrice(theo, tick)}` : ''}`, 220, fy + 22);
+      // DOM Pro theo price: breakeven incl. fees, funding and the exit fee — dashed line on its row
+      if (isFinite(theo)) {
+        const rr = rowOf(Math.round(theo / tick));
+        const i = (topRow - rr) / group;
+        if (i >= 0 && i < nRows) {
+          const y = headH + i * rowH + rowH / 2;
+          ctx.strokeStyle = C.acc2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      }
     }
   }
 
@@ -479,6 +551,13 @@ export default function DomPanel({ p, update }: PanelProps) {
         <label title="Highlight depth ≥">
           hl≥ <Num value={hl} min={0} step={0.1} w={50} onChange={setHl} />
         </label>
+        <label title="DOM Pro: also highlight levels whose size is ≥ this % of the average visible depth (0 = off)">
+          hl% <Num value={hlPct} min={0} max={5000} step={50} w={50} onChange={setHlPct} />
+        </label>
+        <label title="DOM Pro range size: the VPS/VPB/VPD split profile resets when price leaves a range of this many ticks (0 = whole session)">
+          range <Num value={rangeTicks} min={0} max={100000} step={10} w={56} onChange={setRangeTicks} />t
+        </label>
+        <Check v={showTable} set={setShowTable} label="table" title="Show the ladder as an accessible data table (20 levels each side, updated every second)" />
         <span className="sep" />
         <label title="Order quantity for click-trading (SIMULATED)">
           qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
@@ -554,9 +633,24 @@ export default function DomPanel({ p, update }: PanelProps) {
         onMouseLeave={() => ((mouse.current = null), poke())}
         onClick={onClick}
       >
-        <canvas ref={canvas.ref} style={{ cursor: 'pointer' }} />
+        <canvas ref={canvas.ref} role="img" aria-label="Depth-of-market ladder — enable 'table' for a text version" style={{ cursor: 'pointer' }} />
         {err && <div className="overlay-msg err">{err}</div>}
       </div>
+      {showTable && s && s.book.ready && (() => {
+        const tick = s.inst.tickSize;
+        const bb = s.book.bestBid,
+          ba = s.book.bestAsk;
+        const rows: (string | number)[][] = [];
+        for (let pi = ba + 19; pi >= bb - 19; pi--) {
+          const b = s.book.size(1, pi),
+            a = s.book.size(-1, pi);
+          const sold = s.dom.volBid.get(pi) ?? 0,
+            bought = s.dom.volAsk.get(pi) ?? 0;
+          if (!b && !a && !sold && !bought && pi !== bb && pi !== ba) continue;
+          rows.push([fmtPrice(pi * tick, tick), b ? fq(b) : '', a ? fq(a) : '', sold ? fq(sold) : '', bought ? fq(bought) : '']);
+        }
+        return <DataTable caption={`Order book ${s.id}: best bid ${fmtPrice(bb * tick, tick)}, best ask ${fmtPrice(ba * tick, tick)} (non-empty levels within 20 ticks)`} columns={['Price', 'Bid size', 'Ask size', 'Sold (session)', 'Bought (session)']} rows={rows} mark={(r) => (r[0] === fmtPrice(bb * tick, tick) ? 'best bid' : r[0] === fmtPrice(ba * tick, tick) ? 'best ask' : undefined)} />;
+      })()}
     </>
   );
 }

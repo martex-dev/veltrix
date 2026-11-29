@@ -140,6 +140,19 @@ export class PaperEngine {
     return this.balance + u;
   }
 
+  /**
+   * Bookmap DOM Pro "theo price": the exit price at which the symbol's overall P&L is zero —
+   * realized P&L − fees − funding so far, plus the open position closed at P minus a taker exit fee:
+   *   q·(P − A) − |q|·P·f + (R − F − Fu) = 0  ⇒  P = (q·A − (R − F − Fu)) / (q − |q|·f)
+   */
+  theoPrice(symbol: string): number {
+    const p = this.positions.get(symbol);
+    if (!p || p.qty === 0) return NaN;
+    const f = this.cfg.takerBps / 1e4;
+    const den = p.qty - Math.abs(p.qty) * f;
+    return den ? (p.qty * p.avgPx - (p.realized - p.fees - p.funding)) / den : NaN;
+  }
+
   /** estimated isolated-margin liquidation price (simplified: maintenance 0.5%) */
   liquidationPx(symbol: string): number {
     const p = this.positions.get(symbol);
