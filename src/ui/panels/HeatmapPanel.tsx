@@ -4,6 +4,7 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks'
 import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
 import { bigTrades } from '../../engines/tape';
+import { absorptionMarks, sweepMarks, autoThreshold } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
@@ -28,6 +29,15 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [cobCum, setCobCum] = useSetting(st, update, 'cobCum', false);
   // Sierra Market Depth Historical Graph: per pixel column show the MAX size seen (default) or the LAST sampled size
   const [depthLast, setDepthLast] = useSetting(st, update, 'depthLast', false);
+  // Bookmap Absorption & Sweeps add-ons: window, size (0 = automatic: SD multiplier × σ of window volumes over the SD interval)
+  const [absOn, setAbsOn] = useSetting(st, update, 'absOn', false);
+  const [swOn, setSwOn] = useSetting(st, update, 'swOn', false);
+  const [abWin, setAbWin] = useSetting(st, update, 'abWin', 1000);
+  const [abMin, setAbMin] = useSetting(st, update, 'abMin', 0);
+  const [swMin, setSwMin] = useSetting(st, update, 'swMin', 0);
+  const [swLevels, setSwLevels] = useSetting(st, update, 'swLevels', 3);
+  const [sdMult, setSdMult] = useSetting(st, update, 'sdMult', 4);
+  const thrCache = useRef<{ at: number; key: string; abs: number; sw: number }>({ at: 0, key: '', abs: NaN, sw: NaN });
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
   const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
   const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none' | 'big'>(st, update, 'cluster', 'smart');
@@ -252,6 +262,67 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         }
       }
       ctx.restore();
+    }
+    if (absOn || swOn) {
+      // thresholds: manual, or automatic from the last 5 minutes (recomputed at most once a second)
+      const tc = thrCache.current;
+      const key = `${abWin}|${sdMult}|${s.id}`;
+      if (now - tc.at > 1000 || tc.key !== key) {
+        thrCache.current = { at: now, key, abs: autoThreshold(st0, now, 300_000, abWin, sdMult, true), sw: autoThreshold(st0, now, 300_000, abWin, sdMult, false) };
+      }
+      const thrA = abMin > 0 ? abMin : thrCache.current.abs;
+      const thrS = swMin > 0 ? swMin : thrCache.current.sw;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textAlign = 'center';
+      if (absOn && isFinite(thrA))
+        for (const m of absorptionMarks(st0, t0, t1, abWin, thrA)) {
+          // passive side colours (Bookmap): sell aggressors absorbed → passive BUYERS (green); buy aggressors absorbed → passive sellers (magenta)
+          const col = m.side < 0 ? C.buy : '#ff4fd8';
+          const x = X(m.t),
+            y = Y(m.price / tick),
+            off = m.side < 0 ? 14 : -14;
+          ctx.strokeStyle = col;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x, y + off);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = col;
+          ctx.fillRect(x - 4, y + off - 4, 8, 8);
+          ctx.fillStyle = C.tx;
+          ctx.fillText(`A ${fmtSize(m.vol, 1)}`, x, y + off + (off > 0 ? 13 : -7));
+        }
+      if (swOn && isFinite(thrS))
+        for (const m of sweepMarks(st0, t0, t1, abWin, thrS, swLevels)) {
+          const col = m.side > 0 ? C.buy : C.sell;
+          const x = X(m.t);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, Y(m.lo / tick));
+          ctx.lineTo(x, Y(m.hi / tick));
+          ctx.stroke();
+          ctx.lineWidth = 1;
+          const ye = m.side > 0 ? Y(m.hi / tick) - 6 : Y(m.lo / tick) + 6;
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(x, ye + (m.side > 0 ? -5 : 5));
+          ctx.lineTo(x - 5, ye);
+          ctx.lineTo(x + 5, ye);
+          ctx.fill();
+          ctx.fillStyle = C.tx;
+          ctx.fillText(`S ${fmtSize(m.vol, 1)}/${m.levels}`, x, ye + (m.side > 0 ? -9 : 15));
+        }
+      ctx.restore();
+      ctx.fillStyle = C.tx3;
+      ctx.font = `9px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${absOn ? `absorption ≥ ${isFinite(thrA) ? fmtSize(thrA, 2) : '…'}${abMin > 0 ? '' : ' (auto)'} ` : ''}${swOn ? `sweeps ≥ ${isFinite(thrS) ? fmtSize(thrS, 2) : '…'}${swMin > 0 ? '' : ' (auto)'} on ≥${swLevels} levels ` : ''}in ${abWin} ms`, 6, plotH - 6);
     }
     if (showTrades && cluster === 'big') {
       // MotiveWave Big Trades: merged same-price/same-aggressor prints, circles sized by tier, larger on top
@@ -582,6 +653,35 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
         </label>
         <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
+ <Check v={absOn} set={setAbsOn} label="absorb" title="Bookmap Absorption: volume at ONE price and side within the window ≥ size (A markers, passive-side colours)" />
+        <Check v={swOn} set={setSwOn} label="sweeps" title="Bookmap Sweeps: volume across ALL prices of one side within the window ≥ size on ≥ N levels (S markers)" />
+        {(absOn || swOn) && (
+          <>
+            <label title="time window (ms)">
+              win <Num value={abWin} step={100} min={50} max={60000} w={52} onChange={setAbWin} />
+            </label>
+            {absOn && (
+              <label title="absorption size (0 = automatic)">
+                A≥ <Num value={abMin} step={0.5} min={0} w={46} onChange={setAbMin} />
+              </label>
+            )}
+            {swOn && (
+              <>
+                <label title="sweep size (0 = automatic)">
+                  S≥ <Num value={swMin} step={0.5} min={0} w={46} onChange={setSwMin} />
+                </label>
+                <label title="minimum distinct price levels for a sweep">
+                  lv <Num value={swLevels} min={1} max={50} w={36} onChange={setSwLevels} />
+                </label>
+              </>
+            )}
+            {(abMin === 0 || swMin === 0) && (
+              <label title="automatic mode: threshold = this × σ of window volumes over the last 5 minutes (higher = fewer marks)">
+                σ× <Num value={sdMult} step={0.5} min={0.5} max={20} w={40} onChange={setSdMult} />
+              </label>
+            )}
+          </>
+        )}
  <Check v={depthLast} set={setDepthLast} label="last" title="Show the last sampled size per pixel column instead of the maximum (Sierra Market Depth Historical Graph 'use last quantity')" />
         {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
