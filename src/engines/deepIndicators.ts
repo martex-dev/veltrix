@@ -11,7 +11,7 @@
  * of the described behaviour. Everything here is a HEURISTIC and is labelled as such in the UI.
  * All prices are raw price indices (pi); rows use the footprint row grouping.
  */
-import { diagonalImbalances, type FPBar } from './footprint';
+import { diagonalImbalances, valueArea, type FPBar } from './footprint';
 
 // ───────────────────────── Dynamic POC ─────────────────────────
 
@@ -262,3 +262,27 @@ export function imbalanceRejections(bars: FPBar[], from: number, to: number, o: 
   }
   return out;
 }
+
+// ───────────────────────── Developing POC / value area ─────────────────────────
+
+/**
+ * Sierra VbP "Calculate Developing POC and Value Area": for every bar, the POC / VAH / VAL of all
+ * volume since the last reset (UTC-aligned `resetMs`, e.g. one day) up to and including that bar.
+ * Rows are the footprint rows (bucket bottoms).
+ */
+export function developingValueArea(bars: FPBar[], resetMs: number, vaPct: number, group: number): { poc: number; vah: number; val: number }[] {
+  const out: { poc: number; vah: number; val: number }[] = [];
+  const vols = new Map<number, number>();
+  let period = NaN;
+  for (const b of bars) {
+    const p = resetMs > 0 ? Math.floor(b.t0 / resetMs) : 0;
+    if (p !== period) {
+      period = p;
+      vols.clear();
+    }
+    for (const [r, l] of b.levels) vols.set(r, (vols.get(r) ?? 0) + l.bid + l.ask);
+    out.push(valueArea(vols, vaPct, Math.max(1, group)));
+  }
+  return out;
+}
+

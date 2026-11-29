@@ -3,7 +3,7 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/draw';
 import { cellFill, barColorCtx, COLOR_METHODS, type ColorBy } from '../canvas/fpColors';
-import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
+import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, developingValueArea, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
 import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
 import { fmtDuration, fmtPrice } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker } from '../components/common';
@@ -50,6 +50,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [showPB, setShowPB] = useSetting(st, update, 'pullback', true);
   // DeepCharts-style overlays (heuristics)
   const [dynN, setDynN] = useSetting(st, update, 'dynPocN', 0); // bars, 0 = off
+  const [devVA, setDevVA] = useSetting(st, update, 'devVA', false); // Sierra developing POC / VA (UTC day)
+  const devCache = useRef<{ len: number; at: number; g: number; data: { poc: number; vah: number; val: number }[] }>({ len: -1, at: 0, g: 0, data: [] });
   const [showStops, setShowStops] = useSetting(st, update, 'stopSpot', false);
   const [stopRules, setStopRules] = useSetting(st, update, 'stopRules', DEFAULT_STOP_RULES);
   const setRule = (k: keyof typeof DEFAULT_STOP_RULES, v: number) => setStopRules({ ...DEFAULT_STOP_RULES, ...stopRules, [k]: v });
@@ -354,6 +356,42 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         hline(ctx, y, x, plotW, 'rgba(245,181,68,0.65)', [3, 3]);
       }
     }
+    // ── Sierra developing POC / value area since the UTC day start (recomputed ≤ every 2 s or on a new bar) ──
+    if (devVA) {
+      const dc = devCache.current;
+      if (dc.len !== bars.length || dc.g !== g || Date.now() - dc.at > 2000) {
+        devCache.current = { len: bars.length, at: Date.now(), g, data: developingValueArea(bars, 86_400_000, 0.7, g) };
+      }
+      const dv = devCache.current.data;
+      for (const [key, col, dash] of [
+        ['poc', 'rgba(245,181,68,0.95)', []],
+        ['vah', 'rgba(90,169,255,0.8)', [4, 2]],
+        ['val', 'rgba(90,169,255,0.8)', [4, 2]],
+      ] as const) {
+        ctx.strokeStyle = col;
+        ctx.setLineDash([...dash]);
+        ctx.lineWidth = key === 'poc' ? 1.5 : 1;
+        ctx.beginPath();
+        let pen = false;
+        for (let i = firstIdx; i <= lastIdx && i < dv.length; i++) {
+          const v = dv[i][key];
+          if (!isFinite(v)) {
+            pen = false;
+            continue;
+          }
+          const y = Y(v) + rowH / 2;
+          const x0 = xOf(i),
+            x1 = x0 + V.barW;
+          if (!pen) ctx.moveTo(x0, y);
+          else ctx.lineTo(x0, y);
+          ctx.lineTo(x1, y);
+          pen = true;
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+    }
     // ── DeepCharts-style overlays (heuristics) ──
     if (dynN > 0) {
       // Dynamic POC: POC of the last N bars, ±0.10 / 0.25 / 0.50 % envelopes
@@ -621,6 +659,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showPB} set={setShowPB} label="pullback" />
         <Check v={showDpoc} set={setShowDpoc} label="ΔPOC" title="Delta POC: row with the largest |ask − bid| (dashed)" />
         <Check v={uaLines} set={setUaLines} label="UA lines" title="Extend unfinished-auction highs/lows until price trades beyond them" />
+        <Check v={devVA} set={setDevVA} label="devVA" title="Developing POC (amber) and value area (blue) since the UTC day start, as of each bar (Sierra VbP 'Calculate Developing POC and Value Area')" />
         <label title="Dynamic POC: POC of the last N bars with ±0.10/0.25/0.50% envelopes (0 = off)">
           dPOC <Num value={dynN} min={0} max={500} w={42} onChange={setDynN} />
         </label>
