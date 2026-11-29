@@ -378,3 +378,65 @@ describe('Sierra TPO / VbP extras and DOM Power', () => {
     expect([wide.bid[0], wide.ask[0]]).toEqual([7, 10]);
   });
 });
+
+describe('Sierra VbP peaks/valleys, volume & swing periods, developing VA', () => {
+  it('peaks and valleys respect the sensitivity', async () => {
+    const { peaksValleys } = await import('../src/engines/profile');
+    const vols = [1, 5, 2, 1, 2, 8, 3, 1];
+    const vp: any = { rows: new Map(vols.map((v, i) => [i, { row: i, vol: v, buy: v, sell: 0 }])), step: 1 };
+    expect(peaksValleys(vp, 1)).toEqual({ peaks: [1, 5], valleys: [3] });
+    // sensitivity 2: row 1 (5) is still ≥ rows within ±2 (1,2,1); row 3 (1) vs 5,2,2,8 → valley
+    expect(peaksValleys(vp, 2)).toEqual({ peaks: [1, 5], valleys: [3] });
+    // sensitivity 4: row 1 (5) < row 5 (8) → no longer a peak
+    expect(peaksValleys(vp, 4).peaks).toEqual([5]);
+  });
+  it('volume segments and swing start', async () => {
+    const { volumeSegments, swingStart } = await import('../src/engines/profile');
+    const { TradeStore } = await import('../src/engines/tradeStore');
+    const st = new TradeStore(100);
+    const px = [100, 101, 102, 103, 104, 103, 102, 101, 102, 103];
+    px.forEach((p, i) => st.push({ ts: i * 1000, price: p, size: 1, side: 'buy' }));
+    const seg = volumeSegments(st, 0, 4);
+    expect(seg.map((s) => [s.from, s.vol])).toEqual([
+      [0, 4],
+      [4000, 4],
+      [8000, 2],
+    ]);
+    // 2 % reversal: 104 → 101 (−2.9 %) confirms the high at t=4000; 101 → 103 (+1.98 %) does not confirm the low
+    expect(swingStart(st, 0, 0.02)).toEqual({ t: 4000, price: 104, dir: -1 });
+    // 1 % reversal: the low 101 (t=7000) is confirmed by 103 → the current up-leg started at t=7000
+    expect(swingStart(st, 0, 0.01)).toEqual({ t: 7000, price: 101, dir: 1 });
+  });
+  it('developing POC / VA resets each period and grows bar by bar', async () => {
+    const { developingValueArea } = await import('../src/engines/deepIndicators');
+    const { FootprintEngine } = await import('../src/engines/footprint');
+    const f = new FootprintEngine({ spec: { type: 'time', value: 1000 }, tick: 1, group: 1 });
+    f.onTrade(0, 100, 5, 1);
+    f.onTrade(1000, 101, 2, 1);
+    f.onTrade(2000, 101, 4, 1); // cumulative: 100→5, 101→6 → POC moves to 101
+    f.onTrade(10_000, 105, 1, 1); // new period (reset 10 s)
+    const d = developingValueArea(f.bars, 10_000, 0.7, 1);
+    expect(d.map((x) => x.poc)).toEqual([100, 100, 101, 105]);
+  });
+});
+
+describe('Big Trades (MotiveWave)', () => {
+  it('merges same price + aggressor inside the window and assigns tiers', async () => {
+    const { bigTrades } = await import('../src/engines/tape');
+    const { TradeStore } = await import('../src/engines/tradeStore');
+    const st = new TradeStore(100);
+    const add = (ts: number, price: number, size: number, side: 'buy' | 'sell') => st.push({ ts, price, size, side });
+    add(0, 100, 3, 'buy');
+    add(50, 100, 4, 'buy'); // merged (same price, same side, within 100 ms) → 7
+    add(60, 100, 9, 'sell'); // other side → separate
+    add(80, 101, 0.5, 'buy'); // below the smallest tier → dropped
+    add(500, 100, 2, 'buy'); // outside the window → new group, 2 < 5 → dropped
+    add(600, 102, 30, 'buy');
+    const r = bigTrades(st, 0, 1e9, 100, [5, 10, 25]);
+    expect(r.map((b) => [b.t, b.price, b.side, b.size, b.prints, b.tier])).toEqual([
+      [0, 100, 1, 7, 2, 0],
+      [60, 100, -1, 9, 1, 0],
+      [600, 102, 1, 30, 1, 2],
+    ]);
+  });
+});

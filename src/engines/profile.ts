@@ -277,3 +277,96 @@ export function profileMeanSd(vp: VolumeProfile): { mean: number; sd: number } {
   return { mean: m, sd: Math.sqrt(v / w) };
 }
 
+// ───────────────────── Sierra VbP periods & peaks/valleys (session 8) ─────────────────────
+
+/**
+ * Sierra VbP "Peaks and Valleys" with a sensitivity: a row is a peak when its volume is ≥ every
+ * row within ±`sens` rows (and > at least one of them), a valley when ≤ every row within ±`sens`
+ * (and < at least one). Rows missing from the profile count as zero volume. The profile's own
+ * high and low rows are included only when `includeHighLow`.
+ */
+export function peaksValleys(vp: VolumeProfile, sens = 3, includeHighLow = false): { peaks: number[]; valleys: number[] } {
+  const keys = [...vp.rows.keys()].sort((a, b) => a - b);
+  if (!keys.length) return { peaks: [], valleys: [] };
+  const lo = keys[0],
+    hi = keys[keys.length - 1],
+    st = vp.step;
+  const v = (r: number) => vp.rows.get(r)?.vol ?? 0;
+  const peaks: number[] = [],
+    valleys: number[] = [];
+  for (let r = lo; r <= hi; r += st) {
+    if (!includeHighLow && (r === lo || r === hi)) continue;
+    const x = v(r);
+    let ge = true,
+      le = true,
+      gt = false,
+      lt = false;
+    for (let k = 1; k <= sens; k++)
+      for (const n of [r - k * st, r + k * st]) {
+        if (n < lo || n > hi) continue; // beyond the profile: not compared
+        const y = v(n);
+        if (x < y) ge = false;
+        if (x > y) le = false;
+        if (x > y) gt = true;
+        if (x < y) lt = true;
+      }
+    if (ge && gt && x > 0) peaks.push(r);
+    else if (le && lt) valleys.push(r);
+  }
+  return { peaks, valleys };
+}
+
+/**
+ * Sierra VbP "Specified Volume" period type: consecutive segments that each contain `volPer` of
+ * traded volume (the last one is still filling). Returns the most recent `max` segments.
+ */
+export function volumeSegments(store: TradeStore, from: number, volPer: number, max = 24): { from: number; to: number; periods: number[]; vol: number }[] {
+  const out: { from: number; to: number; periods: number[]; vol: number }[] = [];
+  if (!(volPer > 0)) return out;
+  let cur: { from: number; to: number; periods: number[]; vol: number } | null = null;
+  for (let k = store.lowerBound(from); k < store.length; k++) {
+    const i = store.idx(k);
+    const ts = store.ts[i];
+    if (!cur) {
+      cur = { from: ts, to: ts + 1, periods: [ts], vol: 0 };
+      out.push(cur);
+    }
+    cur.vol += store.size[i];
+    cur.to = ts + 1;
+    if (cur.vol >= volPer) cur = null;
+  }
+  return out.slice(-max);
+}
+
+/**
+ * Start of the current swing (Sierra VbP "Based on Zig Zag", DeepCharts Deep Swing Profile):
+ * zig-zag on trade prices with a reversal of `revFrac` (e.g. 0.003 = 0.3 %); returns the time of
+ * the last CONFIRMED swing extreme, i.e. where the current leg began. NaN if no swing confirmed.
+ */
+export function swingStart(store: TradeStore, from: number, revFrac: number): { t: number; price: number; dir: 1 | -1 } | null {
+  let dir = 0;
+  let hi = -Infinity,
+    hiT = NaN,
+    lo = Infinity,
+    loT = NaN;
+  let last: { t: number; price: number; dir: 1 | -1 } | null = null;
+  for (let k = store.lowerBound(from); k < store.length; k++) {
+    const i = store.idx(k);
+    const p = store.price[i],
+      t = store.ts[i];
+    if (p > hi) (hi = p), (hiT = t);
+    if (p < lo) (lo = p), (loT = t);
+    if (dir >= 0 && p <= hi * (1 - revFrac) && (dir === 1 || hiT > loT)) {
+      // reversal down from the high: the up-leg ended at the high → current leg (down) starts there
+      last = { t: hiT, price: hi, dir: -1 };
+      dir = -1;
+      (lo = p), (loT = t);
+    } else if (dir <= 0 && p >= lo * (1 + revFrac) && (dir === -1 || loT > hiT)) {
+      last = { t: loT, price: lo, dir: 1 };
+      dir = 1;
+      (hi = p), (hiT = t);
+    }
+  }
+  return last;
+}
+

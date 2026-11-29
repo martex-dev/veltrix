@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
-import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd } from '../../engines/profile';
+import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd, peaksValleys, volumeSegments, swingStart } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
@@ -15,7 +15,11 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const [kind, setKind] = useSetting<'volume' | 'bid' | 'ask' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
   const [sdBands, setSdBands] = useSetting(st, update, 'sdBands', false);
   const [tpoExtras, setTpoExtras] = useSetting(st, update, 'tpoExtras', true);
-  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor' | 'split'>(st, update, 'period', 'hours');
+  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor' | 'split' | 'swing'>(st, update, 'period', 'hours');
+  const [swingPct, setSwingPct] = useSetting(st, update, 'swingPct', 0.3); // zig-zag reversal % for swing profiles
+  const [splitBy, setSplitBy] = useSetting<'time' | 'volume'>(st, update, 'splitBy', 'time');
+  const [splitVol, setSplitVol] = useSetting(st, update, 'splitVol', 500); // base units per profile (Sierra "Specified Volume")
+  const [pvSens, setPvSens] = useSetting(st, update, 'pvSens', 0); // 0 = smoothed HVN/LVN, N = Sierra peaks & valleys ±N rows
   // split profiles: one profile per `splitMin` period; `merges` = [firstPeriodStart, lastPeriodStart] ranges drawn as one composite
   const [splitMin, setSplitMin] = useSetting(st, update, 'splitMin', 30);
   const [merges, setMerges] = useSetting<[number, number][]>(st, update, 'merges', []);
@@ -55,7 +59,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     }
     const tick = s.inst.tickSize;
     const now = s.now();
-    const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : now - hours * 3600_000;
+    const sw = period === 'swing' ? swingStart(s.store, s.store.firstTs(), swingPct / 100) : null;
+    const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : period === 'swing' ? (sw ? sw.t : s.store.firstTs()) : now - hours * 3600_000;
     // honesty: the profile only covers trades loaded in this session
     const loadedFrom = s.store.firstTs();
     const partial = t0 < loadedFrom;
@@ -199,8 +204,9 @@ export default function ProfilePanel({ p, update }: PanelProps) {
           ctx.font = `10px ${MONO}`;
         }
     }
-    for (const r of vp.hvn) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(143,123,255,0.5)', [2, 2]);
-    for (const r of vp.lvn) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(255,111,168,0.4)', [1, 3]);
+    const pv = pvSens > 0 ? peaksValleys(vp, pvSens) : { peaks: vp.hvn, valleys: vp.lvn };
+    for (const r of pv.peaks) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(143,123,255,0.5)', [2, 2]);
+    for (const r of pv.valleys) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(255,111,168,0.4)', [1, 3]);
     for (const [lab, r, col] of [['POC', vp.poc, C.acc2], ['VAH', vp.vah, C.info], ['VAL', vp.val, C.info]] as const) {
       hline(ctx, Y(r) + rh / 2, 0, plotW, col, [4, 3]);
       axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), col, '#000', axW - 2);
@@ -209,7 +215,11 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#000', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
-    ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · HVN ${vp.hvn.length} (violet) · LVN ${vp.lvn.length} (pink)`, 6, h - 8);
+    ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · ${pvSens > 0 ? `peaks ${pv.peaks.length} / valleys ${pv.valleys.length} (±${pvSens} rows)` : `HVN ${pv.peaks.length} (violet) · LVN ${pv.valleys.length} (pink)`}`, 6, h - 8);
+    if (period === 'swing') {
+      ctx.fillStyle = C.vio;
+      ctx.fillText(sw ? `swing profile since ${new Date(sw.t).toLocaleTimeString()} (${sw.dir > 0 ? 'up-leg from low' : 'down-leg from high'} ${fmtPrice(sw.price, tick)}, ${swingPct}% zig-zag)` : `no ${swingPct}% swing confirmed in the loaded trades — profile of everything loaded`, 6, h - 20);
+    }
     if (partial) {
       ctx.fillStyle = C.acc2;
       ctx.fillText(`⚠ anchor precedes loaded trades — profile starts ${new Date(loadedFrom).toLocaleTimeString()}`, 6, 14);
@@ -222,7 +232,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     const len = Math.max(1, splitMin) * 60_000;
     const now = s.now();
     const first = s.store.firstTs();
-    const segs = splitSegments(first, now, len, merges, 24);
+    const segs = splitBy === 'volume' ? volumeSegments(s.store, first, splitVol, 24) : splitSegments(first, now, len, merges, 24);
     if (!segs.length) return;
     let lo = Infinity,
       hi = -Infinity;
@@ -281,15 +291,15 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     for (const r of [hiR, loR]) axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), C.tx3, '#000', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
-    ctx.fillText(`${splitMin}m split profiles · each scaled to its own max · click a period then shift-click another to merge · click a merged (⊕) profile to split it`, 6, h - 7);
-    if (segs[0].from < first) {
+    ctx.fillText(splitBy === 'volume' ? `one profile per ${fmtSize(splitVol)} ${s.inst.base} traded (Sierra "specified volume") · last one still filling` : `${splitMin}m split profiles · each scaled to its own max · click a period then shift-click another to merge · click a merged (⊕) profile to split it`, 6, h - 7);
+    if (splitBy === 'time' && segs[0].from < first) {
       ctx.fillStyle = C.acc2;
       ctx.fillText(`⚠ first period starts before loaded trades (${new Date(first).toLocaleTimeString()})`, 6, h - 18);
     }
   }
 
   const onSplitClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (period !== 'split') return;
+    if (period !== 'split' || splitBy !== 'time') return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const hit = segHit.current.find((h) => x >= h.x0 && x < h.x1);
@@ -316,14 +326,31 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         <Seg value={kind} options={['volume', 'bid', 'ask', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', bid: 'Bid', ask: 'Ask', delta: 'Delta', tpo: 'TPO' }} />
         {kind !== 'tpo' && kind !== 'delta' && period !== 'split' && <Check v={sdBands} set={setSdBands} label="σ" title="Volume-weighted mean price with ±1σ / ±2σ bands (Sierra VbP)" />}
         {kind === 'tpo' && period !== 'split' && <Check v={tpoExtras} set={setTpoExtras} label="poor/IB ext" title="Poor high/low (≥ 2 TPOs at the extreme) and initial-balance extensions at 50/100/150/200%" />}
-        <Seg value={period} options={['hours', 'session', 'anchor', 'split']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored', split: 'Split' }} />
+        <Seg value={period} options={['hours', 'session', 'anchor', 'swing', 'split']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored', swing: 'Swing', split: 'Split' }} />
+        {period === 'swing' && (
+          <label title="Zig-zag reversal: the profile starts at the last confirmed swing high/low (Sierra VbP 'Based on Zig Zag', DeepCharts Deep Swing Profile)">
+            zz <Num value={swingPct} step={0.05} min={0.05} max={10} w={44} onChange={setSwingPct} />%
+          </label>
+        )}
         {period === 'split' && (
           <>
-            <label title="period length of each split profile">
-              <Num value={splitMin} min={1} max={1440} w={44} onChange={(v) => (setSplitMin(v), setMerges([]))} />m
-            </label>
-            {merges.length > 0 && <button onClick={() => setMerges([])}>unmerge all</button>}
+            <Seg value={splitBy} options={['time', 'volume']} onChange={setSplitBy} labels={{ time: 'by time', volume: 'by volume' }} />
+            {splitBy === 'time' ? (
+              <label title="period length of each split profile">
+                <Num value={splitMin} min={1} max={1440} w={44} onChange={(v) => (setSplitMin(v), setMerges([]))} />m
+              </label>
+            ) : (
+              <label title="traded volume per profile (base units)">
+                <Num value={splitVol} min={0.001} step={50} w={60} onChange={setSplitVol} />
+              </label>
+            )}
+            {splitBy === 'time' && merges.length > 0 && <button onClick={() => setMerges([])}>unmerge all</button>}
           </>
+        )}
+        {period !== 'split' && kind !== 'tpo' && kind !== 'delta' && (
+          <label title="Peaks & valleys sensitivity in rows (Sierra VbP); 0 = smoothed HVN/LVN">
+            P/V± <Num value={pvSens} min={0} max={20} w={36} onChange={setPvSens} />
+          </label>
         )}
         {period === 'hours' && <Num value={hours} step={0.25} min={0.25} max={24} w={50} onChange={setHours} />}
         {period === 'anchor' && <input type="datetime-local" value={anchor} onChange={(e) => (setAnchor(e.target.value), poke())} title="Anchor: profile from this time to now" />}
