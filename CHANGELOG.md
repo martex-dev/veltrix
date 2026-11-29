@@ -4,6 +4,16 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.13.0 (2026-11-29): Absorption, sweeps, drawing tools
+
+- Absorption, sweeps, liquidity tracker, stops and icebergs
+- Heatmap shows absorption and sweeps
+- Panel: liquidity tracker
+- Chart drawing tools: channels, Fibonacci, Gann, notes
+- Big trades on the footprint
+- Portfolio optimisation
+- Window icon
+
 ## 0.12.1 (2026-11-29): End-to-end tests pick the right build
 
 - End-to-end tests pick the build folder, not the zip
