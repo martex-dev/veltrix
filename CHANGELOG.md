@@ -4,6 +4,10 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.15.2 (2026-11-29): First endurance test
+
+- Docs: results of the 30-minute endurance test
+
 ## 0.15.1 (2026-11-29): Ladder clicks
 
 - Ladder: click offset, move an order with one click
