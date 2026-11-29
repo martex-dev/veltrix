@@ -98,12 +98,12 @@ export const FEATURES: Feature[] = [
   f('Order-flow analytics', 'Stop-run detection', [B, D], 'Tested', 'OF events · HM » · ALRT', 'HEURISTIC: a multi-level sweep extended ≥ N ticks within T seconds.', 'trades', 'M', { tests: 'engines.test.ts › Stop-run heuristic' }),
   // ─── profiles ───
   f('Profiles', 'Volume profile with POC / VAH / VAL', [S, M, D, B, BB], 'Tested', 'VAP', '', 'trades', 'M', { tests: 'engines.test.ts' }),
-  f('Profiles', 'Delta profile', [D, M], 'Implemented', 'VAP › Delta', '', 'trades', 'S'),
+  f('Profiles', 'Delta profile', [D, M], 'Tested', 'VAP › Delta', '', 'trades', 'S', { tests: 'profileWindows.test.ts › delta per row' }),
   f('Profiles', 'HVN / LVN (peaks & valleys)', [D], 'Tested', 'VAP', 'Local extrema of smoothed profile.', 'calculated', 'S', { tests: 'coverage.test.ts › HVN / LVN detection' }),
   f('Profiles', 'TPO market profile (letters, IB, single prints, VA by time)', [S, M, D, J], 'Tested', 'VAP › TPO', '', 'trades', 'M'),
   f('Profiles', 'Session VWAP with σ bands; daily VWAP study', [S, M, D, BB], 'Tested', 'OF · GP VWAP', 'Exact trade-weighted & bar-typical-price variants.', 'calculated', 'S'),
   f('Profiles', 'Anchored VWAP (click to anchor, ±1σ/±2σ)', [D, M, S], 'Verified', 'GP › AVWAP tool', '', 'calculated', 'S'),
-  f('Profiles', 'Anchored volume profile', [D], 'Implemented', 'VAP › Anchored', 'Profile from any anchor time to now; flags when the anchor precedes loaded trades.', 'trades', 'S'),
+  f('Profiles', 'Anchored volume profile', [D], 'Tested', 'VAP › Anchored', 'Profile from any anchor time to now; flags when the anchor precedes loaded trades.', 'trades', 'S', { tests: 'profileWindows.test.ts › anchored window' }),
   f('Profiles', 'Split / merged (composite) profiles', [M, D, S], 'Verified', 'VAP › Split · click + shift-click to merge, click ⊕ to split', 'One profile per N-minute period (each scaled to its own max, own POC); merged ranges are drawn as one composite.', 'trades', 'M', { tests: 'engines.test.ts › split / merged profile segments' }),
   // ─── charts ───
   f('Charts', 'Candles / OHLC / line / area / Heikin-Ashi / close-Renko', [S, M, D, BB], 'Verified', 'GP', '', 'klines', 'M'),
@@ -119,7 +119,7 @@ export const FEATURES: Feature[] = [
   f('Options', 'Greeks: delta, gamma, vega, theta, rho, vanna, charm', [BB], 'Tested', 'options/blackscholes.ts', 'Black-76; finite-difference & parity verified.', 'calculated', 'M', { tests: 'options.test.ts' }),
   f('Options', 'Implied volatility solver', [BB], 'Tested', 'impliedVol()', 'Safeguarded Newton/bisection; rejects arbitrage-violating prices.', 'calculated', 'S'),
   f('Options', 'Volatility smile, term structure, 25Δ RR/BF, surface', [BB, D], 'Verified', 'OVDV', '', 'calculated', 'M'),
-  f('Options', 'IV rank / percentile (DVOL)', [BB], 'Implemented', 'OVDV › DVOL', '1-year Deribit DVOL history.', 'Deribit DVOL', 'S'),
+  f('Options', 'IV rank / percentile (DVOL)', [BB], 'Tested', 'OVDV › DVOL', '1-year Deribit DVOL history; a flat window shows — instead of dividing by zero.', 'Deribit DVOL', 'S', { tests: 'derivStats.test.ts › IV rank / percentile' }),
   f('Options', 'Expected move', [BB], 'Tested', 'termStructure()', 'F·σ·√T per expiry.', 'calculated', 'S'),
   f('Options', 'Max pain (descriptive)', [D], 'Tested', 'OMON header · GEX › OI', '', 'calculated', 'S'),
   f('Options', 'Put/call OI & volume ratios', [BB, D], 'Tested', 'OMON header', '', 'calculated', 'S'),
@@ -133,7 +133,7 @@ export const FEATURES: Feature[] = [
   f('Derivatives', 'Long/short ratios (accounts, top traders), taker ratio', [], 'Verified', 'DERIV', '', 'Binance REST', 'S'),
   f('Derivatives', 'Perp basis', [BB], 'Verified', 'DERIV', '', 'Binance REST', 'S'),
   f('Derivatives', 'Liquidations (per symbol & market-wide)', [], 'Implemented', 'DERIV › Liquidations', '', 'Binance WS', 'S', { limits: 'Exchange samples 1/s/symbol — lower bound.' }),
-  f('Derivatives', 'Cross-exchange funding / OI / basis (Binance, Bybit, OKX)', [BB], 'Implemented', 'DERIV › Cross-exchange · FUND', 'Annualised for differing intervals.', 'multi REST', 'M'),
+  f('Derivatives', 'Cross-exchange funding / OI / basis (Binance, Bybit, OKX)', [BB], 'Tested', 'DERIV › Cross-exchange · FUND', 'Annualised for differing intervals.', 'multi REST', 'M', { tests: 'derivStats.test.ts › funding normalisation' }),
   f('Derivatives', 'Mark/index/funding live', [], 'Verified', 'DES · session', '', 'Binance WS', 'S'),
   // ─── quant ───
   f('Quant', 'Return distribution, moments, histogram vs normal', [BB, M], 'Tested', 'QNT', '', 'klines', 'M', { tests: 'quant.test.ts' }),
@@ -265,5 +265,6 @@ export const FEATURES: Feature[] = [
   f('Order-flow analytics', 'MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms', [B], 'Verified', 'MBOL (Coinbase)', 'Size-range and order-age filters, then orders / size / average order size per price, cancelled book (orders that vanished unfilled between level-3 snapshots), distribution of orders by size.', 'L3 snapshots (Coinbase)', 'M', { tests: 'mboLens.test.ts', limits: 'Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication.' }),
   f('Paper trading', 'Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill', [B], 'Verified', 'PAPER › Account › Order automation', 'Evaluated on every trade / fill. Protective stops move to entry ± M ticks after N ticks in favour, or trail N ticks behind the best price; stops only ever tighten; consecutive moves are merged into one log line. Exit orders shrink to the open position when it is scaled out; a resting entry that fills partially can have its rest cancelled. Settings persist with the account.', 'simulated', 'M', { tests: 'execPro.test.ts', limits: 'Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess.' }),
   f('Terminal', 'Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size', [B, J], 'Verified', 'ALRT › Large trades', 'Tape = all fills of one aggressive order: by taker order id on Coinbase (observed); elsewhere fills with the same side and matching timestamp (reconstructed, labelled). Option to alert on individual trade events instead.', 'trades / L3 ids', 'S', { tests: 'session13.test.ts › Large Trades Alert tracker' }),
+  f('Data', 'Render cost per panel (Sierra-style performance statistics)', [S], 'Verified', 'DIAG › Render cost · scripts/render-cost.mjs', 'Every canvas draw is timed and attributed to its panel; Data Diagnostics shows draws/s and ms/s per panel; scripts/render-cost.mjs measures each workspace in the desktop app with live data. Found the heatmap image rebuild as the dominant cost (329 → 108 ms/s after the fix).', 'calculated', 'S', { tests: 'renderCost.test.ts' }),
 ];
 

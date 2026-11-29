@@ -56,12 +56,12 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Liquidity pulled / added events | ● |  |  |  | ● |  | Tested | Large level removed without executions (observable cancellation; no intent claimed). | L2 + trades |  |
 | Stop-run detection | ● |  |  |  | ● |  | Tested | HEURISTIC: a multi-level sweep extended ≥ N ticks within T seconds. | trades |  |
 | Volume profile with POC / VAH / VAL | ● | ● |  | ● | ● | ● | Tested |  | trades |  |
-| Delta profile |  |  |  | ● | ● |  | Implemented |  | trades |  |
+| Delta profile |  |  |  | ● | ● |  | Tested |  | trades |  |
 | HVN / LVN (peaks & valleys) |  |  |  |  | ● |  | Tested | Local extrema of smoothed profile. | calculated |  |
 | TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Tested |  | trades |  |
 | Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
 | Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
-| Anchored volume profile |  |  |  |  | ● |  | Implemented | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
+| Anchored volume profile |  |  |  |  | ● |  | Tested | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
 | Split / merged (composite) profiles |  | ● |  | ● | ● |  | Verified | One profile per N-minute period (each scaled to its own max, own POC); merged ranges are drawn as one composite. | trades |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
@@ -75,7 +75,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Greeks: delta, gamma, vega, theta, rho, vanna, charm |  |  |  |  |  | ● | Tested | Black-76; finite-difference & parity verified. | calculated |  |
 | Implied volatility solver |  |  |  |  |  | ● | Tested | Safeguarded Newton/bisection; rejects arbitrage-violating prices. | calculated |  |
 | Volatility smile, term structure, 25Δ RR/BF, surface |  |  |  |  | ● | ● | Verified |  | calculated |  |
-| IV rank / percentile (DVOL) |  |  |  |  |  | ● | Implemented | 1-year Deribit DVOL history. | Deribit DVOL |  |
+| IV rank / percentile (DVOL) |  |  |  |  |  | ● | Tested | 1-year Deribit DVOL history; a flat window shows — instead of dividing by zero. | Deribit DVOL |  |
 | Expected move |  |  |  |  |  | ● | Tested | F·σ·√T per expiry. | calculated |  |
 | Max pain (descriptive) |  |  |  |  | ● |  | Tested |  | calculated |  |
 | Put/call OI & volume ratios |  |  |  |  | ● | ● | Tested |  | calculated |  |
@@ -88,7 +88,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Long/short ratios (accounts, top traders), taker ratio |  |  |  |  |  |  | Verified |  | Binance REST |  |
 | Perp basis |  |  |  |  |  | ● | Verified |  | Binance REST |  |
 | Liquidations (per symbol & market-wide) |  |  |  |  |  |  | Implemented |  | Binance WS | Exchange samples 1/s/symbol — lower bound. |
-| Cross-exchange funding / OI / basis (Binance, Bybit, OKX) |  |  |  |  |  | ● | Implemented | Annualised for differing intervals. | multi REST |  |
+| Cross-exchange funding / OI / basis (Binance, Bybit, OKX) |  |  |  |  |  | ● | Tested | Annualised for differing intervals. | multi REST |  |
 | Mark/index/funding live |  |  |  |  |  |  | Verified |  | Binance WS |  |
 | Return distribution, moments, histogram vs normal |  |  |  | ● |  | ● | Tested |  | klines |  |
 | VaR / CVaR (historical & parametric) |  |  |  |  |  | ● | Tested |  | calculated |  |
@@ -215,13 +215,14 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | ● |  |  |  |  |  | Verified | Size-range and order-age filters, then orders / size / average order size per price, cancelled book (orders that vanished unfilled between level-3 snapshots), distribution of orders by size. | L3 snapshots (Coinbase) | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
 | Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | ● |  |  |  |  |  | Verified | Evaluated on every trade / fill. Protective stops move to entry ± M ticks after N ticks in favour, or trail N ticks behind the best price; stops only ever tighten; consecutive moves are merged into one log line. Exit orders shrink to the open position when it is scaled out; a resting entry that fills partially can have its rest cancelled. Settings persist with the account. | simulated | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
 | Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | ● |  | ● |  |  |  | Verified | Tape = all fills of one aggressive order: by taker order id on Coinbase (observed); elsewhere fills with the same side and matching timestamp (reconstructed, labelled). Option to alert on individual trade events instead. | trades / L3 ids |  |
+| Render cost per panel (Sierra-style performance statistics) |  | ● |  |  |  |  | Verified | Every canvas draw is timed and attributed to its panel; Data Diagnostics shows draws/s and ms/s per panel; scripts/render-cost.mjs measures each workspace in the desktop app with live data. Found the heatmap image rebuild as the dominant cost (329 → 108 ms/s after the fix). | calculated |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
 | Bookmap | 63 | 62 | 0 |
-| Sierra Chart | 67 | 66 | 0 |
+| Sierra Chart | 68 | 67 | 0 |
 | Jigsaw | 36 | 34 | 1 |
 | MotiveWave | 87 | 85 | 0 |
 | DeepCharts | 67 | 65 | 1 |

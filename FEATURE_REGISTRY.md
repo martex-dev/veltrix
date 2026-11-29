@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 92 |
-| Tested | 80 |
-| Implemented | 34 |
+| Verified | 93 |
+| Tested | 84 |
+| Implemented | 30 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **211** |
+| **Total** | **212** |
 
 ## Heatmap
 
@@ -132,12 +132,12 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F052 | Volume profile with POC / VAH / VAL | Tested | VAP | trades | M | engines.test.ts |  |
-| F053 | Delta profile | Implemented | VAP › Delta | trades | S |  |  |
+| F053 | Delta profile | Tested | VAP › Delta | trades | S | profileWindows.test.ts › delta per row |  |
 | F054 | HVN / LVN (peaks & valleys) | Tested | VAP | calculated | S | coverage.test.ts › HVN / LVN detection |  |
 | F055 | TPO market profile (letters, IB, single prints, VA by time) | Tested | VAP › TPO | trades | M |  |  |
 | F056 | Session VWAP with σ bands; daily VWAP study | Tested | OF · GP VWAP | calculated | S |  |  |
 | F057 | Anchored VWAP (click to anchor, ±1σ/±2σ) | Verified | GP › AVWAP tool | calculated | S |  |  |
-| F058 | Anchored volume profile | Implemented | VAP › Anchored | trades | S |  |  |
+| F058 | Anchored volume profile | Tested | VAP › Anchored | trades | S | profileWindows.test.ts › anchored window |  |
 | F059 | Split / merged (composite) profiles | Verified | VAP › Split · click + shift-click to merge, click ⊕ to split | trades | M | engines.test.ts › split / merged profile segments |  |
 | F172 | TPO poor high / poor low and initial-balance extensions | Verified | VAP › TPO › poor/IB ext | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
 | F173 | Volume-by-price calculation types (total / bid / ask / delta) and mean ± σ bands | Tested | VAP › Volume/Bid/Ask/Delta · σ | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
@@ -171,7 +171,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F069 | Greeks: delta, gamma, vega, theta, rho, vanna, charm | Tested | options/blackscholes.ts | calculated | M | options.test.ts |  |
 | F070 | Implied volatility solver | Tested | impliedVol() | calculated | S |  |  |
 | F071 | Volatility smile, term structure, 25Δ RR/BF, surface | Verified | OVDV | calculated | M |  |  |
-| F072 | IV rank / percentile (DVOL) | Implemented | OVDV › DVOL | Deribit DVOL | S |  |  |
+| F072 | IV rank / percentile (DVOL) | Tested | OVDV › DVOL | Deribit DVOL | S | derivStats.test.ts › IV rank / percentile |  |
 | F073 | Expected move | Tested | termStructure() | calculated | S |  |  |
 | F074 | Max pain (descriptive) | Tested | OMON header · GEX › OI | calculated | S |  |  |
 | F075 | Put/call OI & volume ratios | Tested | OMON header | calculated | S |  |  |
@@ -189,7 +189,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F082 | Long/short ratios (accounts, top traders), taker ratio | Verified | DERIV | Binance REST | S |  |  |
 | F083 | Perp basis | Verified | DERIV | Binance REST | S |  |  |
 | F084 | Liquidations (per symbol & market-wide) | Implemented | DERIV › Liquidations | Binance WS | S |  | Exchange samples 1/s/symbol — lower bound. |
-| F085 | Cross-exchange funding / OI / basis (Binance, Bybit, OKX) | Implemented | DERIV › Cross-exchange · FUND | multi REST | M |  |  |
+| F085 | Cross-exchange funding / OI / basis (Binance, Bybit, OKX) | Tested | DERIV › Cross-exchange · FUND | multi REST | M | derivStats.test.ts › funding normalisation |  |
 | F086 | Mark/index/funding live | Verified | DES · session | Binance WS | S |  |  |
 
 ## Quant
@@ -304,4 +304,5 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F138 | Coinbase L2 + matches stream; L3 snapshot polling | Verified | data/venues.ts (COINBASE:) · DOM › MBO | L2 + L3 snapshots | L | venues.test.ts | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
 | F139 | Generic feed interface & multi-venue instrument registry | Tested | data/feeds.ts · data/instruments.ts | — | M | venues.test.ts |  |
 | F159 | Performance benchmark suite | Tested | tests/perf.test.ts | — | S |  |  |
+| F212 | Render cost per panel (Sierra-style performance statistics) | Verified | DIAG › Render cost · scripts/render-cost.mjs | calculated | S | renderCost.test.ts |  |
 
