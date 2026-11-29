@@ -5,6 +5,7 @@
  * Bloomberg Launchpad / MotiveWave linking model. Persisted to localStorage.
  */
 import { create } from 'zustand';
+import { normalizeWorkspace } from './importWs';
 
 export type LinkGroup = 0 | 1 | 2 | 3 | 4;
 export const LINK_COLORS = ['#56606f', '#33e1c2', '#f5b544', '#8f7bff', '#ff6fa8'];
@@ -61,7 +62,8 @@ interface WSState {
   toggleFavorite: (cmd: string) => void;
   setPalette: (o: boolean) => void;
   resetLayouts: () => void;
-  importWorkspace: (w: Workspace) => void;
+  /** validates the file and re-ids its panels; throws on an unusable file */
+  importWorkspace: (w: unknown) => void;
 }
 
 const P = (type: string, link: LinkGroup = 1, settings: Record<string, any> = {}, symbol = 'BINANCEF:BTCUSDT'): PanelState => ({ id: nid('p'), type, link, symbol, settings });
@@ -258,7 +260,10 @@ export const useWS = create<WSState>((set, get) => {
       const d = PRESETS.map(preset);
       set({ workspaces: d, active: d[0].id });
     },
-    importWorkspace: (w) => set((s) => ({ workspaces: [...s.workspaces, { ...w, id: nid('w') }] })),
+    importWorkspace: (w) => {
+      const ws = normalizeWorkspace(w, nid);
+      set((s) => ({ workspaces: [...s.workspaces, ws], active: ws.id }));
+    },
   };
 });
 

@@ -245,9 +245,9 @@ function WsTabs() {
                 inp.accept = 'application/json';
                 inp.onchange = async () => {
                   try {
-                    importWorkspace(JSON.parse(await inp.files![0].text()) as Workspace);
+                    importWorkspace(JSON.parse(await inp.files![0].text()));
                   } catch (e) {
-                    alert('Invalid workspace file');
+                    alert('Invalid workspace file: ' + (e instanceof Error ? e.message : String(e)));
                   }
                 };
                 inp.click();
