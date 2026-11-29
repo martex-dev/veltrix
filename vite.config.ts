@@ -35,7 +35,8 @@ function newsProxy(): Plugin {
 
 export default defineConfig({
   plugins: [react(), newsProxy()],
-  server: { port: 5173 },
+  // release/ holds the packaged desktop build (locked .exe on Windows) — never watch it
+  server: { port: 5173, watch: { ignored: ['**/release/**'] } },
   test: {
     globals: true,
     environment: 'node',
