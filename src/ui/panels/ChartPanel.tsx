@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSetting } from '../hooks';
+import { useCanvas, useRaf, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, ticks, timeTicks, vline } from '../canvas/draw';
 import { STUDIES, heikinAshi } from '../../engines/indicators';
 import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
@@ -14,9 +14,10 @@ import { ReconnectingWS } from '../../data/ws';
 import { provenance } from '../../data/provenance';
 import type { Candle } from '../../core/types';
 import { fmtPrice, fmtSize, fmtDateTime } from '../../core/format';
-import { Badge, Check, SymbolPicker } from '../components/common';
+import { Badge, Check, DataTable, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
+import type { AlertLine } from '../../alerts/rules';
 import { isGuestWindow } from '../../core/shared';
 
 interface StudyInst {
@@ -27,7 +28,7 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** id of a line-cross alert attached to this drawing */ alertId?: string };
+type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** ids of line-cross alerts attached to this drawing (comma-separated: channels have two) */ alertId?: string; /** channel: edge offsets (price) frozen when its alert was created */ edge?: { up: number; dn: number } };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
@@ -50,6 +51,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [showVol, setShowVol] = useSetting(st, update, 'vol', true);
   const [renkoPct, setRenkoPct] = useSetting(st, update, 'renkoPct', 0.25);
   const [pfRev, setPfRev] = useSetting(st, update, 'pfRev', 3);
+  const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  useVersion(() => (showTable ? Math.floor(Date.now() / 2000) : 0), 2000);
   // MotiveWave Big Trades on the candle chart (from the instrument's live + backfilled trades)
   const [bigOn, setBigOn] = useSetting(st, update, 'bigOn', false);
   const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', '5, 10, 25, 50, 100');
@@ -66,7 +69,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [err, setErr] = useState('');
   const data = useRef<Candle[]>([]);
   const ver = useRef(0);
-  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null, move: null as null | { idx: number; t: number; p: number; orig: Drawing; draft: Drawing } });
+  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null, move: null as null | { idx: number; t: number; p: number; orig: Drawing; draft: Drawing; part: 'all' | 'p1' | 'p2' } });
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
@@ -465,16 +468,19 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const at = (t: number) => d.p1 + slope * (t - d.t1);
         let up = 0,
           dn = 0;
-        for (let i = i1; i <= i2; i++) {
-          up = Math.max(up, bars[i].h - at(bars[i].t));
-          dn = Math.max(dn, at(bars[i].t) - bars[i].l);
-        }
+        if (d.edge) ((up = d.edge.up), (dn = d.edge.dn)); // width frozen by an attached alert
+        else
+          for (let i = i1; i <= i2; i++) {
+            up = Math.max(up, bars[i].h - at(bars[i].t));
+            dn = Math.max(dn, at(bars[i].t) - bars[i].l);
+          }
         const tEnd = toData(plotW - 1, 0)?.t ?? d.t2;
         const xEnd = X(idxOfT(tEnd));
+        const edgeCol = d.color ?? C.acc2;
         for (const [off, col, dash] of [
-          [0, 'rgba(245,181,68,0.5)', [4, 4]],
-          [up, C.acc2, []],
-          [-dn, C.acc2, []],
+          [0, edgeCol, [4, 4]],
+          [up, edgeCol, []],
+          [-dn, edgeCol, []],
         ] as const) {
           ctx.strokeStyle = col;
           ctx.setLineDash([...dash]);
@@ -708,33 +714,76 @@ export default function ChartPanel({ p, update }: PanelProps) {
     }
     return null;
   };
+  /** the alert lines a drawing defines: a horizontal line, a trend ray, or a channel's two edges */
+  const alertLinesOf = (d: Drawing): { line: AlertLine; note: string }[] => {
+    if (d.kind === 'hline') return [{ line: { kind: 'hline', t1: d.t1, p1: d.p1 }, note: `line at ${fmtPrice(d.p1, 0.01)}` }];
+    if (d.kind === 'trend') return [{ line: { kind: 'ray', t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2 }, note: 'trend line' }];
+    if (d.kind === 'channel' && d.t2 !== undefined && d.p2 !== undefined) {
+      const e = d.edge ?? channelEdges(d);
+      return [
+        { line: { kind: 'ray', t1: d.t1, p1: d.p1 + e.up, t2: d.t2, p2: d.p2 + e.up }, note: 'channel top' },
+        { line: { kind: 'ray', t1: d.t1, p1: d.p1 - e.dn, t2: d.t2, p2: d.p2 - e.dn }, note: 'channel bottom' },
+      ];
+    }
+    return [];
+  };
+  /** same fit as the drawing code: largest high above / low below the axis between the two points */
+  const channelEdges = (d: Drawing) => {
+    const bars = derived.current.bars;
+    if (!bars.length || d.t2 === undefined || d.p2 === undefined) return { up: 0, dn: 0 };
+    const slope = d.t2 !== d.t1 ? (d.p2 - d.p1) / (d.t2 - d.t1) : 0;
+    const a = Math.min(d.t1, d.t2),
+      b = Math.max(d.t1, d.t2);
+    let up = 0,
+      dn = 0;
+    for (const k of bars) {
+      if (k.t < a || k.t > b) continue;
+      const v = d.p1 + slope * (k.t - d.t1);
+      up = Math.max(up, k.h - v);
+      dn = Math.max(dn, v - k.l);
+    }
+    return { up, dn };
+  };
+  const alertIds = (d?: Drawing) => (d?.alertId ? d.alertId.split(',') : []);
   const removeDrawing = (i: number) => {
     const d = drawings[i];
-    if (d?.alertId) useAlerts.getState().remove(d.alertId);
+    for (const id of alertIds(d)) useAlerts.getState().remove(id);
     setDrawings(drawings.filter((_, k) => k !== i));
     setSel(null);
   };
   /** attach a "price crosses this line" alert (horizontal line or trend ray) on the panel's instrument */
   const alertOnDrawing = (i: number) => {
-    const d = drawings[i];
-    if (!d || (d.kind !== 'hline' && d.kind !== 'trend')) return;
+    const d0 = drawings[i];
+    if (!d0) return;
+    const d = d0.kind === 'channel' ? { ...d0, edge: channelEdges(d0) } : d0; // freeze the channel width the alert watches
     const st = useAlerts.getState();
     const before = new Set(st.rules.map((r) => r.id));
-    const label = d.kind === 'hline' ? `line at ${fmtPrice(d.p1, 0.01)}` : 'trend line';
-    st.add({ symbol: chosen, kind: 'line-cross', value: d.p1, line: d.kind === 'hline' ? { kind: 'hline', t1: d.t1, p1: d.p1 } : { kind: 'ray', t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2 }, note: label, repeat: true, sound: true });
-    const id = useAlerts.getState().rules.find((r) => !before.has(r.id))?.id;
-    if (id) setDrawings(drawings.map((x, k) => (k === i ? { ...x, alertId: id } : x)));
+    for (const { line, note } of alertLinesOf(d)) st.add({ symbol: chosen, kind: 'line-cross', value: line.p1, line, note, repeat: true, sound: true });
+    const ids = useAlerts.getState().rules.filter((r) => !before.has(r.id)).map((r) => r.id);
+    if (ids.length) setDrawings(drawings.map((x, k) => (k === i ? { ...d, alertId: ids.join(',') } : x)));
   };
   const onDown = (e: React.MouseEvent) => {
     const V = view.current;
     const x = e.nativeEvent.offsetX,
       y = e.nativeEvent.offsetY;
     if (tool === 'none') {
+      // endpoint handles of the selected drawing take priority (reshape instead of move)
+      const g = geo.current;
+      const sd = sel !== null ? drawings[sel] : undefined;
+      if (g && sd && sd.t2 !== undefined && sd.p2 !== undefined) {
+        const near = (t: number, pp: number) => Math.hypot(g.X(g.idxOfT(t)) - x, g.Y(pp) - y) <= 7;
+        const part = near(sd.t1, sd.p1) ? 'p1' : near(sd.t2, sd.p2) ? 'p2' : null;
+        const d = toData(x, y);
+        if (part && d) {
+          V.move = { idx: sel!, t: d.t, p: d.p, orig: sd, draft: sd, part };
+          return;
+        }
+      }
       const hi = hitTest(x, y);
       if (hi !== null) {
         const d = toData(x, y);
         setSel(hi);
-        if (d) V.move = { idx: hi, t: d.t, p: d.p, orig: drawings[hi], draft: drawings[hi] };
+        if (d) V.move = { idx: hi, t: d.t, p: d.p, orig: drawings[hi], draft: drawings[hi], part: 'all' };
         poke();
         return;
       }
@@ -764,7 +813,12 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const dt = d.t - V.move.t,
           dp = d.p - V.move.p;
         const o = V.move.orig;
-        V.move.draft = { ...o, t1: o.t1 + dt, p1: o.p1 + dp, ...(o.t2 !== undefined && o.p2 !== undefined ? { t2: o.t2 + dt, p2: o.p2 + dp } : {}) };
+        V.move.draft =
+          V.move.part === 'p1'
+            ? { ...o, t1: d.t, p1: d.p, edge: undefined }
+            : V.move.part === 'p2'
+              ? { ...o, t2: d.t, p2: d.p, edge: undefined }
+              : { ...o, t1: o.t1 + dt, p1: o.p1 + dp, ...(o.t2 !== undefined && o.p2 !== undefined ? { t2: o.t2 + dt, p2: o.p2 + dp } : {}) };
       }
       poke();
       return;
@@ -806,8 +860,12 @@ export default function ChartPanel({ p, update }: PanelProps) {
         setDrawings(drawings.map((d, k) => (k === idx ? draft : d)));
         // keep an attached alert on the moved line
         if (draft.alertId) {
-          const line = draft.kind === 'hline' ? { kind: 'hline' as const, t1: draft.t1, p1: draft.p1 } : { kind: 'ray' as const, t1: draft.t1, p1: draft.p1, t2: draft.t2, p2: draft.p2 };
-          useAlerts.setState((s) => ({ rules: s.rules.map((r) => (r.id === draft.alertId ? { ...r, line, value: draft.p1 } : r)) }));
+          // a moved channel keeps its frozen width; a reshaped one is refitted
+          const fixed = draft.kind === 'channel' ? { ...draft, edge: draft.edge ?? channelEdges(draft) } : draft;
+          const lines = alertLinesOf(fixed);
+          const ids = alertIds(draft);
+          useAlerts.setState((st) => ({ rules: st.rules.map((r) => { const k = ids.indexOf(r.id); return k >= 0 && lines[k] ? { ...r, line: lines[k].line, value: lines[k].line.p1 } : r; }) }));
+          if (fixed !== draft) setDrawings(drawings.map((d, k) => (k === idx ? fixed : d)));
         }
       }
     }
@@ -863,6 +921,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           </label>
         )}
         <Check v={log} set={setLog} label="log" />
+        <Check v={showTable} set={setShowTable} label="table" title="Show the last 30 bars and the study values as an accessible data table" />
         <Check v={bigOn} set={setBigOn} label="big trades" title="MotiveWave Big Trades: merged same-price/same-side prints (250 ms) ≥ the first tier, circles by tier — from the trades loaded in this session" />
         {bigOn && (
           <label title="size tiers (base units, ascending)">
@@ -885,7 +944,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ))}
         {sel !== null && drawings[sel] && (
           <>
-            {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend') && !drawings[sel].alertId && !isGuestWindow() && (
+            {['#f5b544', '#5aa9ff', '#2fd6a0', '#ff5470', '#c792ea', '#e6edf3'].map((col) => (
+              <button
+                key={col}
+                className="ghost"
+                aria-label={`Colour ${col}`}
+                title="Drawing colour"
+                style={{ width: 16, height: 16, padding: 0, background: col, border: drawings[sel].color === col ? '2px solid #fff' : '1px solid #0006' }}
+                onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, color: col } : d)))}
+              />
+            ))}
+            {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend' || drawings[sel].kind === 'channel') && !drawings[sel].alertId && !isGuestWindow() && (
               <button className="ghost" onClick={() => alertOnDrawing(sel)} title="Alert when price crosses this line (trend lines are extended to the right)">
                 🔔 alert
               </button>
@@ -899,7 +968,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           <button
             className="ghost"
             onClick={() => {
-              for (const d of drawings) if (d.alertId) useAlerts.getState().remove(d.alertId);
+              for (const d of drawings) for (const id of alertIds(d)) useAlerts.getState().remove(id);
               setDrawings([]);
               setSel(null);
             }}
@@ -980,10 +1049,21 @@ export default function ChartPanel({ p, update }: PanelProps) {
         onMouseLeave={() => ((mouse.current = null), onUp(), poke())}
         onDoubleClick={() => ((view.current.follow = true), (view.current.yAuto = true), poke())}
       >
-        <canvas ref={canvas.ref} style={{ cursor: tool !== 'none' ? 'copy' : 'crosshair' }} />
+        <canvas ref={canvas.ref} style={{ cursor: tool !== 'none' ? 'copy' : 'crosshair' }} role="img" aria-label={`${ctype} chart of ${symbol} ${interval}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {err && <div className="overlay-msg err">{err}</div>}
         {!candles.length && !err && <div className="overlay-msg">Loading history…</div>}
       </div>
+      {showTable && derived.current.bars.length > 0 && (() => {
+        const { bars, out } = derived.current;
+        const series = out.flatMap((o) => Object.entries(o.series).map(([k, v]) => ({ name: Object.keys(o.series).length > 1 ? `${o.name} ${k}` : o.name, v })));
+        const n = bars.length;
+        const rows = [];
+        for (let i = n - 1; i >= Math.max(0, n - 30); i--) {
+          const b = bars[i];
+          rows.push([fmtDateTime(b.t), fmtPrice(b.o, 0.01), fmtPrice(b.h, 0.01), fmtPrice(b.l, 0.01), fmtPrice(b.c, 0.01), fmtSize(b.v), ...series.map((x) => (isFinite(x.v[i]) ? +x.v[i].toPrecision(6) : ''))]);
+        }
+        return <DataTable caption={`${symbol} ${interval} ${ctype}: last ${rows.length} of ${n} bars, newest first`} columns={['Time', 'Open', 'High', 'Low', 'Close', 'Volume', ...series.map((x) => x.name)]} rows={rows} />;
+      })()}
     </>
   );
 }
