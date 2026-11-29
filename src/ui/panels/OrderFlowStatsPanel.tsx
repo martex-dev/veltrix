@@ -129,6 +129,11 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
           {share.length > 0 && (
             <div className="card" title="Resting size within ±0.5% of each venue's mid">
               <div className="gauge-label">Venue liquidity ±0.5%</div>
+              {(s.feed as any)?.spot && (
+                <div className="mono dim" style={{ fontSize: 10 }} title={(s.feed as any).fx.source}>
+                  USDT→USD {((s.feed as any).fx.rate as number).toFixed(5)} · {Math.round((Date.now() - (s.feed as any).fx.ts) / 1000)}s ago · residual basis {((s.feed as any).basisBps() as number).toFixed(1)} bps
+                </div>
+              )}
               {share.map((x) => (
                 <div key={x.venue} className="row mono" style={{ fontSize: 10.5, gap: 4 }}>
                   <span style={{ width: 62 }}>{x.venue.split(':')[0]}</span>

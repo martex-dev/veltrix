@@ -70,7 +70,7 @@ export function Check({ v, set, label, title }: { v: boolean; set: (b: boolean) 
 }
 
 let instPromise: Promise<Instrument[]> | null = null;
-const VENUES: Venue[] = ['AGG', 'BINANCEF', 'BINANCE', 'BYBIT', 'OKX', 'COINBASE'];
+const VENUES: Venue[] = ['AGG', 'AGGS', 'BINANCEF', 'BINANCE', 'BYBIT', 'OKX', 'COINBASE'];
 /** all instruments across venues (failures of one venue do not block the others) */
 export function allInstruments() {
   if (!instPromise)

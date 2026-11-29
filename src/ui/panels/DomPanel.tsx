@@ -1,3 +1,4 @@
+import { isAggregate } from '../../data/instruments';
 import { useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting } from '../hooks';
@@ -439,7 +440,7 @@ export default function DomPanel({ p, update }: PanelProps) {
 
   const onClick = (e: React.MouseEvent) => {
     if (!s) return;
-    if (s.id.startsWith('AGG:')) return; // Multibook is an analytical composite, not a tradable venue
+    if (isAggregate(s.id)) return; // Multibook is an analytical composite, not a tradable venue
     const r = rowAt(e.nativeEvent.offsetY);
     const c = colAt(e.nativeEvent.offsetX);
     if (r === null || !c) return;
@@ -489,7 +490,7 @@ export default function DomPanel({ p, update }: PanelProps) {
           </button>
         )}
         {s?.mbo && <span className="dim mono" title="market-by-order snapshot age">{s.mbo.orders.toLocaleString()} orders · {Math.round((Date.now() - s.mbo.ts) / 1000)}s ago</span>}
-        {s?.id.startsWith('AGG:') && <span className="warn-t" title="The Multibook aggregates several venues; place simulated orders on a single venue">not tradable</span>}
+        {isAggregate(s?.id ?? '') && <span className="warn-t" title="The Multibook aggregates several venues; place simulated orders on a single venue">not tradable</span>}
         <span className="grow" />
         <button onClick={() => setShowCfg(!showCfg)} className={showCfg ? 'on' : ''}>
           columns

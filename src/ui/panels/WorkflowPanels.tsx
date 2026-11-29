@@ -1,3 +1,4 @@
+import { isAggregate } from '../../data/instruments';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion, useAsync } from '../hooks';
@@ -43,7 +44,7 @@ export function PaperPanel({ p, update }: PanelProps) {
   const eq = paper.equity(marks);
   const submit = () => {
     if (!s) return;
-    if (s.id.startsWith('AGG:')) {
+    if (isAggregate(s.id)) {
       useToasts.getState().push('Multibook is an aggregate of several venues and is not tradable — pick a single venue.', 'var(--sell)');
       return;
     }

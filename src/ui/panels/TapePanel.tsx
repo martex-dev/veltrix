@@ -1,3 +1,4 @@
+import { isAggregate } from '../../data/instruments';
 import { useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useSession, useSetting, useVersion } from '../hooks';
@@ -22,7 +23,7 @@ export default function TapePanel({ p, update }: PanelProps) {
   useVersion(() => (paused ? -1 : s?.version ?? 0), 150);
   if (!s) return <div className="empty">{err || 'Connecting…'}</div>;
   const tick = s.inst.tickSize;
-  const multi = s.id.startsWith('AGG:');
+  const multi = isAggregate(s.id);
   let src: Print[];
   if (recon || multi) src = s.tape.prints;
   else {
