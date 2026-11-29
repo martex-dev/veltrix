@@ -156,6 +156,7 @@ export class MarketSession extends Emitter<Events> {
       changes.push(c);
     });
     this.emit('levels', { ts: s.ts, changes, snapshot: true });
+    this.dom.onInside(this.book.bestBid, this.book.bestAsk);
     if (!this.store.length && this.book.ready) this.configureHeat(this.book.mid());
     this.bookVersion++;
     this.version++;
@@ -173,6 +174,7 @@ export class MarketSession extends Emitter<Events> {
       changes.push(c);
     });
     if (changes.length) this.emit('levels', { ts: d.ts, changes, snapshot: false });
+    this.dom.onInside(this.book.bestBid, this.book.bestAsk);
     this.stats.diffs++;
     if (this.stats.diffs % 500 === 0) this.book.prune(0.08);
     this.heat.maybeSample(this.book, d.ts, this.kind === 'replay' ? 'replay' : 'live');

@@ -35,14 +35,47 @@ describe('DomEngine', () => {
     d.expire(1500);
     expect(d.pullStackAt(101, -1)).toBe(0);
   });
-  it('current traded resets when price returns to a level', () => {
-    const d = new DomEngine();
+  it('current traded resets when price returns after the clear-trades timer, not before', () => {
+    const d = new DomEngine({ clearTradesMs: 2500 });
     d.onTrade(1, 100, 2, 1);
     d.onTrade(2, 100, 1, 1);
     d.onTrade(3, 101, 1, 1);
-    d.onTrade(4, 100, 5, 1); // returned → fresh
-    expect(d.curAsk.get(100)).toBe(5);
-    expect(d.volAsk.get(100)).toBe(8); // session volume keeps accumulating
+    d.onTrade(1000, 100, 5, 1); // back within 2.5 s → keeps counting (Jigsaw Clear Trades Timer)
+    expect(d.curAsk.get(100)).toBe(8);
+    d.onTrade(1001, 101, 1, 1);
+    d.onTrade(5000, 100, 4, 1); // away > 2.5 s → fresh
+    expect(d.curAsk.get(100)).toBe(4);
+    expect(d.volAsk.get(100)).toBe(12); // session volume keeps accumulating
+  });
+  it('snapshot accumulates net changes since the inside last moved, then resets', () => {
+    const d = new DomEngine({ snapshotMode: 'delta', compensateTrades: true });
+    d.onInside(99, 100);
+    d.onLevel({ side: 1, pi: 99, prev: 5, next: 9 }, 1); // +4 stacked on the bid
+    d.onTrade(2, 100, 1, 1); // 1 lifted from the ask
+    d.onLevel({ side: -1, pi: 100, prev: 3, next: 1 }, 3); // −2: 1 traded + 1 pulled
+    expect(d.snapshotAt(99, 1)).toBe(4);
+    expect(d.snapshotAt(100, -1)).toBe(-1);
+    // power meters: add to bid (+4) and pull from offer (1) are bullish
+    const book = { bids: new Map([[99, 9]]), asks: new Map([[100, 1]]), bestBid: 99, bestAsk: 100 };
+    const m = d.powerMeters(book, 5);
+    expect([m.snapBull, m.snapBear]).toEqual([5, 0]);
+    expect([m.tradesBuy, m.tradesSell, m.depthBid, m.depthAsk]).toEqual([1, 0, 9, 1]);
+    d.onInside(99, 101); // inside moved → snapshot restarts
+    expect(d.snapshotAt(99, 1)).toBe(0);
+  });
+  it('LTQ accumulates consecutive prints at a price and counts trades; clear above/below', () => {
+    const d = new DomEngine({ ltqAccumulate: true });
+    d.onTrade(1, 100, 1, 1);
+    d.onTrade(2, 100, 2, 1);
+    expect(d.ltq.get(100)).toEqual({ qty: 3, side: 1 });
+    d.onTrade(3, 101, 1, -1);
+    d.onTrade(4, 100, 5, -1);
+    expect(d.ltq.get(100)).toEqual({ qty: 5, side: -1 });
+    expect(d.tradeCount.get(100)).toBe(3);
+    d.onTrade(5, 98, 1, -1);
+    d.clearCurrent('below', 99, 100);
+    expect(d.curBid.has(98)).toBe(false);
+    expect(d.curBid.has(100)).toBe(true);
   });
 });
 

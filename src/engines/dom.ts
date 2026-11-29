@@ -27,6 +27,24 @@ export interface DomOptions {
   pullStackWindowMs: number;
   recentTimeoutMs: number;
   compensateTrades: boolean;
+  /** Jigsaw "Clear Trades Timer": a price that returns within this many ms keeps its current trades */
+  clearTradesMs: number;
+  /** snapshot = change since the inside last moved; 'delta' nets out executions, 'raw' does not */
+  snapshotMode: 'delta' | 'raw';
+  /** LTQ: accumulate consecutive trades at the same price (true) or show each print (false) */
+  ltqAccumulate: boolean;
+}
+
+export interface PowerMeters {
+  /** volume that hit the offer (buy market orders) vs hit the bid, since the last meter reset */
+  tradesBuy: number;
+  tradesSell: number;
+  /** resting size in the first N levels */
+  depthBid: number;
+  depthAsk: number;
+  /** Jigsaw snapshot meter: adds to bids + pulls from offers (bullish) vs pulls from bids + adds to offers (bearish) */
+  snapBull: number;
+  snapBear: number;
 }
 
 export class DomEngine {
@@ -49,9 +67,20 @@ export class DomEngine {
   version = 0;
   sessionHigh = -Infinity;
   sessionLow = Infinity;
+  /** last trade time per price (for the clear-trades timer) */
+  private lastAt = new Map<number, number>();
+  /** Snapshot column (Jigsaw) / Quotes Delta (Bookmap): change per level since the inside last moved */
+  snapshot = new Map<number, number>(); // key: pi*2 + side
+  private insideBid = NaN;
+  private insideAsk = NaN;
+  /** last traded quantity per price */
+  ltq = new Map<number, { qty: number; side: number }>();
+  /** number of trades per price (session) — Bookmap STC */
+  tradeCount = new Map<number, number>();
+  meterTrades = { buy: 0, sell: 0 };
 
   constructor(o: Partial<DomOptions> = {}) {
-    this.opts = { pullStackWindowMs: 30_000, recentTimeoutMs: 5_000, compensateTrades: true, ...o };
+    this.opts = { pullStackWindowMs: 30_000, recentTimeoutMs: 5_000, compensateTrades: true, clearTradesMs: 2500, snapshotMode: 'delta', ltqAccumulate: true, ...o };
   }
 
   static key(pi: number, side: 1 | -1) {
@@ -59,7 +88,9 @@ export class DomEngine {
   }
 
   reset() {
-    for (const m of [this.volBid, this.volAsk, this.curBid, this.curAsk, this.recentBid, this.recentAsk, this.pullStack, this.consumed]) m.clear();
+    for (const m of [this.volBid, this.volAsk, this.curBid, this.curAsk, this.recentBid, this.recentAsk, this.pullStack, this.consumed, this.lastAt, this.snapshot, this.ltq, this.tradeCount] as Map<number, any>[]) m.clear();
+    this.insideBid = this.insideAsk = NaN;
+    this.meterTrades = { buy: 0, sell: 0 };
     this.recent = [];
     this.ps = [];
     this.lastPi = NaN;
@@ -72,10 +103,18 @@ export class DomEngine {
     const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k) ?? 0) + v);
     // "current traded" = volume since the market last ARRIVED at this price:
     // when the last-trade price moves to a different level, that level starts fresh.
-    if (pi !== this.lastPi) {
+    // Jigsaw Clear Trades Timer: returning within clearTradesMs keeps the count
+    if (pi !== this.lastPi && ts - (this.lastAt.get(pi) ?? -Infinity) > this.opts.clearTradesMs) {
       this.curBid.delete(pi);
       this.curAsk.delete(pi);
     }
+    this.lastAt.set(pi, ts);
+    // LTQ
+    const prevL = this.ltq.get(pi);
+    this.ltq.set(pi, this.opts.ltqAccumulate && pi === this.lastPi && prevL ? { qty: prevL.qty + size, side } : { qty: size, side });
+    this.tradeCount.set(pi, (this.tradeCount.get(pi) ?? 0) + 1);
+    if (side > 0) this.meterTrades.buy += size;
+    else this.meterTrades.sell += size;
     if (side > 0) {
       add(this.volAsk, pi, size);
       add(this.curAsk, pi, size);
@@ -117,7 +156,56 @@ export class DomEngine {
       this.ps.push({ ts, pi: c.pi, side: c.side, d });
       this.pullStack.set(k, (this.pullStack.get(k) ?? 0) + d);
     }
+    // snapshot accumulates since the inside last moved (delta mode nets executions out)
+    const sd = this.opts.snapshotMode === 'delta' ? (this.opts.compensateTrades ? d : d + comp) : c.next - c.prev;
+    if (sd !== 0) this.snapshot.set(k, (this.snapshot.get(k) ?? 0) + sd);
     return comp;
+  }
+
+  /** call after each book update: the snapshot restarts whenever the inside bid or ask moves */
+  onInside(bestBid: number, bestAsk: number) {
+    if (bestBid !== this.insideBid || bestAsk !== this.insideAsk) {
+      if (!isNaN(this.insideBid)) this.snapshot.clear();
+      this.insideBid = bestBid;
+      this.insideAsk = bestAsk;
+    }
+  }
+
+  snapshotAt(pi: number, side: 1 | -1) {
+    return this.snapshot.get(DomEngine.key(pi, side)) ?? 0;
+  }
+
+  /** Jigsaw clear buttons: all current trades, or only prices above the ask / below the bid */
+  clearCurrent(scope: 'all' | 'above' | 'below', bestBid: number, bestAsk: number) {
+    for (const m of [this.curBid, this.curAsk])
+      for (const pi of [...m.keys()]) if (scope === 'all' || (scope === 'above' && pi > bestAsk) || (scope === 'below' && pi < bestBid)) m.delete(pi);
+    this.version++;
+  }
+
+  resetMeters() {
+    this.meterTrades = { buy: 0, sell: 0 };
+    this.version++;
+  }
+
+  /** the three Jigsaw power meters over `levels` levels from the inside */
+  powerMeters(book: { bids: Map<number, number>; asks: Map<number, number>; bestBid: number; bestAsk: number }, levels = 5): PowerMeters {
+    const topB = [...book.bids.keys()].filter((p) => p <= book.bestBid).sort((a, b) => b - a).slice(0, levels);
+    const topA = [...book.asks.keys()].filter((p) => p >= book.bestAsk).sort((a, b) => a - b).slice(0, levels);
+    let depthBid = 0,
+      depthAsk = 0,
+      snapBull = 0,
+      snapBear = 0;
+    for (const p of topB) depthBid += book.bids.get(p) ?? 0;
+    for (const p of topA) depthAsk += book.asks.get(p) ?? 0;
+    for (let i = 0; i < levels; i++) {
+      const b = this.snapshotAt(book.bestBid - i, 1),
+        a = this.snapshotAt(book.bestAsk + i, -1);
+      if (b > 0) snapBull += b;
+      else snapBear += -b; // pulled bids are bearish
+      if (a < 0) snapBull += -a; // pulled offers are bullish
+      else snapBear += a;
+    }
+    return { tradesBuy: this.meterTrades.buy, tradesSell: this.meterTrades.sell, depthBid, depthAsk, snapBull, snapBear };
   }
 
   /** expire rolling windows; call regularly (e.g. on each render or every 250ms) */
