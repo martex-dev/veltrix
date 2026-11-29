@@ -202,15 +202,23 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Alerts on drawn lines (horizontal, trend ray) | ● | ● |  | ● |  |  | Verified | Price crossing evaluated against the line value at each trade time; follows the line when moved, removed with it; created in the main window only. | live |  |
 | Burst alerts with message templates (Bookmap) | ● |  |  |  |  |  | Tested | Absorption / sweep / iceberg / stop volume ≥ V within T; templates with ${type} ${symbol} ${exchange} ${sym} ${side} ${size} ${price} ${time} ${N} and ${multi}. | trades / flow events | Iceberg/stop bursts use MBP heuristics; ${multi} aggregation not used (one alert per burst). |
 | Accessibility: keyboard tabs, radio groups, named regions, live alerts |  |  |  |  |  |  | Verified | Workspace and panel tabs are ARIA tabs reachable by keyboard; segmented controls are radio groups; each panel is a named region; toasts are a polite live region; drawing tools have names and pressed state; reduced-motion respected. | — | Canvas contents (heatmap, footprint, charts) are not described to screen readers. |
+| Trade Impact (Bookmap) on order-level data | ● |  |  |  |  |  | Verified | All fills of one taker order form a tape, classed by the maker orders hit: fragmented / concentrated / large order survived / consumed (large = level-3 snapshot size ≥ max(p99, 10× median)). OBSERVED from public taker/maker order ids. | trades + L3 (Coinbase) | Coinbase only (the only free venue with order ids); large-order classes need DOM › MBO polling; orders placed after the last snapshot are unknown. |
+| DOM Pro split profile VPS / VPB / VPD with range reset | ● |  |  |  |  |  | Verified | Sold / bought / delta per price since the last reset; resets when the price range since the reset exceeds N ticks (0 = session). | trades |  |
+| Depth highlight ≥ % of average visible depth | ● |  |  |  |  |  | Verified | In addition to the absolute "hl≥" size. | L2 |  |
+| Position in queue (PIQ) for simulated limit orders | ● |  | ● |  |  |  | Implemented | Displayed size still ahead of each simulated limit order (paper-engine MBP queue model). | L2 + trades | MBP: cancellations ahead are not visible. |
+| Drawing endpoint handles, colours, channel-edge alerts |  | ● |  | ● |  |  | Verified | Reshape by dragging either endpoint; six colours; a channel alert watches both edges (width frozen when the alert is created, refitted when reshaped). | klines |  |
+| Accessible data tables for canvas panels |  |  |  |  |  |  | Verified | Real HTML tables with captions and header cells (ladder ±20 ticks, profile rows with POC marked, latest footprint bar, last 30 chart bars with every study value, recorded book every 10 s with depth within ±0.25 %), refreshed every 1–2 s; canvases carry a role and label. | — |  |
+| Soak test (resource use over time) |  |  |  |  |  |  | Verified | Samples JS heap, DOM nodes, listeners, main-thread busy fraction and session sizes every 30 s over CDP; CSV + heap-growth slope. | — |  |
+| Theo (breakeven) price of the simulated position | ● |  |  |  |  |  | Tested | Exit price at which the overall P&L on the symbol (realized − fees − funding + open position − taker exit fee) is zero. | paper |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 53 | 52 | 0 |
-| Sierra Chart | 66 | 65 | 0 |
-| Jigsaw | 34 | 32 | 1 |
-| MotiveWave | 86 | 84 | 0 |
+| Bookmap | 58 | 57 | 0 |
+| Sierra Chart | 67 | 66 | 0 |
+| Jigsaw | 35 | 33 | 1 |
+| MotiveWave | 87 | 85 | 0 |
 | DeepCharts | 67 | 65 | 1 |
 | Bloomberg | 40 | 37 | 3 |
 

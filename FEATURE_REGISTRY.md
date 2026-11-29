@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 81 |
-| Tested | 67 |
-| Implemented | 45 |
+| Verified | 87 |
+| Tested | 68 |
+| Implemented | 46 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **198** |
+| **Total** | **206** |
 
 ## Heatmap
 
@@ -84,6 +84,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F149 | LTQ (last traded quantity) column | Verified | DOM › LTQ | trades | S | engines.test.ts › DomEngine |  |
 | F150 | Trades-per-price column (Bookmap STC) | Tested | DOM › #Tr | trades | S |  |  |
 | F151 | Clear Trades Timer & clear current trades (all / above / below) | Tested | DOM toolbar ⌫ ⌫↑ ⌫↓ · columns › clear ms | trades | S | engines.test.ts › DomEngine |  |
+| F200 | DOM Pro split profile VPS / VPB / VPD with range reset | Verified | DOM › columns vps vpb vpd · range N t | trades | S | engines.test.ts › range-reset split profile |  |
+| F201 | Depth highlight ≥ % of average visible depth | Verified | DOM › hl% | L2 | S |  |  |
+| F202 | Position in queue (PIQ) for simulated limit orders | Implemented | DOM › column piq | L2 + trades | S |  | MBP: cancellations ahead are not visible. |
+| F206 | Theo (breakeven) price of the simulated position | Tested | DOM footer · dashed line | paper | S | engines.test.ts › paper theo price |  |
 
 ## Tape
 
@@ -119,6 +123,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F185 | Sweeps indicator (Bookmap) | Verified | HM › sweeps · S≥ · lv | trades | M | bookmapAddons.test.ts |  |
 | F186 | Liquidity Tracker (Bookmap) | Verified | DOMP › Liquidity Tracker | L2 | M | bookmapAddons.test.ts | Order-size filter needs MBO (not available on crypto MBP feeds). |
 | F187 | Stops & Icebergs accumulation sub-chart (Bookmap) | Tested | DOMP › Stops & Icebergs | L2 + trades | M | bookmapAddons.test.ts | Events are heuristics on MBP data (Bookmap uses MBO). |
+| F199 | Trade Impact (Bookmap) on order-level data | Verified | HM › impact (Coinbase) | trades + L3 (Coinbase) | M | bookmapAddons.test.ts › Trade Impact | Coinbase only (the only free venue with order ids); large-order classes need DOM › MBO polling; orders placed after the last snapshot are unknown. |
 
 ## Profiles
 
@@ -154,6 +159,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F188 | Drawing tools: parallel channel, Fibonacci extension, Gann fan, text notes | Verified | GP toolbar ⫽ FibX Gann ✎ | klines | M |  |  |
 | F190 | Big Trades on the candle chart and footprint | Verified | GP › big trades · FP › big | trades | S |  |  |
 | F195 | Drawing editing: select, move, delete | Verified | GP › click / drag / Delete / Esc | klines | M |  |  |
+| F203 | Drawing endpoint handles, colours, channel-edge alerts | Verified | GP › drag a handle · colour swatches · 🔔 on a channel | klines | M |  |  |
 
 ## Options
 
@@ -278,6 +284,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F183 | Zip distribution of the portable build | Verified | npm run package:zip | — | S |  |  |
 | F191 | App window / taskbar icon | Implemented | electron/icon.png (scripts/make-icon.mjs) | — | S |  |  |
 | F198 | Accessibility: keyboard tabs, radio groups, named regions, live alerts | Verified | tabs ←/→ Enter, Seg arrows, Shift+F10 panel menu | — | M |  | Canvas contents (heatmap, footprint, charts) are not described to screen readers. |
+| F204 | Accessible data tables for canvas panels | Verified | DOM / VAP / FP / GP / HM › table | — | M |  |  |
+| F205 | Soak test (resource use over time) | Verified | node scripts/soak.mjs [min] [--packaged] | — | S |  |  |
 
 ## Data
 
