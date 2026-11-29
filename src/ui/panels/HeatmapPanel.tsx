@@ -6,7 +6,8 @@ import { buildPalette, type PaletteName } from '../../engines/heatmap';
 import { bigTrades } from '../../engines/tape';
 import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
-import { Badge, Check, Num, SymbolPicker } from '../components/common';
+import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common';
+import { domPower } from '../../engines/heatmap';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 
 const AXIS_W = 66;
@@ -27,6 +28,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [showCob, setShowCob] = useSetting(st, update, 'cob', true);
   // COB column: size per level, or cumulative size from the best bid/ask outward (Bookmap aggregated/cumulative view)
   const [cobCum, setCobCum] = useSetting(st, update, 'cobCum', false);
+  const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  useVersion(() => (showTable ? Math.floor(Date.now() / 2000) : 0), 2000);
   // Sierra Market Depth Historical Graph: per pixel column show the MAX size seen (default) or the LAST sampled size
   const [depthLast, setDepthLast] = useSetting(st, update, 'depthLast', false);
   // Bookmap Absorption & Sweeps add-ons: window, size (0 = automatic: SD multiplier × σ of window volumes over the SD interval)
@@ -44,6 +47,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [lmBbo, setLmBbo] = useSetting(st, update, 'lmBbo', 3);
   const [maxLiqN, setMaxLiqN] = useSetting(st, update, 'maxLiqN', 0);
   const [outOn, setOutOn] = useSetting(st, update, 'outOn', false);
+  // Bookmap Trade Impact (order-level venues): tape threshold = manual size, or the given percentile of recent tapes
+  const [tiOn, setTiOn] = useSetting(st, update, 'tiOn', false);
+  const [tiMin, setTiMin] = useSetting(st, update, 'tiMin', 0);
+  const [tiPct, setTiPct] = useSetting(st, update, 'tiPct', 99);
   const lmCache = useRef<{ at: number; key: string; data: LiquidityChange[] }>({ at: 0, key: '', data: [] });
   const thrCache = useRef<{ at: number; key: string; abs: number; sw: number }>({ at: 0, key: '', abs: NaN, sw: NaN });
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
@@ -411,6 +418,57 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         box(plotH - 12, `Δ ${o.diff >= 0 ? '+' : '−'}${fmtSize(Math.abs(o.diff), 1)}`, o.diff >= 0 ? C.buy : C.sell);
       }
     }
+    // ── Bookmap Trade Impact: one icon per large aggressive order, classed by the resting orders it hit ──
+    if (tiOn && s.tapes.length) {
+      let thr = tiMin;
+      if (!(thr > 0)) {
+        const recent = s.tapes.filter((t) => t.t1 >= now - 3_600_000).map((t) => t.volume).sort((a, b) => a - b);
+        thr = recent.length ? recent[Math.min(recent.length - 1, Math.floor((recent.length * tiPct) / 100))] : Infinity;
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      ctx.font = `bold 9px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      for (const tp of s.tapes) {
+        if (tp.t1 < t0 || tp.t0 > t1 || tp.volume < thr) continue;
+        const x = X(tp.t1),
+          y = Y(tp.vwap / tick);
+        const buy = tp.side > 0;
+        const col = buy ? '#a78bfa' : '#ff9f43';
+        const iy = y + (buy ? -26 : 26);
+        ctx.strokeStyle = col;
+        ctx.setLineDash([2, 2]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, iy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(7,9,13,0.9)';
+        ctx.fillRect(x - 7, iy - 7, 14, 14);
+        ctx.strokeRect(x - 6.5, iy - 6.5, 13, 13);
+        ctx.fillStyle = col;
+        if (tp.cls === 'fragmented') for (const [dx, dy] of [[-3, -3], [3, -3], [0, 0], [-3, 3], [3, 3]]) ctx.fillRect(x + dx - 1, iy + dy - 1, 2, 2);
+        else if (tp.cls === 'concentrated') (ctx.fillRect(x - 3, iy - 3, 2, 7), ctx.fillRect(x + 1, iy - 3, 2, 7));
+        else if (tp.cls === 'large-survived' && tp.large) {
+          const f = tp.large.size > 0 ? tp.large.remaining / tp.large.size : 0; // fuller square = more of the large order left
+          ctx.fillRect(x - 5, iy + 5 - 10 * f, 10, 10 * f);
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(x - 5, iy + 5);
+          ctx.lineTo(x + 5, iy - 5);
+          ctx.stroke();
+        }
+        ctx.textAlign = 'left';
+        ctx.fillText(`${fmtSize(tp.volume, 1)}${tp.large ? '/' + fmtSize(tp.large.remaining, 1) : ''}`, x + 9, iy);
+      }
+      ctx.restore();
+      ctx.fillStyle = C.tx3;
+      ctx.font = `9px ${MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`trade impact ≥ ${isFinite(thr) ? fmtSize(thr, 2) : '…'}${tiMin > 0 ? '' : ` (p${tiPct} of the last hour's tapes)`} · ⁙ fragmented · ‖ concentrated · ▣ large order left · ⟋ large order consumed`, 6, plotH - 18);
+    }
     if (showTrades && cluster === 'big') {
       // MotiveWave Big Trades: merged same-price/same-aggressor prints, circles sized by tier, larger on top
       const tiers = bigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
@@ -740,6 +798,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           size <Num value={bubble} step={0.1} min={0.2} max={4} w={44} onChange={setBubble} />
         </label>
         <Check v={showCob} set={setShowCob} label="COB" title="Current order book column" />
+        <Check v={showTable} set={setShowTable} label="table" title="Show the recorded order book over time as an accessible data table (one row per 10 s, last 5 minutes)" />
  <Check v={absOn} set={setAbsOn} label="absorb" title="Bookmap Absorption: volume at ONE price and side within the window ≥ size (A markers, passive-side colours)" />
         <Check v={swOn} set={setSwOn} label="sweeps" title="Bookmap Sweeps: volume across ALL prices of one side within the window ≥ size on ≥ N levels (S markers)" />
         {(absOn || swOn) && (
@@ -765,6 +824,19 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
             {(abMin === 0 || swMin === 0) && (
               <label title="automatic mode: threshold = this × σ of window volumes over the last 5 minutes (higher = fewer marks)">
                 σ× <Num value={sdMult} step={0.5} min={0.5} max={20} w={40} onChange={setSdMult} />
+              </label>
+            )}
+          </>
+        )}
+ <Check v={tiOn} set={setTiOn} label="impact" title="Bookmap Trade Impact (order-level data: Coinbase): large aggressive orders classed by the resting orders they hit — OBSERVED from maker/taker order ids; large-order sizes need the level-3 snapshot (DOM › MBO on)" />
+        {tiOn && (
+          <>
+            <label title="tape volume threshold (0 = automatic percentile)">
+              ≥ <Num value={tiMin} step={0.1} min={0} w={46} onChange={setTiMin} />
+            </label>
+            {tiMin === 0 && (
+              <label title="automatic: percentile of the last hour's tape volumes">
+                p <Num value={tiPct} min={50} max={99.9} step={0.5} w={44} onChange={setTiPct} />
               </label>
             )}
           </>
@@ -804,11 +876,27 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         </button>
       </div>
       <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
-        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} />
+        <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label={`Liquidity heatmap of ${symbol}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {hover && <div className="legend">{hover}</div>}
         {err && <div className="overlay-msg err">{err}</div>}
         {!s && !err && <div className="overlay-msg">Connecting…</div>}
       </div>
+      {showTable && s && s.heat.length > 0 && (() => {
+        // one row per 10 s over the last 5 minutes: best bid/ask and resting depth within ±0.25 %
+        const tick = s.inst.tickSize;
+        const dp = domPower(s.heat, 0.0025, s.heat.length);
+        const rows: (string | number)[][] = [];
+        let lastT = Infinity;
+        for (let k = dp.t.length - 1; k >= 0 && rows.length < 30; k--) {
+          if (lastT - dp.t[k] < 10_000) continue;
+          lastT = dp.t[k];
+          const i = s.heat.lowerBound(dp.t[k]);
+          const c = s.heat.col(Math.min(s.heat.length - 1, i));
+          const tot = dp.bid[k] + dp.ask[k];
+          rows.push([new Date(dp.t[k]).toLocaleTimeString(), fmtPrice(c.bestBid * tick, tick), fmtPrice(c.bestAsk * tick, tick), fmtSize(dp.bid[k], 2), fmtSize(dp.ask[k], 2), tot ? `${Math.round((dp.bid[k] / tot) * 100)}%` : '']);
+        }
+        return <DataTable caption={`Recorded order book of ${s.id}, newest first: resting size within ±0.25% of mid (every 10 s, ${rows.length} rows)`} columns={['Time', 'Best bid', 'Best ask', 'Bid depth', 'Ask depth', 'Bid share']} rows={rows} />;
+      })()}
     </>
   );
 }
