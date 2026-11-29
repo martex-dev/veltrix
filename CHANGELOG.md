@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.10.0 (2026-11-29): All footprint colours, split profiles, end-to-end tests
+
+- All twenty footprint colouring methods
+- Split and merged profiles
+- Tick backtests in the background
+- End-to-end tests on the real desktop app
+
 ## 0.9.0 (2026-11-29): Several windows, spot Multibook, portable build
 
 - Windows share their market connections
