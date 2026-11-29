@@ -4,6 +4,14 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.19.0 (2026-11-29): Cheaper drawing
+
+- Measure what each panel costs to draw
+- Heatmap: draw the image only when it changed
+- Best levels of the book without sorting all of it
+- Derivatives statistics with tests
+- Tests for profile periods
+
 ## 0.18.0 (2026-11-29): Simulated orders made exact
 
 - Reduce-only and brackets hold on partial fills
