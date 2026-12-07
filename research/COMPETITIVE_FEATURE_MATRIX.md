@@ -1,15 +1,15 @@
 # Competitive Feature Matrix
 
-_Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
+_Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
 
 | Feature | Bookmap | Sierra Chart | Jigsaw | MotiveWave | DeepCharts | Bloomberg | Veltrix status | Description / requirements | Data | Dependencies & limitations |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|---|---|---|
 | Liquidity heatmap (order-book history) | ● |  | ● | ● | ● |  | Verified | Resting L2 liquidity per price over time, sampled every 250 ms into a ring buffer (4 h at default). | L2 depth (live) | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
-| Upper/lower cut-off (percentile, adaptive) | ● |  |  |  |  |  | Implemented | Sizes above the visible-window percentile saturate. | calculated |  |
+| Upper/lower cut-off (percentile, adaptive) | ● |  |  |  |  |  | Tested | Sizes above the visible-window percentile saturate. | calculated |  |
 | Contrast / gamma control | ● |  |  |  |  |  | Implemented | Power-curve intensity mapping. | calculated |  |
 | Colour maps (Veltrix, thermal, ocean, greyscale) | ● |  |  |  |  |  | Tested | 256-entry LUTs. | calculated |  |
 | Volume dots / bubbles with clustering | ● |  |  | ● | ● |  | Verified | Executed volume per pixel slice at VWAP; colour = aggressor mix; smart/price/none clustering; min size filter. | trades |  |
-| Volume bars strip (buy/sell) | ● |  |  |  |  |  | Implemented | Aggressor-split volume per time slice. | trades |  |
+| Volume bars strip (buy/sell) | ● |  |  |  |  |  | Tested | Aggressor-split volume per time slice. | trades |  |
 | BBO lines | ● |  |  |  |  |  | Implemented | Best bid / ask traced through history. | L2 |  |
 | Current order book (COB) column | ● |  |  |  | ● |  | Implemented | Live resting size histogram beside the heatmap. | L2 |  |
 | Time & price zoom, pan, auto-recentre, follow | ● |  |  |  |  |  | Implemented | Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live. | — |  |
@@ -182,7 +182,7 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Volume-based profile periods (specified volume per profile) |  | ● |  |  |  |  | Tested | One profile per N base units traded; the last one still filling. | trades |  |
 | Developing POC / value area |  | ● |  |  |  |  | Verified | POC/VAH/VAL of all volume since the UTC day start as of each bar, drawn as step lines. | trades |  |
 | Big Trades (aggregation window, size tiers) | ● |  |  | ● |  |  | Verified | Same price + same aggressor merged within the window; smallest tier filters; circle size by tier; at most 500 drawn (as MotiveWave). | trades |  |
-| Depth history: max or last quantity per column | ● | ● |  |  |  |  | Implemented | Sierra Market Depth Historical Graph option: show the last sampled size per pixel column instead of the maximum. | L2 |  |
+| Depth history: max or last quantity per column | ● | ● |  |  |  |  | Tested | Sierra Market Depth Historical Graph option: show the last sampled size per pixel column instead of the maximum. | L2 |  |
 | MotiveWave indicator strategies (10) |  |  |  | ● |  |  | Tested | PSAR, Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher Transform, Three-bar inside bar — rules from docs.motivewave.com; zero line where the docs give no guide levels. | klines |  |
 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies |  |  |  | ● |  |  | Tested | Causal implementations used by the MotiveWave strategies. | klines |  |
 | Jump by number of trades, skip empty periods, 1k×/4k× speed |  | ● |  |  |  |  | Tested | Sierra Chart Replay controls: jump N trades, skip gaps ≥ 65 s while playing or stepping. | recordings / historical trades |  |
@@ -216,6 +216,8 @@ _Generated 2026-11-29 from `src/registry/features.ts`._ ● = capability documen
 | Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | ● |  |  |  |  |  | Verified | Evaluated on every trade / fill. Protective stops move to entry ± M ticks after N ticks in favour, or trail N ticks behind the best price; stops only ever tighten; consecutive moves are merged into one log line. Exit orders shrink to the open position when it is scaled out; a resting entry that fills partially can have its rest cancelled. Settings persist with the account. | simulated | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
 | Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | ● |  | ● |  |  |  | Verified | Tape = all fills of one aggressive order: by taker order id on Coinbase (observed); elsewhere fills with the same side and matching timestamp (reconstructed, labelled). Option to alert on individual trade events instead. | trades / L3 ids |  |
 | Render cost per panel (Sierra-style performance statistics) |  | ● |  |  |  |  | Verified | Every canvas draw is timed and attributed to its panel; Data Diagnostics shows draws/s and ms/s per panel; scripts/render-cost.mjs measures each workspace in the desktop app with live data. Found the heatmap image rebuild as the dominant cost (329 → 108 ms/s after the fix). | calculated |  |
+| Keeps working while covered or minimised |  |  |  |  |  |  | Verified | Feeds, composite books, alerts, reconnects and paper orders keep full speed while the window is hidden; only drawing stops. Browsers slow hidden pages to one timer tick a second, then one a minute. | — |  |
+| Exchange request limits handled |  |  |  |  |  |  | Tested | After "too many requests" every request to that host waits; a trade backfill that is cut off keeps the part that joins the live trades, and Data Diagnostics states the minutes really covered. | — |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 

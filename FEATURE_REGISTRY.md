@@ -1,29 +1,29 @@
 # Feature Registry
 
-_Generated 2026-11-29 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
+_Generated 2026-12-07 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
 
 Status semantics: **Verified** = exercised in the running app against live exchange data and covered by tests where applicable · **Tested** = engine covered by automated tests and wired into the UI · **Implemented** = works in the UI without a dedicated automated test · **Planned/Researched** = not built · **Blocked** = requires data that is not freely available.
 
 | Status | Count |
 |---|---|
-| Verified | 93 |
-| Tested | 84 |
-| Implemented | 30 |
+| Verified | 94 |
+| Tested | 88 |
+| Implemented | 27 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **212** |
+| **Total** | **214** |
 
 ## Heatmap
 
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F001 | Liquidity heatmap (order-book history) | Verified | HM panel · engines/heatmap.ts | L2 depth (live) | XL | engines.test.ts › Heatmap | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
-| F002 | Upper/lower cut-off (percentile, adaptive) | Implemented | HM › cut | calculated | M |  |  |
+| F002 | Upper/lower cut-off (percentile, adaptive) | Tested | HM › cut | calculated | M | heatRaster.test.ts |  |
 | F003 | Contrast / gamma control | Implemented | HM › γ | calculated | S |  |  |
 | F004 | Colour maps (Veltrix, thermal, ocean, greyscale) | Tested | HM › palette | calculated | S | coverage.test.ts › heatmap colour maps |  |
 | F005 | Volume dots / bubbles with clustering | Verified | HM › trades | trades | M |  |  |
-| F006 | Volume bars strip (buy/sell) | Implemented | HM bottom strip | trades | S |  |  |
+| F006 | Volume bars strip (buy/sell) | Tested | HM bottom strip | trades | S | tradeBubbles.test.ts |  |
 | F007 | BBO lines | Implemented | HM | L2 | S |  |  |
 | F008 | Current order book (COB) column | Implemented | HM › COB | L2 | S |  |  |
 | F009 | Time & price zoom, pan, auto-recentre, follow | Implemented | HM | — | M |  |  |
@@ -33,7 +33,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | F162 | Spot Multibook with explicit USDT→USD conversion | Verified | AGGS:<base> · MBS · OF dashboard rate & residual basis | L2 multi-venue | M | venues.test.ts › spot composite | Coinbase level2_batch is top-50 only; venues' implied rate differs from the quoted one by ~1 bp, so the composite may cross. |
 | F178 | Big Trades (aggregation window, size tiers) | Verified | HM › bubbles: Big Trades · agg ms · tiers | trades | S | engines.test.ts › Big Trades |  |
-| F179 | Depth history: max or last quantity per column | Implemented | HM › last | L2 | S |  |  |
+| F179 | Depth history: max or last quantity per column | Tested | HM › last | L2 | S | heatRaster.test.ts |  |
 | F192 | Liquidity Marker (Bookmap): size changes within 5 s | Verified | HM › liq marks · top · ≥ · BBO± | L2 | M | bookmapAddons.test.ts › Liquidity Marker |  |
 | F193 | Max Liquidity Levels (Bookmap) | Tested | HM › max liq N | L2 | S | bookmapAddons.test.ts › max liquidity levels |  |
 | F194 | Outside Liquidity (Bookmap) | Verified | HM › outside | L2 | S | bookmapAddons.test.ts › outside liquidity | Within the recorded ±3 % band. |
@@ -305,4 +305,6 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F139 | Generic feed interface & multi-venue instrument registry | Tested | data/feeds.ts · data/instruments.ts | — | M | venues.test.ts |  |
 | F159 | Performance benchmark suite | Tested | tests/perf.test.ts | — | S |  |  |
 | F212 | Render cost per panel (Sierra-style performance statistics) | Verified | DIAG › Render cost · scripts/render-cost.mjs | calculated | S | renderCost.test.ts |  |
+| F213 | Keeps working while covered or minimised | Verified | core/clock.ts · electron/main.cjs · scripts/background.mjs | — | M | clock.test.ts |  |
+| F214 | Exchange request limits handled | Tested | data/ws.ts getJSON · data/binance.ts backfillTrades | — | S | rateLimit.test.ts |  |
 
