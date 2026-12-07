@@ -203,17 +203,55 @@ try {
   });
 
   await test('news proxy serves an allow-listed feed and refuses others', async () => {
-    const ok = await main.eval(`fetch('/proxy/news/coindesk').then((r) => r.status)`);
+    // a feed may refuse us for a while (429 after several runs): one that answers proves the proxy works
+    const feeds = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'config/news-feeds.json'), 'utf8')));
+    const got = [];
+    for (const f of feeds) {
+      got.push(`${f} ${await main.eval(`fetch('/proxy/news/${f}').then((r) => r.status)`)}`);
+      if (got.at(-1).endsWith(' 200')) break;
+    }
     const bad = await main.eval(`fetch('/proxy/news/not-a-feed').then((r) => r.status)`);
-    if (ok !== 200 || bad !== 404) throw new Error(`coindesk ${ok}, unknown ${bad}`);
-    return 'coindesk 200, unknown 404';
+    if (!got.at(-1).endsWith(' 200') || bad !== 404) throw new Error(`${got.join(', ')}, unknown ${bad}`);
+    return `${got.join(', ')}, unknown 404`;
+  });
+
+  const press = async (key, vk, modifiers = 0) => {
+    for (const type of ['keyDown', 'keyUp']) await main.send('Input.dispatchKeyEvent', { type, key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers });
+  };
+  // key events only reach a focused page: emulate focus so the run does not depend on the OS window focus
+  const focus = async () => {
+    await main.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await main.send('Page.bringToFront');
+  };
+
+  await test('command palette: opens, keyboard selection stays in view, runs a command', async () => {
+    await focus();
+    await press('k', 75, 2);
+    await until(() => main.eval(`!!document.querySelector('.palette input')`), 5000);
+    for (let i = 0; i < 25; i++) await press('ArrowDown', 40);
+    const inView = await main.eval(`(() => { const l = document.querySelector('.palette .items').getBoundingClientRect(), s = document.querySelector('.palette .it.sel').getBoundingClientRect(); return s.top >= l.top - 1 && s.bottom <= l.bottom + 1; })()`);
+    if (!inView) throw new Error('the selected entry is out of view');
+    const n = await main.eval(`document.querySelectorAll('.panelbody').length`);
+    await main.send('Input.insertText', { text: 'DES' });
+    await until(() => main.eval(`document.querySelector('.palette .it.sel .k')?.textContent === 'DES'`), 5000);
+    await press('Enter', 13);
+    await until(() => main.eval(`!document.querySelector('.palette') && document.body.innerText.includes('Instrument Description')`), 5000);
+    return `${n} → ${await main.eval(`document.querySelectorAll('.panelbody').length`)} panels`;
+  });
+
+  await test('a workspace can be renamed (Electron has no window.prompt)', async () => {
+    await focus();
+    await main.eval(`document.querySelector('.wstab').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 1`);
+    await until(() => main.eval(`document.activeElement?.closest('dialog.ask') ? 1 : 0`), 5000);
+    await main.send('Input.insertText', { text: 'Renamed' });
+    await main.eval(`document.querySelector('dialog.ask form').requestSubmit(document.querySelector('dialog.ask button[value=ok]')); 1`);
+    await until(() => main.eval(`document.querySelector('.wstab').textContent.startsWith('Renamed') && !document.querySelector('dialog')`), 5000);
+    return 'renamed';
   });
 
   /** type into the Bloomberg-style command line and press Enter (real key events over CDP) */
   const command = async (text) => {
-    // key events only reach a focused page: emulate focus so the run does not depend on the OS window focus
-    await main.send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await main.send('Page.bringToFront');
+    await focus();
     await main.eval(`(() => { const i = document.querySelector('.cmdline input'); i.focus(); i.select(); return 1; })()`);
     await main.send('Input.insertText', { text });
     for (const type of ['keyDown', 'keyUp']) await main.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });

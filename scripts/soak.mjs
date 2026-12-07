@@ -73,6 +73,8 @@ ws.onclose = () => {
 const send = (method, params = {}) => new Promise((r) => (closed ? r({}) : (pend.set(++id, r), ws.send(JSON.stringify({ id, method, params })))));
 const evalJ = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
 await send('Performance.enable');
+// the window must not be mistaken for the normal app: run 3 was spoilt by being used
+await evalJ(`document.title = 'VELTRIX soak test (${minutes} min) - do not use'; 1`);
 if (heavy) {
   // wait for the UI, then create and activate the Multibook workspace via the ＋ menu
   for (let k = 0; k < 40 && !(await evalJ(`document.querySelectorAll('.wstab').length > 1`)); k++) await sleep(500);
