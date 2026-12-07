@@ -3,6 +3,7 @@
  * fail-over, stale-stream watchdog, message/byte counters and a latency
  * estimate (exchange event time vs. local receive time).
  */
+import { after, every, type Cancel } from '../core/clock';
 export type WsStatus = 'connecting' | 'open' | 'closed' | 'stale';
 
 export interface WsOptions {
@@ -20,8 +21,8 @@ export class ReconnectingWS {
   private attempt = 0;
   private hostIdx = 0;
   private closedByUser = false;
-  private watchdog: any = null;
-  private reconnectTimer: any = null;
+  private watchdog: Cancel | null = null;
+  private reconnectTimer: Cancel | null = null;
   lastMsg = 0;
   messages = 0;
   bytes = 0;
@@ -99,14 +100,14 @@ export class ReconnectingWS {
     const base = Math.min(this.o.maxBackoffMs ?? 30_000, 500 * 2 ** this.attempt++);
     const delay = base * (0.75 + Math.random() * 0.5);
     this.reconnects++;
-    clearTimeout(this.reconnectTimer);
-    this.reconnectTimer = setTimeout(() => this.open(), delay);
+    this.reconnectTimer?.();
+    this.reconnectTimer = after(() => this.open(), delay);
   }
 
   private startWatchdog() {
     this.stopWatchdog();
     const stale = this.o.staleMs ?? 30_000;
-    this.watchdog = setInterval(() => {
+    this.watchdog = every(() => {
       if (Date.now() - this.lastMsg > stale) {
         this.setStatus('stale');
         try {
@@ -119,7 +120,7 @@ export class ReconnectingWS {
   }
 
   private stopWatchdog() {
-    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog?.();
     this.watchdog = null;
   }
 
@@ -129,7 +130,7 @@ export class ReconnectingWS {
 
   close() {
     this.closedByUser = true;
-    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer?.();
     this.stopWatchdog();
     try {
       this.ws?.close();
@@ -141,11 +142,29 @@ export class ReconnectingWS {
   }
 }
 
-/** fetch JSON with timeout, retries with back-off, and 429/418 handling */
+/** hosts that answered 429 (too many requests) or 418 (temporary ban): no requests until this time */
+const cooldown = new Map<string, number>();
+const MAX_WAIT = 60_000;
+
+/** ms a host asked us to stay away: its Retry-After, or (the header is often hidden from pages) 20 s, 2 min for a ban */
+export function coolMs(status: number, retryAfter: string | null): number {
+  const ra = Number(retryAfter ?? NaN);
+  return ra > 0 ? ra * 1000 : status === 418 ? 120_000 : 20_000;
+}
+
+/**
+ * fetch JSON with timeout, retries with back-off, and 429/418 handling: after a "too many requests"
+ * EVERY request to that host waits, instead of each one retrying on its own and extending the block.
+ */
 export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; retries?: number; signal?: AbortSignal } = {}): Promise<T> {
   const retries = opts.retries ?? 2;
   let lastErr: any;
   for (let a = 0; a <= retries; a++) {
+    const host = new URL(url).host;
+    const wait = (cooldown.get(host) ?? 0) - Date.now();
+    if (wait > MAX_WAIT) throw new Error(`rate limited by ${host} for another ${Math.ceil(wait / 1000)} s`);
+    if (wait > 0) await sleep(wait + Math.random() * 1000);
+    if (opts.signal?.aborted) throw new Error('aborted');
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 10_000);
     const onAbort = () => ctl.abort();
@@ -153,8 +172,8 @@ export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; 
     try {
       const r = await fetch(url, { signal: ctl.signal });
       if (r.status === 429 || r.status === 418) {
-        const ra = Number(r.headers.get('retry-after') ?? '5');
-        await sleep(Math.min(60, ra) * 1000);
+        cooldown.set(host, Date.now() + coolMs(r.status, r.headers.get('retry-after')));
+        lastErr = new Error(`rate limited by ${host} (${r.status})`);
         continue;
       }
       if (!r.ok) throw new Error(`${r.status} ${r.statusText} — ${url}`);
@@ -171,7 +190,7 @@ export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; 
   throw lastErr;
 }
 
-export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise<void>((r) => void after(r, ms));
 
 /** simple token-bucket limiter for REST weight budgets */
 export class RateLimiter {

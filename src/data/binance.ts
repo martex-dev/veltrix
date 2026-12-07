@@ -2,6 +2,7 @@
  * Binance connector — spot (BINANCE:) and USD-M perpetual futures (BINANCEF:).
  * Public, unauthenticated endpoints only. CORS verified 2026-11-28.
  */
+import { after } from '../core/clock';
 import type { Candle, DepthDiff, DepthSnapshot, Instrument, Trade } from '../core/types';
 import { DepthSync } from '../engines/orderbook';
 import { provenance } from './provenance';
@@ -105,7 +106,8 @@ export async function depthSnapshot(id: string, limit = 1000): Promise<DepthSnap
 
 /**
  * Backfill aggregated trades walking backwards by aggregate id from `beforeId`
- * until `sinceTs` is covered or `maxRequests` is reached. Returns ascending.
+ * until `sinceTs` is covered or `maxRequests` is reached. Returns ascending. If a request fails
+ * (e.g. rate limit) the trades fetched so far are returned: they join up with the live ones.
  */
 export async function backfillTrades(id: string, beforeId: number, sinceTs: number, maxRequests = 120, onProgress?: (n: number, oldest: number) => void, signal?: AbortSignal): Promise<(Trade & { id: number })[]> {
   const { v, symbol } = parseId(id);
@@ -114,7 +116,14 @@ export async function backfillTrades(id: string, beforeId: number, sinceTs: numb
   let total = 0;
   for (let r = 0; r < maxRequests && from > 0; r++) {
     if (signal?.aborted) break;
-    const j = await rest<any[]>(v, `${PATH[v]}/aggTrades?symbol=${symbol}&fromId=${Math.max(0, from)}&limit=1000`, v === 'spot' ? 4 : 20);
+    let j: any[];
+    try {
+      j = await rest<any[]>(v, `${PATH[v]}/aggTrades?symbol=${symbol}&fromId=${Math.max(0, from)}&limit=1000`, v === 'spot' ? 4 : 20);
+    } catch (e) {
+      if (!chunks.length) throw e;
+      console.warn('[binance] trade history cut short', e);
+      break;
+    }
     const batch = j.filter((t) => t.a < beforeId).map((t) => ({ id: t.a as number, ts: t.T as number, price: +t.p, size: +t.q, side: (t.m ? 'sell' : 'buy') as Trade['side'] }));
     if (!batch.length) break;
     chunks.unshift(batch);
@@ -215,7 +224,7 @@ export class BinanceFeed implements MarketFeed {
         this.sync.reset();
         provenance.status(this.keys.depth, 'resyncing');
         // let diffs buffer briefly, then snapshot
-        setTimeout(() => this.resync(), 600);
+        after(() => this.resync(), 600);
       },
       onStatus,
       onMessage: (m, recv) => this.onMessage(m, recv),
@@ -260,7 +269,7 @@ export class BinanceFeed implements MarketFeed {
     } catch (e) {
       console.warn('[binance] snapshot failed', e);
       provenance.status(this.keys.depth, 'degraded');
-      setTimeout(() => {
+      after(() => {
         this.resyncing = false;
         this.resync();
       }, 3000);

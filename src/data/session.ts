@@ -1,3 +1,4 @@
+import { every, type Cancel } from '../core/clock';
 import { isAggregate } from './instruments';
 /**
  * MarketSession — the per-instrument hub every panel shares.
@@ -85,7 +86,7 @@ export class MarketSession extends Emitter<Events> {
   private firstLive: (Trade & { id?: number | string }) | null = null;
   private lastPrintCount = 0;
   private largeTh = Infinity;
-  private heatTimer: any = null;
+  private heatTimer: Cancel | null = null;
   stats = { trades: 0, diffs: 0, startedAt: Date.now() };
 
   constructor(inst: Instrument, kind: DataKind = 'live') {
@@ -246,7 +247,7 @@ export class MarketSession extends Emitter<Events> {
       },
     });
     this.feed.start();
-    this.heatTimer = setInterval(() => this.tick(), 250);
+    this.heatTimer = every(() => this.tick(), 250);
   }
 
   /**
@@ -299,6 +300,13 @@ export class MarketSession extends Emitter<Events> {
       }
       this.backfill.state = 'done';
       this.backfill.count = hist.length;
+      if (hist.length) {
+        // say what was really covered: request limits can end the download early
+        this.backfill.oldest = hist[0].ts;
+        const got = (first.ts - hist[0].ts) / 60_000,
+          want = (first.ts - since) / 60_000;
+        if (got < want - 1) provenance.register({ ...provenance.get(key)!, coverage: `${got.toFixed(1)} of ${Math.round(want)} min before connect (venue limits)` });
+      }
       provenance.status(key, 'ok');
     } catch (e: any) {
       this.backfill.state = 'error';
@@ -350,7 +358,7 @@ export class MarketSession extends Emitter<Events> {
 
   dispose() {
     this.feed?.stop();
-    clearInterval(this.heatTimer);
+    this.heatTimer?.();
     this.recorder?.stop();
     this.clear();
   }
