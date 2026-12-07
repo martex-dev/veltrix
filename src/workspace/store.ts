@@ -27,8 +27,15 @@ export interface Workspace {
   panels: Record<string, PanelState>;
 }
 
-let uid = Date.now() % 1e6;
-export const nid = (p = 'n') => `${p}${(uid++).toString(36)}`;
+// time-based across starts (a saved workspace keeps ids of earlier runs), counted within one
+const born = Date.now().toString(36);
+let uid = 0;
+export const nid = (p = 'n') => `${p}${born}${(uid++).toString(36).padStart(3, '0')}`;
+
+/** pop-out windows show one panel: they never save the workspaces, and their panel lives outside the store */
+const POPOUT = typeof location !== 'undefined' && new URLSearchParams(location.search).has('popout');
+let popoutSymbol: ((symbol: string) => void) | null = null;
+export const onPopoutSymbol = (f: (symbol: string) => void) => void (popoutSymbol = f);
 
 export interface Crosshair {
   t: number;
@@ -158,7 +165,8 @@ function removeFromTree(root: LayoutNode, pid: string): LayoutNode | null {
     if (n.kind !== 'tabs' || !n.panels.includes(pid)) return n;
     const panels = n.panels.filter((x) => x !== pid);
     if (!panels.length) return null;
-    return { ...n, panels, active: n.active === pid ? panels[0] : n.active };
+    // closing the active tab shows its neighbour
+    return { ...n, panels, active: n.active === pid ? panels[Math.min(n.panels.indexOf(pid), panels.length - 1)] : n.active };
   });
 }
 
@@ -166,20 +174,31 @@ const LS = 'veltrix.workspaces.v1';
 
 function load(): Partial<WSState> | null {
   try {
-    const j = JSON.parse(localStorage.getItem(LS) ?? 'null');
-    if (j?.workspaces?.length) return j;
+    return restoreState(JSON.parse(localStorage.getItem(LS) ?? 'null'));
   } catch {
-    /* ignore */
+    return null;
   }
-  return null;
+}
+
+/** saved state → usable state: damaged workspaces are dropped, an unknown active workspace becomes the first one */
+export function restoreState(j: any): Partial<WSState> | null {
+  if (!j || !Array.isArray(j.workspaces)) return null;
+  const workspaces: Workspace[] = j.workspaces.filter((w: any) => w && typeof w.id === 'string' && typeof w.name === 'string' && w.panels && typeof w.panels === 'object' && validNode(w.root, w.panels));
+  if (!workspaces.length) return null;
+  const strings = (x: any): string[] | undefined => (Array.isArray(x) ? x.filter((s) => typeof s === 'string') : undefined);
+  const links = j.links && typeof j.links === 'object' ? Object.fromEntries(Object.entries(j.links).filter(([, v]) => typeof v === 'string')) : undefined;
+  // replay sessions do not survive a reload: point any replay-linked group back at the live instrument
+  for (const k of Object.keys(links ?? {})) if ((links as any)[k].startsWith('REPLAY:')) (links as any)[k] = 'BINANCEF:' + (links as any)[k].slice(7);
+  return { workspaces, active: workspaces.some((w) => w.id === j.active) ? j.active : workspaces[0].id, links: links as any, recent: strings(j.recent), favorites: strings(j.favorites) };
+}
+
+function validNode(n: any, panels: any): boolean {
+  if (!n || typeof n.id !== 'string') return false;
+  if (n.kind === 'tabs') return Array.isArray(n.panels) && n.panels.every((p: any) => typeof panels[p]?.type === 'string');
+  return n.kind === 'split' && Array.isArray(n.children) && n.children.length > 0 && Array.isArray(n.sizes) && n.sizes.length === n.children.length && n.sizes.every((x: any) => x > 0) && n.children.every((c: any) => validNode(c, panels));
 }
 
 const initial = load();
-// replay sessions do not survive a reload — point any replay-linked group back at the live instrument
-if (initial?.links) for (const k of Object.keys(initial.links)) {
-  const v = (initial.links as any)[k] as string;
-  if (v?.startsWith('REPLAY:')) (initial.links as any)[k] = 'BINANCEF:' + v.slice(7);
-}
 const defaults = PRESETS.map(preset);
 
 export const useWS = create<WSState>((set, get) => {
@@ -214,6 +233,9 @@ export const useWS = create<WSState>((set, get) => {
         const target = o.target ? findTabs(root, (t) => t.id === o.target) : null;
         if (target) {
           root = mapNode(root, (n) => (n.id === target.id && n.kind === 'tabs' ? { ...n, panels: [...n.panels, p.id], active: p.id } : n))!;
+        } else if (root.kind === 'tabs' && !root.panels.length) {
+          // an empty workspace: the panel takes all of it
+          root = { ...root, panels: [p.id], active: p.id };
         } else {
           // split the root: new panel on the right
           root = { kind: 'split', id: nid('s'), dir: o.dir ?? 'row', sizes: [0.7, 0.3], children: [root, { kind: 'tabs', id: nid('t'), panels: [p.id], active: p.id }] };
@@ -229,7 +251,7 @@ export const useWS = create<WSState>((set, get) => {
         const root = removeFromTree(w.root, pid) ?? { kind: 'tabs', id: nid('t'), panels: [], active: '' };
         return { ...w, root, panels };
       }),
-    updatePanel: (pid, patch) => patchWs((w) => ({ ...w, panels: { ...w.panels, [pid]: { ...w.panels[pid], ...patch } } })),
+    updatePanel: (pid, patch) => patchWs((w) => (w.panels[pid] ? { ...w, panels: { ...w.panels, [pid]: { ...w.panels[pid], ...patch } } } : w)),
     updateSettings: (pid, patch) => patchWs((w) => (w.panels[pid] ? { ...w, panels: { ...w.panels, [pid]: { ...w.panels[pid], settings: { ...w.panels[pid].settings, ...patch } } } } : w)),
     activateTab: (tid, pid) => patchWs((w) => ({ ...w, root: mapNode(w.root, (n) => (n.id === tid && n.kind === 'tabs' ? { ...n, active: pid } : n))! })),
     movePanel: (pid, targetTabs, zone) =>
@@ -252,7 +274,12 @@ export const useWS = create<WSState>((set, get) => {
       }),
     resize: (sid, sizes) => patchWs((w) => ({ ...w, root: mapNode(w.root, (n) => (n.id === sid && n.kind === 'split' ? { ...n, sizes } : n))! })),
     setLink: (g, symbol) => set((s) => ({ links: { ...s.links, [g]: symbol } })),
-    setCrosshair: (g, c) => set((s) => ({ crosshair: { ...s.crosshair, [g]: c } })),
+    setCrosshair: (g, c) => {
+      // panels publish on every frame: only a real change may wake the subscribers
+      const o = get().crosshair[g];
+      if (o === c || (!o && !c) || (o && c && o.t === c.t && o.price === c.price && o.src === c.src)) return;
+      set((s) => ({ crosshair: { ...s.crosshair, [g]: c } }));
+    },
     pushRecent: (cmd) => set((s) => ({ recent: [cmd, ...s.recent.filter((x) => x !== cmd)].slice(0, 20) })),
     toggleFavorite: (cmd) => set((s) => ({ favorites: s.favorites.includes(cmd) ? s.favorites.filter((x) => x !== cmd) : [...s.favorites, cmd] })),
     setPalette: (o) => set({ paletteOpen: o }),
@@ -268,17 +295,25 @@ export const useWS = create<WSState>((set, get) => {
 });
 
 // persistence (debounced)
-let saveT: any;
-useWS.subscribe((s) => {
-  clearTimeout(saveT);
-  saveT = setTimeout(() => {
-    try {
-      localStorage.setItem(LS, JSON.stringify({ workspaces: s.workspaces, active: s.active, links: s.links, recent: s.recent, favorites: s.favorites }));
-    } catch {
-      /* storage full / unavailable */
-    }
-  }, 400);
-});
+let saveT: any = null;
+function save() {
+  saveT = null;
+  const s = useWS.getState();
+  try {
+    localStorage.setItem(LS, JSON.stringify({ workspaces: s.workspaces, active: s.active, links: s.links, recent: s.recent, favorites: s.favorites }));
+  } catch {
+    /* storage full / unavailable */
+  }
+}
+if (!POPOUT) {
+  useWS.subscribe((s, o) => {
+    if (s.workspaces === o.workspaces && s.active === o.active && s.links === o.links && s.recent === o.recent && s.favorites === o.favorites) return;
+    clearTimeout(saveT);
+    saveT = setTimeout(save, 400);
+  });
+  // closing the window right after a change must not lose it
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', () => saveT !== null && (clearTimeout(saveT), save()));
+}
 
 export function activeWorkspace() {
   const s = useWS.getState();
@@ -293,6 +328,7 @@ export function useSymbol(p: PanelState): string {
 
 export function setPanelSymbol(p: PanelState, symbol: string) {
   const s = useWS.getState();
-  if (p.link) s.setLink(p.link, symbol);
+  if (POPOUT && popoutSymbol) popoutSymbol(symbol);
+  else if (p.link) s.setLink(p.link, symbol);
   else s.updatePanel(p.id, { symbol });
 }

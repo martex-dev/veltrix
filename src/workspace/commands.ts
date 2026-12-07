@@ -8,6 +8,8 @@
  */
 import { PANELS, PANEL_BY_MNEMONIC } from '../ui/panels/registry';
 import { useWS, PRESETS } from './store';
+import { knownInstruments } from '../data/binance';
+import type { Instrument } from '../core/types';
 
 export interface Command {
   key: string;
@@ -61,41 +63,72 @@ export const COMMANDS: Command[] = [
   { key: 'RESET', title: 'Reset layouts', desc: 'Restore all preset workspaces (discards layout changes)', group: 'Workspace', run: () => confirm('Reset all workspaces to presets?') && useWS.getState().resetLayouts() },
 ];
 
+/** commands matching a search (upper case), best first: the exact mnemonic, its beginning, a word of the title, … the description */
+export function searchCommands(q: string, all: Command[] = COMMANDS): Command[] {
+  if (!q) return all;
+  const rank = (c: Command) => {
+    const t = c.title.toUpperCase();
+    if (c.key === q) return 0;
+    if (c.key.startsWith(q)) return 1;
+    if (t.startsWith(q) || t.includes(' ' + q)) return 2;
+    if (c.key.includes(q) || t.includes(q)) return 3;
+    return c.desc.toUpperCase().includes(q) ? 4 : 5;
+  };
+  return all
+    .map((c) => [rank(c), c] as const)
+    .filter(([r]) => r < 5)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, c]) => c);
+}
+
 const BY_KEY = new Map(COMMANDS.map((c) => [c.key, c]));
 
-/** normalise a user symbol token to an instrument id (perp preferred) */
-export function resolveSymbol(tok: string): string | null {
+/**
+ * Normalise a user symbol token to an instrument id: perpetual first, then spot; PEPE also finds the
+ * 1000PEPE perpetual. Once the exchange's instrument lists are known, a token on neither is refused:
+ * a mistyped command must not point a whole link group at an instrument that does not exist.
+ */
+export function resolveSymbol(tok: string, perp: Instrument[] | null = knownInstruments('perp'), spot: Instrument[] | null = knownInstruments('spot')): string | null {
   const t = tok.toUpperCase();
   if (t.includes(':')) return t;
-  if (/^[A-Z0-9]{2,12}(USDT|USDC|FDUSD|BTC|ETH)$/.test(t)) return `BINANCEF:${t}`;
-  if (/^[A-Z0-9]{2,10}$/.test(t)) return `BINANCEF:${t}USDT`;
-  return null;
+  if (!/^[A-Z0-9]{2,16}$/.test(t)) return null;
+  const pair = /^[A-Z0-9]{2,12}(USDT|USDC|FDUSD|BTC|ETH)$/.test(t);
+  const syms = pair ? [t, `${t}USDT`] : [`${t}USDT`];
+  if (perp) for (const s of syms) for (const x of [s, `1000${s}`]) if (perp.some((i) => i.symbol === x)) return `BINANCEF:${x}`;
+  if (spot) for (const s of syms) if (spot.some((i) => i.symbol === s)) return `BINANCE:${s}`;
+  return perp && spot ? null : `BINANCEF:${syms[0]}`;
 }
+
+/** commands whose argument is an options currency (ETH), not an instrument */
+const isCurrency = (key: string) => key === 'HIVG' || key === 'SKEW' || PANEL_BY_MNEMONIC[key]?.symbolKind === 'currency';
 
 export function runCommandLine(line: string): string | null {
   const toks = line.trim().toUpperCase().split(/\s+/).filter(Boolean);
   if (!toks.length) return null;
   const st = useWS.getState();
-  st.pushRecent(line.trim().toUpperCase());
+  const done = () => (st.pushRecent(toks.join(' ')), null);
+  const cur = (t: string) => t.split(':').pop()!.replace(/(-?USDT?|-?USDC)(-SWAP)?$/, '');
+  const unknown = (t: string) => `Unknown instrument "${t}". For other exchanges use e.g. BYBIT:BTCUSDT, OKX:BTC-USDT-SWAP, COINBASE:BTC-USD.`;
   // FN [ARG]
   const c0 = BY_KEY.get(toks[0]);
   if (c0) {
-    const arg = toks[1] ? (PANEL_BY_MNEMONIC[toks[0]]?.symbolKind === 'currency' ? toks[1] : resolveSymbol(toks[1]) ?? undefined) : undefined;
+    const arg = !toks[1] ? undefined : isCurrency(toks[0]) ? cur(toks[1]) : resolveSymbol(toks[1]);
+    if (arg === null) return unknown(toks[1]);
     c0.run(arg);
-    return null;
+    return done();
   }
   // SYMBOL FN
   if (toks.length >= 2 && BY_KEY.get(toks[1])) {
-    const def = PANEL_BY_MNEMONIC[toks[1]];
-    const arg = def?.symbolKind === 'currency' ? toks[0].replace(/USDT$/, '') : resolveSymbol(toks[0]) ?? undefined;
+    const arg = isCurrency(toks[1]) ? cur(toks[0]) : resolveSymbol(toks[0]);
+    if (arg === null) return unknown(toks[0]);
     BY_KEY.get(toks[1])!.run(arg);
-    return null;
+    return done();
   }
   // SYMBOL alone → link group 1
   const sym = resolveSymbol(toks[0]);
   if (sym && toks.length === 1) {
     st.setLink(1, sym);
-    return null;
+    return done();
   }
   return `Unknown command "${line}". Try FP, HM, DOM, GP, OMON, BT… or ETHUSDT FP. F1 for help.`;
 }
