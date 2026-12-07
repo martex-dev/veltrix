@@ -12,6 +12,8 @@
  * the main thread's busy fraction (Performance.getMetrics TaskDuration delta), plus trade-store
  * and heatmap sizes of every live session and (Windows) the renderer's private memory. Appends each sample to release/soak-<timestamp>.csv (an interrupted run keeps its rows) and prints a
  * summary with the heap growth rate (linear fit over the second half, after warm-up).
+ * `hidden` = the window was minimised or covered (nothing drawn), `shield` = 0 means the page was reloaded,
+ * `ws` = active workspace; a change in the last two means the run was disturbed.
  * Uses a throw-away profile; needs internet. No dependencies.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -84,6 +86,22 @@ if (heavy) {
   console.log('[soak] heavy mode: Multibook workspace opened');
 }
 
+// Shield: run 3 was spoilt by someone using the window. Swallow mouse and keyboard input and say why
+// (the title bar still works, so the window can be moved, covered, minimised or closed).
+await evalJ(`(() => {
+  const d = document.createElement('div');
+  d.id = 'soak-shield';
+  d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:not-allowed';
+  const t = d.appendChild(document.createElement('div'));
+  t.textContent = 'TEST RUNNING (${minutes} min) - this window ignores clicks and keys. Cover it if you like, but do not close it.';
+  t.style.cssText = 'position:absolute;bottom:40px;left:50%;transform:translateX(-50%);background:#b45309;color:#fff;font:600 13px sans-serif;padding:8px 14px;border-radius:6px';
+  document.body.appendChild(d);
+  const eat = (e) => (e.stopImmediatePropagation(), e.preventDefault());
+  for (const n of ['keydown', 'keyup', 'keypress']) window.addEventListener(n, eat, true);
+  for (const n of ['pointerdown', 'mousedown', 'click', 'contextmenu', 'dblclick', 'wheel', 'drop', 'dragover']) window.addEventListener(n, eat, { capture: true, passive: false });
+  return 1;
+})()`);
+
 // the renderer's private memory: typed arrays (trade store, heatmap) and browser objects are outside the JS heap
 const rendererMB = () => {
   if (process.platform !== 'win32') return '';
@@ -115,7 +133,7 @@ while (Date.now() < end && !closed) {
   const busy = isFinite(lastTask) ? (m.TaskDuration - lastTask) / ((now - lastT) / 1000) : NaN;
   lastTask = m.TaskDuration;
   lastT = now;
-  const app = await evalJ(`(() => { const ss = window.__veltrixShared?.sessions?.all() ?? []; return { sessions: ss.length, trades: ss.reduce((a, s) => a + s.store.length, 0), heat: ss.reduce((a, s) => a + s.heat.length, 0), heatMB: +(ss.reduce((a, s) => a + s.heat.bytes, 0) / 1048576).toFixed(1) }; })()`);
+  const app = await evalJ(`(() => { const ss = window.__veltrixShared?.sessions?.all() ?? []; return { sessions: ss.length, trades: ss.reduce((a, s) => a + s.store.length, 0), heat: ss.reduce((a, s) => a + s.heat.length, 0), heatMB: +(ss.reduce((a, s) => a + s.heat.bytes, 0) / 1048576).toFixed(1), hidden: +document.hidden, shield: +!!document.getElementById('soak-shield'), ws: (document.querySelector('.wstab.active')?.textContent ?? '').replace(/[^a-zA-Z0-9 ]/g, '').trim() }; })()`);
   const procMB = rendererMB();
   if (closed || !app) break;
   const row = { min: +((now - t0) / 60000).toFixed(1), heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: m.Nodes, listeners: m.JSEventListeners, busy: +busy.toFixed(3), ...app, procMB };

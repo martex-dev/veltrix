@@ -4,4 +4,4 @@ dist
 .vite
 coverage
 release
-release-soak
+release-soak*
