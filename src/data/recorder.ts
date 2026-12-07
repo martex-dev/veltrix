@@ -27,7 +27,17 @@ export interface RecSession {
 const DB = 'veltrix-rec';
 const VER = 1;
 
+let conn: Promise<IDBDatabase> | null = null;
+/** one connection for the whole run (a recording writes every 2 s) */
 function db(): Promise<IDBDatabase> {
+  conn ??= openDb().catch((e) => {
+    conn = null;
+    throw e;
+  });
+  return conn;
+}
+
+function openDb(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB, VER);
     r.onupgradeneeded = () => {
@@ -35,7 +45,12 @@ function db(): Promise<IDBDatabase> {
       if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('chunks')) d.createObjectStore('chunks', { keyPath: ['sid', 'n'] });
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => {
+      const d = r.result;
+      d.onclose = () => (conn = null);
+      d.onversionchange = () => (d.close(), (conn = null));
+      res(d);
+    };
     r.onerror = () => rej(r.error);
   });
 }
@@ -49,6 +64,7 @@ function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) 
         const r = fn(s);
         t.oncomplete = () => res(r ? (r as IDBRequest<T>).result : (undefined as T));
         t.onerror = () => rej(t.error);
+        t.onabort = () => rej(t.error ?? new Error('storage transaction aborted')); // e.g. disk quota
       }),
   );
 }
@@ -59,8 +75,16 @@ export class Recorder {
   meta: RecSession;
   private timer: Cancel | null = null;
   active = true;
+  /** set when storing failed: recording has stopped, what was stored before is intact */
+  error = '';
+  private chain: Promise<void> = Promise.resolve();
 
-  constructor(instrument: string, tick: number, source: RecSession['source'] = 'live-recording') {
+  constructor(
+    instrument: string,
+    tick: number,
+    source: RecSession['source'] = 'live-recording',
+    private write: (meta: RecSession, n: number, ev: RecEvent[]) => Promise<void> = writeChunk,
+  ) {
     const now = Date.now();
     this.meta = { id: `${instrument}@${now}`, instrument, tick, start: now, end: now, events: 0, trades: 0, hasBook: false, source };
     this.timer = every(() => void this.flush(), 2000);
@@ -77,17 +101,29 @@ export class Recorder {
     if (this.buf.length >= 5000) this.flush();
   }
 
-  async flush() {
-    if (!this.buf.length) return;
-    const chunk = this.buf;
-    this.buf = [];
-    const n = this.n++;
-    try {
-      await tx('chunks', 'readwrite', (s) => s.put({ sid: this.meta.id, n, ev: chunk }));
-      await tx('sessions', 'readwrite', (s) => s.put({ ...this.meta }));
-    } catch (e) {
-      console.warn('[recorder] write failed', e);
+  /**
+   * Store what was buffered, one chunk at a time. After a failed write nothing more is stored: a
+   * recording with a hole would replay a wrong order book, one that ends early is still correct.
+   */
+  flush(): Promise<void> {
+    if (this.buf.length && !this.error) {
+      const chunk = this.buf;
+      const meta = { ...this.meta };
+      this.buf = [];
+      const n = this.n++;
+      this.chain = this.chain.then(async () => {
+        if (this.error) return;
+        try {
+          await this.write(meta, n, chunk);
+        } catch (e: any) {
+          this.error = String(e?.message || e?.name || e);
+          this.active = false;
+          this.timer?.();
+          console.warn('[recorder] stopped: write failed', e);
+        }
+      });
     }
+    return this.chain;
   }
 
   async stop() {
@@ -95,6 +131,11 @@ export class Recorder {
     this.timer?.();
     await this.flush();
   }
+}
+
+async function writeChunk(meta: RecSession, n: number, ev: RecEvent[]) {
+  await tx('chunks', 'readwrite', (s) => s.put({ sid: meta.id, n, ev }));
+  await tx('sessions', 'readwrite', (s) => s.put(meta));
 }
 
 export async function listSessions(): Promise<RecSession[]> {
