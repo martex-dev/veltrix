@@ -161,7 +161,9 @@ export class PaperEngine {
   equity(marks: Record<string, number> = {}) {
     let u = 0;
     for (const p of this.positions.values()) {
-      const m = marks[p.symbol] ?? this.lastPx.get(p.symbol);
+      if (!p.qty) continue;
+      const given = marks[p.symbol];
+      const m = Number.isFinite(given) ? given : this.lastPx.get(p.symbol);
       if (m !== undefined) u += p.qty * (m - p.avgPx);
     }
     return this.balance + u;
@@ -220,8 +222,24 @@ export class PaperEngine {
     if (o.type === 'market') this.execMarket(order, book, now);
     else if (o.type === 'limit') this.initLimit(order, book, now);
     else order.status = 'pending-trigger';
+    this.logEnd(order, now);
     this.bump();
     return order;
+  }
+
+  /** log an order that ended without its own log line (no book, no depth, unfilled IOC/FOK remainder) */
+  private logEnd(o: PaperOrder, now: number) {
+    if (o.reason === 'post-only would cross' || o.reason?.startsWith('reduce-only')) return; // logged where it happened
+    if (o.status === 'rejected') this.note(now, 'warn', `REJECT #${o.id} ${o.side} ${o.qty} ${o.symbol}: ${o.reason}`);
+    else if (o.status === 'cancelled') this.note(now, 'warn', `CANCEL #${o.id} (${o.reason}), ${o.filled ? `${o.filled} of ${o.qty} filled` : 'nothing filled'}`);
+  }
+
+  /** symbols that must keep receiving prices: open positions and live orders */
+  activeSymbols(): Set<string> {
+    const out = new Set<string>();
+    for (const p of this.positions.values()) if (p.qty) out.add(p.symbol);
+    for (const o of this.orders) if (['working', 'partial', 'pending-trigger'].includes(o.status)) out.add(o.symbol);
+    return out;
   }
 
   cancel(id: number, now: number, reason = 'user') {
@@ -257,7 +275,7 @@ export class PaperEngine {
           return;
         }
         this.execMarket(o, book, now, px); // marketable limit: walk book up to limit price
-        if (o.status === 'filled' || o.tif !== 'GTC') return;
+        if (o.status === 'filled' || o.status === 'cancelled') return;
       }
       o.queueAhead = book.size(o.side === 'buy' ? 1 : -1, book.toPi(px));
     } else o.queueAhead = 0;
@@ -411,6 +429,7 @@ export class PaperEngine {
             o.status = 'working';
             o.reason = `stop ${o.stopPx} triggered`;
             this.execMarket(o, book, ts);
+            this.logEnd(o, ts);
           }
           if (o.type === 'stop-limit') {
             o.type = 'limit';
@@ -510,6 +529,8 @@ export class PaperEngine {
   }
 
   snapshot(ts: number) {
+    // an open position without a price yet (just started) would put a false step into the curve
+    for (const p of this.positions.values()) if (p.qty && !this.lastPx.has(p.symbol)) return;
     const day = Math.floor(ts / 86400000);
     if (day !== this.dayStart) {
       this.dayStart = day;
@@ -531,7 +552,7 @@ export class PaperEngine {
   }
 
   toJSON() {
-    return { cfg: this.cfg, automation: this.automation, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000) };
+    return { cfg: this.cfg, automation: this.automation, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000), dayStart: this.dayStart, dayStartEquity: this.dayStartEquity, lastPx: [...this.lastPx].filter(([s]) => this.positions.get(s)?.qty) };
   }
 
   load(j: any) {
@@ -544,6 +565,12 @@ export class PaperEngine {
     this.positions = new Map((j.positions ?? []).map((p: Position) => [p.symbol, p]));
     this.log = j.log ?? [];
     this.equityCurve = j.equityCurve ?? [];
+    // the daily-loss limit counts from the start of the day, not from the last restart
+    if (Number.isFinite(j.dayStart) && Number.isFinite(j.dayStartEquity)) {
+      this.dayStart = j.dayStart;
+      this.dayStartEquity = j.dayStartEquity;
+    } else this.dayStartEquity = this.balance;
+    this.lastPx = new Map(j.lastPx ?? []);
     OID = Math.max(OID, ...this.orders.map((o) => o.id + 1), 1);
     FID = Math.max(FID, ...this.fills.map((f) => f.id + 1), 1);
     // OCO groups too: a restored working bracket must not share a group with a new one

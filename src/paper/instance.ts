@@ -4,6 +4,7 @@ import { PaperEngine } from './engine';
 import { sessionHooks, sessions } from '../data/session';
 import { provenance } from '../data/provenance';
 import { shared } from '../core/shared';
+import { keepOpen } from '../data/keepOpen';
 
 const LS = 'veltrix.paper.v1';
 // pop-out windows trade the main window's account (one account, one set of hooks, one saver)
@@ -34,6 +35,9 @@ function initOwner() {
 
   sessionHooks.trade.add((s, t) => paper.onTrade(s.id, t.ts, t.price, t.size, t.side, s.book));
 
+  // stops, targets and P&L keep working when no panel shows the symbol
+  keepOpen(() => paper.activeSymbols());
+
   const lastNext = new Map<string, { next: number; rate: number }>();
   sessionHooks.mark.add((s, m) => {
     const prev = lastNext.get(s.id);
@@ -44,8 +48,6 @@ function initOwner() {
 
   let lastSave = 0;
   every(() => {
-    const marks: Record<string, number> = {};
-    for (const s of sessions.all()) if (s.store.length) marks[s.id] = s.store.price[s.store.idx(s.store.length - 1)];
     paper.snapshot(Date.now());
     if (paper.version !== lastSave) {
       lastSave = paper.version;

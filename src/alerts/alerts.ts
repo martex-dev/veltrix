@@ -13,6 +13,8 @@ import { create } from 'zustand';
 import { sessionHooks } from '../data/session';
 import { compile } from '../engines/formula';
 import { klines } from '../data/binance';
+import { klineSymbol } from '../data/instruments';
+import { keepOpen } from '../data/keepOpen';
 import { useToasts } from '../ui/components/common';
 import type { FlowEventKind } from '../engines/orderflow';
 import { BurstTracker, LargeTradeTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
@@ -163,6 +165,9 @@ every(() => {
   }
 }, 250);
 
+// alerts keep their symbols connected when no panel shows them (formula alerts poll candles instead)
+keepOpen(() => useAlerts.getState().rules.filter((r) => r.enabled && r.kind !== 'formula').map((r) => r.symbol));
+
 const lastPx = new Map<string, number>();
 const lastTs = new Map<string, number>();
 sessionHooks.trade.add((s, t) => {
@@ -231,7 +236,7 @@ every(async () => {
   for (const r of useAlerts.getState().rules) {
     if (!r.enabled || r.kind !== 'formula' || !r.formula) continue;
     try {
-      const c = await klines(r.symbol, r.interval ?? '1m', 300);
+      const c = await klines(klineSymbol(r.symbol).id, r.interval ?? '1m', 300);
       const closed = c.slice(0, -1); // exclude the forming bar
       const f = compile(r.formula);
       const out = f({ o: closed.map((x) => x.o), h: closed.map((x) => x.h), l: closed.map((x) => x.l), c: closed.map((x) => x.c), v: closed.map((x) => x.v), vb: closed.map((x) => x.vb ?? NaN), t: closed.map((x) => x.t) });
