@@ -48,6 +48,9 @@ export interface PowerMeters {
   snapBear: number;
 }
 
+/** a trade explains a size decrease at its level for this long */
+const CONSUMED_MS = 2000;
+
 export class DomEngine {
   opts: DomOptions;
   volBid = new Map<number, number>(); // session volume traded at bid (sell aggressor)
@@ -61,6 +64,7 @@ export class DomEngine {
   pullStack = new Map<number, number>(); // key: pi*2 + (side>0?1:0)
   /** passive volume consumed per side/level since that level's last depth update */
   private consumed = new Map<number, number>();
+  private consumedAt = new Map<number, number>();
   lastPi = NaN;
   lastSize = 0;
   lastSide = 0;
@@ -68,8 +72,8 @@ export class DomEngine {
   version = 0;
   sessionHigh = -Infinity;
   sessionLow = Infinity;
-  /** last trade time per price (for the clear-trades timer) */
-  private lastAt = new Map<number, number>();
+  /** last trade time per price (clear-trades timer; newest price of a compressed row) */
+  lastAt = new Map<number, number>();
   /** Snapshot column (Jigsaw) / Quotes Delta (Bookmap): change per level since the inside last moved */
   snapshot = new Map<number, number>(); // key: pi*2 + side
   private insideBid = NaN;
@@ -89,7 +93,7 @@ export class DomEngine {
   }
 
   reset() {
-    for (const m of [this.volBid, this.volAsk, this.curBid, this.curAsk, this.recentBid, this.recentAsk, this.pullStack, this.consumed, this.lastAt, this.snapshot, this.ltq, this.tradeCount] as Map<number, any>[]) m.clear();
+    for (const m of [this.volBid, this.volAsk, this.curBid, this.curAsk, this.recentBid, this.recentAsk, this.pullStack, this.consumed, this.consumedAt, this.lastAt, this.snapshot, this.ltq, this.tradeCount] as Map<number, any>[]) m.clear();
     this.insideBid = this.insideAsk = NaN;
     this.meterTrades = { buy: 0, sell: 0 };
     this.recent = [];
@@ -110,6 +114,9 @@ export class DomEngine {
       this.curAsk.delete(pi);
     }
     this.lastAt.set(pi, ts);
+    const ck = DomEngine.key(pi, side > 0 ? -1 : 1);
+    if (ts - (this.consumedAt.get(ck) ?? ts) > CONSUMED_MS) this.consumed.delete(ck);
+    this.consumedAt.set(ck, ts);
     // LTQ
     const prevL = this.ltq.get(pi);
     this.ltq.set(pi, this.opts.ltqAccumulate && pi === this.lastPi && prevL ? { qty: prevL.qty + size, side } : { qty: size, side });
@@ -146,6 +153,8 @@ export class DomEngine {
     const k = DomEngine.key(c.pi, c.side);
     let d = c.next - c.prev;
     let comp = 0;
+    // a trade never followed by a decrease (the level was refilled at once) must not explain a much later cancellation
+    if (ts - (this.consumedAt.get(k) ?? ts) > CONSUMED_MS) this.consumed.delete(k);
     const used = this.consumed.get(k) ?? 0;
     if (used > 0 && d < 0) {
       // part of the decrease was trades, not cancellations
@@ -229,8 +238,7 @@ export class DomEngine {
       else this.pullStack.set(k, v);
     }
     if (n) this.ps.splice(0, n);
-    // consumption that never matched a depth decrease is stale after 2s
-    if (this.consumed.size > 5000) this.consumed.clear();
+    if (this.consumed.size > 5000) (this.consumed.clear(), this.consumedAt.clear());
   }
 
   pullStackAt(pi: number, side: 1 | -1) {

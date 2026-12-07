@@ -1,6 +1,7 @@
 import { isAggregate } from '../../data/instruments';
 import { useEffect, useRef, useState } from 'react';
 import { RangeProfile } from '../../engines/dom';
+import { ladderOrder, ordersInRow } from '../../engines/ladder';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, clear } from '../canvas/draw';
@@ -331,12 +332,16 @@ export default function DomPanel({ p, update }: PanelProps) {
             break;
           }
           case 'ltq': {
+            // a compressed row shows its most recent trade
             let q = 0,
-              sdx = 0;
+              sdx = 0,
+              at = -Infinity;
             for (let k = 0; k < group; k++) {
               const l = d.ltq.get(r + k);
-              if (l) {
-                q += l.qty;
+              const ts = d.lastAt.get(r + k) ?? -Infinity;
+              if (l && ts >= at) {
+                at = ts;
+                q = l.qty;
                 sdx = l.side;
               }
             }
@@ -519,26 +524,25 @@ export default function DomPanel({ p, update }: PanelProps) {
     const r = rowAt(e.nativeEvent.offsetY);
     const c = colAt(e.nativeEvent.offsetX);
     if (r === null || !c) return;
-    const price = +(r * s.inst.tickSize).toFixed(10);
     const now = Date.now();
     const best = s.book;
     const base = { symbol: s.id, qty, reduceOnly: false, postOnly: false, tif: 'GTC' as const };
-    const off = Math.max(0, Math.round(clickOff)) * s.inst.tickSize;
+    const px = (pi: number) => +(pi * s.inst.tickSize).toFixed(10);
     /** single-click move: an existing working order of the same side and type is replaced (cancel + new; queue position is lost, as on an exchange) */
     const replaceSame = (side: 'buy' | 'sell', kind: 'limit' | 'stop') => {
       if (!oneClickMove) return;
       for (const o of paper.orders)
         if (o.symbol === s.id && o.side === side && (kind === 'limit' ? o.type === 'limit' : o.type === 'stop' || o.type === 'stop-limit') && ['working', 'partial', 'pending-trigger'].includes(o.status) && !o.parentId) paper.cancel(o.id, now, 'single-click move');
     };
-    if (c === 'bid' || c === 'curBid' || c === 'psBid' || c === 'recBid' || c === 'volBid') {
-      // below market → buy limit (offset further below by the click offset); above → buy stop
-      if (r <= best.bestAsk - 1) (replaceSame('buy', 'limit'), paper.place({ ...base, side: 'buy', type: 'limit', price: +(price - off).toFixed(10) }, best, now));
-      else (replaceSame('buy', 'stop'), paper.place({ ...base, side: 'buy', type: 'stop', stopPx: price }, best, now));
-    } else if (c === 'ask' || c === 'curAsk' || c === 'psAsk' || c === 'recAsk' || c === 'volAsk') {
-      if (r >= best.bestBid + 1) (replaceSame('sell', 'limit'), paper.place({ ...base, side: 'sell', type: 'limit', price: +(price + off).toFixed(10) }, best, now));
-      else (replaceSame('sell', 'stop'), paper.place({ ...base, side: 'sell', type: 'stop', stopPx: price }, best, now));
+    const side = ['bid', 'curBid', 'psBid', 'recBid', 'volBid'].includes(c) ? 'buy' : ['ask', 'curAsk', 'psAsk', 'recAsk', 'volAsk'].includes(c) ? 'sell' : null;
+    if (side) {
+      const o = best.ready ? ladderOrder(side, r, group, best.bestBid, best.bestAsk, Math.max(0, Math.round(clickOff))) : null;
+      if (!o) return;
+      replaceSame(side, o.type);
+      paper.place({ ...base, side, type: o.type, ...(o.type === 'limit' ? { price: px(o.pi) } : { stopPx: px(o.pi) }) }, best, now);
     } else if (c === 'orders' || c === 'price') {
-      for (const o of paper.orders) if (o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status) && Math.abs((o.price ?? o.stopPx ?? 0) - price) < s.inst.tickSize * group) paper.cancel(o.id, now, 'ladder click');
+      const live = paper.orders.filter((o) => o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status));
+      for (const o of ordersInRow(live, s.inst.tickSize, r, group)) paper.cancel(o.id, now, 'ladder click');
     }
     poke();
   };
