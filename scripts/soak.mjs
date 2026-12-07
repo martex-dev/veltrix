@@ -6,14 +6,15 @@
  * --app <dir>  run the packaged build from another folder (e.g. a copy, so release/ can be rebuilt meanwhile)
  * --heavy      also open the Multibook workspace (Binance+Bybit+OKX perps aggregated, Coinbase) so several
  *              venues stream at once
+ * --minimised  keep the window out of the way (nothing is drawn, so `busy` excludes drawing)
  *
  * Every 30 s (5 min for runs over 2 h) it forces a GC, then samples (over CDP) the renderer's retained JS heap, DOM node count, event listeners and
  * the main thread's busy fraction (Performance.getMetrics TaskDuration delta), plus trade-store
- * and heatmap sizes of every live session. Appends each sample to release/soak-<timestamp>.csv (an interrupted run keeps its rows) and prints a
+ * and heatmap sizes of every live session and (Windows) the renderer's private memory. Appends each sample to release/soak-<timestamp>.csv (an interrupted run keeps its rows) and prints a
  * summary with the heap growth rate (linear fit over the second half, after warm-up).
  * Uses a throw-away profile; needs internet. No dependencies.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,7 +61,16 @@ ws.onmessage = (m) => {
   if (d.id && pend.has(d.id)) (pend.get(d.id)(d), pend.delete(d.id));
 };
 await new Promise((r) => (ws.onopen = r));
-const send = (method, params = {}) => new Promise((r) => (pend.set(++id, r), ws.send(JSON.stringify({ id, method, params }))));
+// the app going away (closed by hand, crash) ends the run: say so and still print the summary
+let closed = false;
+proc.on('exit', (code, sig) => ((closed = true), finishing || console.log(`[soak] the app exited (code ${code}, signal ${sig})`)));
+let finishing = false;
+ws.onclose = () => {
+  closed = true;
+  for (const r of pend.values()) r({});
+  pend.clear();
+};
+const send = (method, params = {}) => new Promise((r) => (closed ? r({}) : (pend.set(++id, r), ws.send(JSON.stringify({ id, method, params })))));
 const evalJ = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
 await send('Performance.enable');
 if (heavy) {
@@ -72,6 +82,20 @@ if (heavy) {
   console.log('[soak] heavy mode: Multibook workspace opened');
 }
 
+// the renderer's private memory: typed arrays (trade store, heatmap) and browser objects are outside the JS heap
+const rendererMB = () => {
+  if (process.platform !== 'win32') return '';
+  try {
+    return +execFileSync('powershell', ['-NoProfile', '-Command', `[int]((Get-CimInstance Win32_Process -Filter "ParentProcessId=${proc.pid}" | Where-Object { $_.CommandLine -match 'type=renderer' } | Measure-Object PrivatePageCount -Sum).Sum / 1MB)`], { encoding: 'utf8', timeout: 20_000 });
+  } catch {
+    return '';
+  }
+};
+if (process.argv.includes('--minimised')) {
+  const w = (await send('Browser.getWindowForTarget')).result;
+  if (w) await send('Browser.setWindowBounds', { windowId: w.windowId, bounds: { windowState: 'minimized' } });
+}
+
 const rows = [];
 let out = '';
 const t0 = Date.now();
@@ -79,8 +103,9 @@ let lastTask = NaN,
   lastT = NaN;
 const end = t0 + minutes * 60_000;
 console.log(`[soak] ${minutes} min, ${packaged ? 'packaged build ' + appDir : 'electron + dist'}${heavy ? ', heavy' : ''}, sampling every ${minutes > 120 ? 300 : 30} s`);
-while (Date.now() < end) {
-  await sleep(Math.min(minutes > 120 ? 300_000 : 30_000, Math.max(0, end - Date.now())));
+while (Date.now() < end && !closed) {
+  for (const due = Date.now() + Math.min(minutes > 120 ? 300_000 : 30_000, Math.max(0, end - Date.now())); Date.now() < due && !closed; ) await sleep(Math.min(1000, Math.max(1, due - Date.now())));
+  if (closed) break;
   // collect garbage first so the heap figure is what is retained, not what is waiting for GC
   await send('HeapProfiler.collectGarbage');
   const m = Object.fromEntries(((await send('Performance.getMetrics')).result?.metrics ?? []).map((x) => [x.name, x.value]));
@@ -88,8 +113,10 @@ while (Date.now() < end) {
   const busy = isFinite(lastTask) ? (m.TaskDuration - lastTask) / ((now - lastT) / 1000) : NaN;
   lastTask = m.TaskDuration;
   lastT = now;
-  const app = await evalJ(`(() => { const ss = window.__veltrixShared?.sessions?.all() ?? []; return { sessions: ss.length, trades: ss.reduce((a, s) => a + s.store.length, 0), heat: ss.reduce((a, s) => a + s.heat.length, 0) }; })()`);
-  const row = { min: +((now - t0) / 60000).toFixed(1), heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: m.Nodes, listeners: m.JSEventListeners, busy: +busy.toFixed(3), ...app };
+  const app = await evalJ(`(() => { const ss = window.__veltrixShared?.sessions?.all() ?? []; return { sessions: ss.length, trades: ss.reduce((a, s) => a + s.store.length, 0), heat: ss.reduce((a, s) => a + s.heat.length, 0), heatMB: +(ss.reduce((a, s) => a + s.heat.bytes, 0) / 1048576).toFixed(1) }; })()`);
+  const procMB = rendererMB();
+  if (closed || !app) break;
+  const row = { min: +((now - t0) / 60000).toFixed(1), heapMB: +(m.JSHeapUsedSize / 1048576).toFixed(1), nodes: m.Nodes, listeners: m.JSEventListeners, busy: +busy.toFixed(3), ...app, procMB };
   rows.push(row);
   // append as we go, so an interrupted run still leaves its samples
   if (!out) {
@@ -100,6 +127,9 @@ while (Date.now() < end) {
   fs.appendFileSync(out, Object.values(row).join(',') + '\n');
   console.log(`[soak] ${JSON.stringify(row)}`);
 }
+if (closed) console.log(`[soak] ENDED EARLY at ${((Date.now() - t0) / 60000).toFixed(1)} of ${minutes} min: the app was closed or crashed`);
+const early = closed;
+finishing = true;
 ws.close();
 proc.kill();
 try {
@@ -108,6 +138,7 @@ try {
   /* locked for a moment */
 }
 
+if (!rows.length) process.exit(2);
 // heap growth: least-squares slope over the second half (after warm-up/backfill)
 const half = rows.slice(Math.floor(rows.length / 2));
 const n = half.length;
@@ -118,3 +149,4 @@ const busyVals = rows.map((r) => r.busy).filter(isFinite);
 console.log(
   `[soak] done: heap ${rows[0].heapMB} → ${rows[rows.length - 1].heapMB} MB, second-half slope ${slope.toFixed(2)} MB/min, DOM nodes ${rows[0].nodes} → ${rows[rows.length - 1].nodes}, listeners ${rows[0].listeners} → ${rows[rows.length - 1].listeners}, main-thread busy avg ${(busyVals.reduce((a, b) => a + b, 0) / Math.max(1, busyVals.length)).toFixed(2)} s/s, max ${Math.max(...busyVals).toFixed(2)} · ${path.relative(ROOT, out)}`,
 );
+process.exit(early ? 2 : 0);

@@ -1,9 +1,10 @@
 /**
  * Render cost per workspace and panel, on the real desktop app with live data.
  *
- *   node scripts/render-cost.mjs [--packaged] [--secs 10] [--only Multibook] [--warm 600] [--profile]
+ *   node scripts/render-cost.mjs [--packaged] [--secs 10] [--only Multibook] [--warm 600] [--at 60,600,1800] [--profile]
  *
  * --warm <s>   seconds of live data to collect before measuring (draw cost grows as the view fills)
+ * --at <s,s>   measure at these times after opening the workspace (a growth curve; overrides --warm)
  * --profile    also print the 15 functions with the most self time (CPU profile while measuring)
  *
  * Starts the app (Electron + dist/, or the portable build with --packaged) with a throw-away
@@ -27,6 +28,7 @@ const packaged = process.argv.includes('--packaged');
 const secs = +arg('--secs', 10);
 const only = arg('--only', '');
 const warm = +arg('--warm', 0);
+const at = arg('--at', '').split(',').filter(Boolean).map(Number);
 const prof = process.argv.includes('--profile');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -86,7 +88,9 @@ console.log(`[render-cost] ${packaged ? 'packaged' : 'electron + dist'} · windo
 const summary = [];
 for (const name of names.filter((n) => !only || n === only)) {
   await evalJ(`[...document.querySelectorAll('.wstab')].find((t) => t.textContent.replace('✕', '').trim() === ${JSON.stringify(name)}).click(); 1`);
-  await sleep(warm ? warm * 1000 : name === 'Multibook' || name === 'Order Flow' ? 25_000 : 15_000); // live data + backfill
+  const opened = Date.now();
+  for (const due of at.length ? at : [warm || (name === 'Multibook' || name === 'Order Flow' ? 25 : 15)]) {
+  await sleep(Math.max(0, opened + due * 1000 - Date.now())); // live data + backfill
   const vis = await evalJ('document.visibilityState');
   const r0 = await evalJ('window.__veltrixRender()');
   const m0 = await metrics();
@@ -111,8 +115,8 @@ for (const name of names.filter((n) => !only || n === only)) {
     .filter((x) => x.fps > 0)
     .sort((a, b) => b.ms - a.ms);
   const draw = rows.reduce((a, r) => a + r.ms, 0);
-  summary.push({ name, busy, script, draw });
-  console.log(`\n${name} (${vis}): main thread ${(busy * 100).toFixed(1)} % busy (script ${(script * 100).toFixed(1)} %), canvas draws ${draw.toFixed(0)} ms/s`);
+  summary.push({ name: at.length ? `${name} @${due}s` : name, busy, script, draw });
+  console.log(`\n${name} @${Math.round((t0 - opened) / 1000)} s (${vis}): main thread ${(busy * 100).toFixed(1)} % busy (script ${(script * 100).toFixed(1)} %), canvas draws ${draw.toFixed(0)} ms/s`);
   for (const r of rows) console.log(`  ${r.ms.toFixed(1).padStart(7)} ms/s ${r.fps.toFixed(1).padStart(5)} fps  ${r.p}`);
   if (profile) {
     const byId = new Map(profile.nodes.map((n) => [n.id, n]));
@@ -125,6 +129,7 @@ for (const name of names.filter((n) => !only || n === only)) {
     const tot = [...self.values()].reduce((a, b) => a + b, 0);
     console.log('  self time:');
     [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).forEach(([k, v]) => console.log(`   ${((v / tot) * 100).toFixed(1).padStart(5)} %  ${k}`));
+  }
   }
 }
 console.log('\n[render-cost] summary: ' + summary.map((s) => `${s.name} ${(s.busy * 100).toFixed(0)} %`).join(' · '));
