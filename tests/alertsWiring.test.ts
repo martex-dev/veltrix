@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 
 const hooks = vi.hoisted(() => ({ trade: new Set<any>(), mark: new Set<any>(), flow: new Set<any>(), tape: new Set<any>() }));
-vi.mock('../src/data/session', () => ({ sessionHooks: hooks }));
+vi.mock('../src/data/session', () => ({ sessionHooks: hooks, sessions: { acquire: async () => ({}), release: () => {} } }));
 vi.mock('../src/data/binance', () => ({ klines: async () => [] }));
 vi.mock('../src/ui/components/common', () => ({ useToasts: { getState: () => ({ push: () => {} }) } }));
 
