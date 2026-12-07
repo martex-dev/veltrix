@@ -796,3 +796,32 @@ table.t tr.marked th,
 table.t tr.marked td {
   background: rgba(245, 181, 68, 0.1);
 }
+
+dialog.ask {
+  margin: 18vh auto auto;
+  min-width: 320px;
+  padding: 14px;
+  color: var(--tx);
+  background: var(--bg2);
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  box-shadow: 0 18px 60px #000a;
+}
+dialog.ask::backdrop {
+  background: #0008;
+}
+dialog.ask label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+dialog.ask input {
+  width: 100%;
+}
+dialog.ask .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

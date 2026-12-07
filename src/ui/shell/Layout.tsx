@@ -49,6 +49,7 @@ let dragPid: string | null = null;
 
 function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; panels: Record<string, PanelState> }) {
   const { activateTab, closePanel, movePanel, updatePanel, addPanel } = useWS.getState();
+  const links = useWS((s) => s.links);
   const [zone, setZone] = useState<null | 'center' | 'left' | 'right' | 'top' | 'bottom'>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; pid?: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -88,7 +89,7 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
           const p = panels[pid];
           if (!p) return null;
           const def = PANEL_BY_TYPE[p.type];
-          const sym = def?.symbolKind === 'instrument' ? (p.link ? useWS.getState().links[p.link] : p.symbol)?.split(':')[1] : def?.symbolKind === 'currency' ? p.settings.cur ?? 'BTC' : '';
+          const sym = def?.symbolKind === 'instrument' ? (p.link ? links[p.link] : p.symbol)?.split(':')[1] : def?.symbolKind === 'currency' ? p.settings.cur ?? 'BTC' : '';
           return (
             <div
               key={pid}

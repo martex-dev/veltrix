@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, type Workspace } from '../../workspace/store';
-import { COMMANDS, runCommandLine, resolveSymbol } from '../../workspace/commands';
+import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, onPopoutSymbol, type Workspace } from '../../workspace/store';
+import { COMMANDS, runCommandLine, resolveSymbol, searchCommands } from '../../workspace/commands';
 import { Node, PanelHost } from './Layout';
 import { Toasts, useToasts, allInstruments, SymbolPicker } from '../components/common';
+import { askText } from '../components/askText';
+import { loadInstruments } from '../../data/binance';
+import { VENUE_SHORT, venueOf } from '../../data/instruments';
 import { provenance } from '../../data/provenance';
 import { sessions } from '../../data/session';
 import { paper } from '../../paper/instance';
@@ -28,7 +31,7 @@ function CommandLine() {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (e.key === '`' || (e.key === '/' && !(e.target as HTMLElement)?.closest('input,textarea'))) {
+      if ((e.key === '`' || e.key === '/') && !(e.target as HTMLElement)?.closest?.('input,textarea,select')) {
         e.preventDefault();
         ref.current?.focus();
       }
@@ -43,6 +46,7 @@ function CommandLine() {
         ref={ref}
         value={v}
         placeholder="ETHUSDT FP · OMON BTC · HM · BT · WEI · HELP"
+        onFocus={() => void Promise.allSettled([loadInstruments('perp'), loadInstruments('spot')])} // to recognise mistyped symbols
         onChange={(e) => (setV(e.target.value), setErr(''))}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -50,7 +54,7 @@ function CommandLine() {
             if (r) setErr(r);
             else setV('');
           }
-          if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
+          if (e.key === 'Escape') (setErr(''), (e.target as HTMLInputElement).blur());
         }}
       />
       {err && (
@@ -85,15 +89,20 @@ function Palette() {
       for (const r of recent.slice(0, 6)) out.push({ k: r, t: 'Recent', d: '', g: 'Recent', run: () => runCommandLine(r) });
       for (const f of favs) {
         const c = COMMANDS.find((x) => x.key === f);
-        if (c) out.push({ k: c.key, t: c.title, d: c.desc, g: 'Favourites', run: () => c.run() });
+        if (c) out.push({ k: c.key, t: c.title, d: c.desc, g: 'Favourites', run: () => runCommandLine(c.key) });
       }
     }
-    for (const c of COMMANDS) if (!Q || c.key.includes(Q) || c.title.toUpperCase().includes(Q) || c.desc.toUpperCase().includes(Q)) out.push({ k: c.key, t: c.title, d: c.group, g: 'Functions', run: () => c.run() });
+    for (const c of searchCommands(Q)) out.push({ k: c.key, t: c.title, d: c.group, g: 'Functions', run: () => runCommandLine(c.key) });
     for (const w of st.workspaces) if (!Q || w.name.toUpperCase().includes(Q)) out.push({ k: 'WS', t: w.name, d: 'switch workspace', g: 'Workspaces', run: () => st.setActive(w.id) });
-    if (Q.length >= 2) for (const i of inst.filter((i) => i.symbol.startsWith(Q) || i.base === Q).slice(0, 12)) out.push({ k: i.type === 'perp' ? 'PERP' : 'SPOT', t: i.symbol, d: 'set link group 1', g: 'Instruments', run: () => st.setLink(1, i.id) });
+    if (Q.length >= 2) for (const i of inst.filter((i) => i.symbol.startsWith(Q) || i.base === Q).slice(0, 12)) out.push({ k: VENUE_SHORT[venueOf(i.id)], t: i.symbol, d: 'set link group 1', g: 'Instruments', run: () => st.setLink(1, i.id) });
     if (Q.includes(' ')) out.unshift({ k: '⏎', t: `Run "${Q}"`, d: 'command line', g: 'Command', run: () => runCommandLine(Q) });
     return out.slice(0, 80);
   }, [q, inst, recent, favs]);
+  // keep the keyboard selection in view
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector('.it.sel')?.scrollIntoView({ block: 'nearest' }); // newer browsers return a promise: not a clean-up
+  }, [sel, items]);
   if (!open) return null;
   const run = (i: number) => {
     const it = items[i];
@@ -117,13 +126,13 @@ function Palette() {
             if (e.key === 'Escape') setOpen(false);
           }}
         />
-        <div className="items">
+        <div className="items" ref={listRef}>
           {items.map((it, i) => {
             const head = it.g !== lastG ? ((lastG = it.g), <div className="grp" key={'g' + i}>{it.g}</div>) : null;
             return (
               <div key={i}>
                 {head}
-                <div className={'it' + (i === sel ? ' sel' : '')} onMouseEnter={() => setSel(i)} onClick={() => run(i)}>
+                <div className={'it' + (i === sel ? ' sel' : '')} onMouseMove={() => sel !== i && setSel(i)} onClick={() => run(i)}>
                   <span className="k">{it.k}</span>
                   <span>{it.t}</span>
                   <span className="d">{it.d}</span>
@@ -181,7 +190,9 @@ function StatusBar() {
 }
 
 function WsTabs() {
-  const { workspaces, active, setActive, addWorkspace, removeWorkspace, renameWorkspace, importWorkspace } = useWS();
+  const workspaces = useWS((s) => s.workspaces);
+  const active = useWS((s) => s.active);
+  const { setActive, addWorkspace, removeWorkspace, renameWorkspace, importWorkspace } = useWS.getState();
   const [menu, setMenu] = useState(false);
   return (
     <div className="wstabs" role="tablist" aria-label="Workspaces">
@@ -194,11 +205,8 @@ function WsTabs() {
           tabIndex={0}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setActive(w.id))}
           onClick={() => setActive(w.id)}
-          onDoubleClick={() => {
-            const n = prompt('Rename workspace', w.name);
-            if (n) renameWorkspace(w.id, n);
-          }}
-          title={`Alt+${i + 1} · double-click to rename`}
+          onDoubleClick={() => void askText('Rename workspace', w.name, 40).then((n) => n && renameWorkspace(w.id, n))}
+          title={`${i < 9 ? `Alt+${i + 1} · ` : ''}double-click to rename`}
         >
           {w.name}
           {workspaces.length > 1 && w.id === active && (
@@ -279,7 +287,10 @@ function LinkBar() {
 }
 
 export default function App() {
-  const { workspaces, active, setPalette } = useWS();
+  // selected slices only: the store also carries the crosshair, which changes with every mouse move
+  const workspaces = useWS((s) => s.workspaces);
+  const active = useWS((s) => s.active);
+  const setPalette = useWS((s) => s.setPalette);
   const ws = workspaces.find((w) => w.id === active) ?? workspaces[0];
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -323,9 +334,10 @@ export default function App() {
 /** stand-alone panel window (multi-monitor pop-out); settings edits stay local to the window */
 export function PopoutApp({ type, symbol, settings, shared }: { type: string; symbol: string; settings: any; shared?: boolean }) {
   const [p, setP] = useState(() => ({ id: 'popout', type, link: 0 as const, symbol: resolveSymbol(symbol) ?? symbol, settings }));
+  useEffect(() => onPopoutSymbol((id) => setP((x) => ({ ...x, symbol: id }))), []);
   useEffect(() => {
-    document.title = `VELTRIX · ${type.toUpperCase()} · ${symbol}${shared ? '' : ' · own connection'}`;
-  }, [type, symbol, shared]);
+    document.title = `VELTRIX · ${type.toUpperCase()} · ${p.symbol}${shared ? '' : ' · own connection'}`;
+  }, [type, p.symbol, shared]);
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div className="tabs" style={{ borderRadius: 0 }}>
