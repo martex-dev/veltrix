@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSetting, useVersion } from '../hooks';
-import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, ticks, timeTicks, vline } from '../canvas/draw';
+import { useCanvas, useLinkedCrosshair, useRaf, useSetting, useVersion } from '../hooks';
+import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, timeTicks, vline } from '../canvas/draw';
+import { padRange, panRange, priceScale, priceTicks, zoomRange } from '../canvas/priceScale';
+import { barAt, indexOfTime, mergeBars, timeOfIndex } from '../../engines/timeIndex';
 import { STUDIES, heikinAshi } from '../../engines/indicators';
 import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
 import { bigTrades } from '../../engines/tape';
@@ -13,7 +15,8 @@ import { klineSymbol } from '../../data/instruments';
 import { ReconnectingWS } from '../../data/ws';
 import { provenance } from '../../data/provenance';
 import type { Candle } from '../../core/types';
-import { fmtPrice, fmtSize, fmtDateTime } from '../../core/format';
+import { fmtPrice, fmtPx, fmtSize, fmtDateTime } from '../../core/format';
+import { askText } from '../components/askText';
 import { Badge, Check, DataTable, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
@@ -28,7 +31,7 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** ids of line-cross alerts attached to this drawing (comma-separated: channels have two) */ alertId?: string; /** channel: edge offsets (price) frozen when its alert was created */ edge?: { up: number; dn: number } };
+type Drawing = { /** instrument it was drawn on (older drawings: any) */ sym?: string; kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** ids of line-cross alerts attached to this drawing (comma-separated: channels have two) */ alertId?: string; /** channel: edge offsets (price) frozen when its alert was created */ edge?: { up: number; dn: number } };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
@@ -61,7 +64,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
   // drawing editing: selected index; geometry of the last frame for hit-testing
   const [sel, setSel] = useState<number | null>(null);
-  const geo = useRef<{ X: (i: number) => number; Y: (p: number) => number; idxOfT: (t: number) => number; plotW: number } | null>(null);
+  const geo = useRef<{ X: (i: number) => number; Y: (p: number) => number; idxOfT: (t: number) => number; plotW: number; mainH: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [vfl, setVfl] = useState('ema(close, 9) - ema(close, 21)');
   const [vflErr, setVflErr] = useState<string | null>(null);
@@ -79,21 +82,55 @@ export default function ChartPanel({ p, update }: PanelProps) {
     let alive = true;
     setErr('');
     data.current = [];
+    ver.current++; // the previous instrument's candles must not stay on screen
     setCandles([]);
+    setSel(null);
     const { v, symbol: sym } = parseId(symbol);
     const key = `${symbol}:kline:${interval}`;
     provenance.register({ key, source: 'REST klines + WS kline stream', exchange: v === 'spot' ? 'Binance Spot' : 'Binance USD-M', instrument: sym, dataType: `OHLCV ${interval} (+ taker-buy volume)`, kind: 'live', tsPrecision: 'ms', updateFrequency: 'live (≈250 ms)', coverage: 'history via REST (up to 3000 bars here)', limitations: ['bar delta/CVD uses exchange-reported taker-buy volume per bar'] });
-    klinesHistory(symbol, interval, interval === '1m' ? 3000 : 2000)
-      .then((c) => {
-        if (!alive) return;
-        data.current = c;
-        ver.current++;
-        setCandles(c);
-      })
-      .catch((e) => alive && setErr(String(e.message ?? e)));
+    const ivl = INTERVAL_MS[interval] ?? 60_000;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const loadAll = () =>
+      klinesHistory(symbol, interval, interval === '1m' ? 3000 : 2000)
+        .then((c) => {
+          if (!alive) return;
+          data.current = c;
+          ver.current++;
+          setErr('');
+          setCandles(c);
+        })
+        .catch((e) => {
+          if (!alive) return;
+          setErr(`${e.message ?? e} (retrying)`);
+          retry = setTimeout(loadAll, 15_000);
+        });
+    loadAll();
+    // after a lost connection or a sleeping computer, fetch the bars that were missed
+    let filling = false;
+    const fillGap = () => {
+      const arr = data.current;
+      if (!arr.length || filling) return;
+      filling = true;
+      const missing = Math.ceil((Date.now() - arr[arr.length - 1].t) / ivl) + 2;
+      klinesHistory(symbol, interval, Math.min(3000, missing))
+        .then((c) => {
+          if (!alive) return;
+          const before = data.current.length;
+          data.current = mergeBars(data.current, c);
+          if (!view.current.follow) view.current.offset += data.current.length - before;
+          ver.current++;
+        })
+        .catch(() => {}) // tried again with the next gap or reconnect
+        .finally(() => (filling = false));
+    };
+    let opened = false;
     const base = v === 'spot' ? 'wss://stream.binance.com:9443/ws/' : `${PERP_MARKET_WS}/ws/`;
     const ws = new ReconnectingWS({
       urls: [`${base}${sym.toLowerCase()}@kline_${interval}`],
+      onOpen: () => {
+        if (opened) fillGap();
+        opened = true;
+      },
       onMessage: (m, recv) => {
         const k = m.k;
         if (!k) return;
@@ -103,13 +140,18 @@ export default function ChartPanel({ p, update }: PanelProps) {
         if (!arr.length) return;
         const last = arr[arr.length - 1];
         if (last.t === c.t) arr[arr.length - 1] = c;
-        else if (c.t > last.t) arr.push(c);
+        else if (c.t > last.t + ivl * 1.5) return fillGap();
+        else if (c.t > last.t) {
+          arr.push(c);
+          if (!view.current.follow) view.current.offset++; // a chart panned into the past stays where it is
+        }
         ver.current++;
       },
     });
     ws.connect();
     return () => {
       alive = false;
+      clearTimeout(retry);
       ws.close();
     };
   }, [symbol, interval]);
@@ -160,6 +202,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     },
     20,
   );
+  useLinkedCrosshair(linkG, p.id, poke);
   useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel]);
 
   function draw() {
@@ -178,7 +221,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const n = bars.length;
     const nVis = Math.floor(plotW / V.barW);
     if (V.follow) V.offset = -3;
-    const lastIdx = Math.min(n - 1, Math.round(n - 1 - V.offset));
+    // another interval or chart type may have far fewer bars than the one that was panned
+    V.offset = Math.max(-50, Math.min(n - 2, V.offset));
+    const lastIdx = Math.max(0, Math.min(n - 1, Math.round(n - 1 - V.offset)));
     const firstIdx = Math.max(0, lastIdx - nVis + 1);
     const X = (i: number) => plotW - (n - 1 - V.offset - i + 0.5) * V.barW;
     // y range
@@ -197,21 +242,14 @@ export default function ChartPanel({ p, update }: PanelProps) {
                 lo = Math.min(lo, s[i]);
                 hi = Math.max(hi, s[i]);
               }
-      const pad = (hi - lo) * 0.06;
-      V.yLo = lo - pad;
-      V.yHi = hi + pad;
+      const r = padRange({ lo, hi }, log);
+      V.yLo = r.lo;
+      V.yHi = r.hi;
     }
-    const f = (v: number) => (log ? Math.log(v) : v);
-    const fy0 = f(V.yLo),
-      fy1 = f(V.yHi);
-    const Y = (v: number) => mainH - ((f(v) - fy0) / (fy1 - fy0)) * mainH;
-    const PY = (y: number) => {
-      const fv = fy0 + ((mainH - y) / mainH) * (fy1 - fy0);
-      return log ? Math.exp(fv) : fv;
-    };
+    const { Y, P: PY } = priceScale({ lo: V.yLo, hi: V.yHi }, mainH, log);
     const { tick } = { tick: Math.pow(10, Math.floor(Math.log10(Math.max(1e-9, (V.yHi - V.yLo) / 1000)))) };
     // grid
-    const yt = ticks(V.yLo, V.yHi, mainH / 50);
+    const yt = priceTicks({ lo: V.yLo, hi: V.yHi }, mainH / 50, log);
     for (const t of yt.ticks) hline(ctx, Y(t), 0, plotW, C.grid);
     const tt = timeTicks(bars[firstIdx].t, bars[lastIdx].t, plotW / 110);
     const tIndex = (t: number) => {
@@ -361,12 +399,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
     }
     ctx.lineWidth = 1;
     // drawings
-    const idxOfT = (t: number) => tIndex(t) + (t - bars[Math.min(n - 1, tIndex(t))].t) / (INTERVAL_MS[interval] ?? 60000);
-    geo.current = { X, Y, idxOfT, plotW };
+    const idxOfT = (t: number) => indexOfTime(bars, t, INTERVAL_MS[interval] ?? 60000);
+    geo.current = { X, Y, idxOfT, plotW, mainH };
     const placed = V.move ? drawings.map((d, i) => (i === V.move!.idx ? V.move!.draft : d)) : drawings;
     const all = [...placed, ...(V.pending ? [V.pending] : [])];
     // selection handles
-    if (sel !== null && placed[sel]) {
+    const shown = (d: Drawing) => !d.sym || d.sym === chosen;
+    if (sel !== null && placed[sel] && shown(placed[sel])) {
       const d = placed[sel];
       ctx.fillStyle = '#fff';
       for (const [t, pp] of [[d.t1, d.p1], ...(d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
@@ -376,6 +415,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
     }
     for (const d of all) {
+      if (!shown(d)) continue;
       const x1 = X(idxOfT(d.t1)),
         y1 = Y(d.p1);
       ctx.strokeStyle = d.color ?? C.acc2;
@@ -404,7 +444,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
       if (d.kind === 'avwap') {
         // anchored VWAP from the bar containing t1 (typical-price weighting), ±1σ / ±2σ bands
-        const ai = Math.min(n - 1, tIndex(d.t1));
+        const ai = Math.max(0, Math.min(n - 1, Math.round(idxOfT(d.t1)))); // the bar under the click
         const r = vwapSeries(bars.map((b) => b.t), bars.map((b) => b.h), bars.map((b) => b.l), bars.map((b) => b.c), bars.map((b) => b.v), { anchor: bars[ai].t });
         for (const [k, col, w] of [[0, '#ff6fa8', 1.6], [1, 'rgba(255,111,168,0.55)', 1], [-1, 'rgba(255,111,168,0.55)', 1], [2, 'rgba(255,111,168,0.3)', 1], [-2, 'rgba(255,111,168,0.3)', 1]] as const) {
           ctx.strokeStyle = col;
@@ -458,22 +498,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.fillStyle = C.vio;
           ctx.font = `9.5px ${MONO}`;
           ctx.textAlign = 'left';
-          ctx.fillText(`ext ${lv} ${pv.toFixed(2)}`, Math.max(x1, x2) + 2, Y(pv) - 3);
+          ctx.fillText(`ext ${lv} ${fmtPx(pv)}`, Math.max(x1, x2) + 2, Y(pv) - 3);
         }
       } else if (d.kind === 'channel') {
         // parallel channel: the drawn line is the axis; width = largest high above / low below it between the points
-        const i1 = Math.min(n - 1, tIndex(Math.min(d.t1, d.t2))),
-          i2 = Math.min(n - 1, tIndex(Math.max(d.t1, d.t2)));
         const slope = d.t2 !== d.t1 ? (d.p2 - d.p1) / (d.t2 - d.t1) : 0;
         const at = (t: number) => d.p1 + slope * (t - d.t1);
-        let up = 0,
-          dn = 0;
-        if (d.edge) ((up = d.edge.up), (dn = d.edge.dn)); // width frozen by an attached alert
-        else
-          for (let i = i1; i <= i2; i++) {
-            up = Math.max(up, bars[i].h - at(bars[i].t));
-            dn = Math.max(dn, at(bars[i].t) - bars[i].l);
-          }
+        const { up, dn } = d.edge ?? channelEdges(d); // width frozen by an attached alert, or fitted
         const tEnd = toData(plotW - 1, 0)?.t ?? d.t2;
         const xEnd = X(idxOfT(tEnd));
         const edgeCol = d.color ?? C.acc2;
@@ -523,7 +554,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.fillStyle = C.acc2;
           ctx.font = `9.5px ${MONO}`;
           ctx.textAlign = 'left';
-          ctx.fillText(`${lv} ${pv.toFixed(2)}`, Math.min(x1, x2) + 2, Y(pv) - 3);
+          ctx.fillText(`${lv} ${fmtPx(pv)}`, Math.min(x1, x2) + 2, Y(pv) - 3);
         }
       }
     }
@@ -643,8 +674,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
     } else {
       const xc = linkG ? useWS.getState().crosshair[linkG] : null;
       if (xc && xc.src !== p.id) {
-        const i = tIndex(xc.t);
-        if (i >= firstIdx && i <= lastIdx) vline(ctx, X(i), 0, h - timeH, 'rgba(245,181,68,0.5)', [2, 3]);
+        const i = barAt(bars, xc.t); // the bar that contains that moment
+        if (xc.t >= bars[0].t && i >= firstIdx && i <= lastIdx) vline(ctx, X(i), 0, h - timeH, 'rgba(245,181,68,0.5)', [2, 3]);
       }
     }
     const b = bars[li];
@@ -679,12 +710,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const n = bars.length;
     const plotW = ci.w - AXIS_W;
     const fi = n - 1 - V.offset - (plotW - x) / V.barW + 0.5;
-    const i = Math.max(0, Math.min(n - 1, Math.floor(fi)));
     const subs = derived.current.out.filter((o) => o.pane === 'sub').length;
     const mainH = ci.h - 18 - subs * (subs ? Math.min(110, (ci.h - 18) * 0.18) : 0);
-    const f = (v: number) => (log ? Math.log(v) : v);
-    const fv = f(V.yLo) + ((mainH - y) / mainH) * (f(V.yHi) - f(V.yLo));
-    return { t: bars[i].t + (fi - i) * (INTERVAL_MS[interval] ?? 60000), p: log ? Math.exp(fv) : fv };
+    return { t: timeOfIndex(bars, fi, INTERVAL_MS[interval] ?? 60000), p: priceScale({ lo: V.yLo, hi: V.yHi }, mainH, log).P(y) };
   };
   /** index of the drawing under (x, y) in canvas pixels, using the last frame's geometry */
   const hitTest = (x: number, y: number): number | null => {
@@ -698,6 +726,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     };
     for (let i = drawings.length - 1; i >= 0; i--) {
       const d = drawings[i];
+      if (d.sym && d.sym !== chosen) continue;
       const x1 = g.X(g.idxOfT(d.t1)),
         y1 = g.Y(d.p1);
       if (d.kind === 'hline' && Math.abs(y - y1) <= 6) return i;
@@ -716,7 +745,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   };
   /** the alert lines a drawing defines: a horizontal line, a trend ray, or a channel's two edges */
   const alertLinesOf = (d: Drawing): { line: AlertLine; note: string }[] => {
-    if (d.kind === 'hline') return [{ line: { kind: 'hline', t1: d.t1, p1: d.p1 }, note: `line at ${fmtPrice(d.p1, 0.01)}` }];
+    if (d.kind === 'hline') return [{ line: { kind: 'hline', t1: d.t1, p1: d.p1 }, note: `line at ${fmtPx(d.p1)}` }];
     if (d.kind === 'trend') return [{ line: { kind: 'ray', t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2 }, note: 'trend line' }];
     if (d.kind === 'channel' && d.t2 !== undefined && d.p2 !== undefined) {
       const e = d.edge ?? channelEdges(d);
@@ -727,7 +756,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     }
     return [];
   };
-  /** same fit as the drawing code: largest high above / low below the axis between the two points */
+  /** channel width: largest high above / low below the axis between the two points */
   const channelEdges = (d: Drawing) => {
     const bars = derived.current.bars;
     if (!bars.length || d.t2 === undefined || d.p2 === undefined) return { up: 0, dn: 0 };
@@ -791,15 +820,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
     }
     if (tool !== 'none') {
       const d = toData(x, y);
-      if (!d) return;
+      if (!d || y > (geo.current?.mainH ?? Infinity)) return; // drawings live in the price pane
       if (tool === 'hline' || tool === 'avwap') {
-        setDrawings([...drawings, { kind: tool, t1: d.t, p1: d.p }]);
+        setDrawings([...drawings, { sym: chosen, kind: tool, t1: d.t, p1: d.p }]);
         setTool('none');
       } else if (tool === 'note') {
-        const text = window.prompt('Note text');
-        if (text) setDrawings([...drawings, { kind: 'note', t1: d.t, p1: d.p, text: text.slice(0, 120) }]);
-        setTool('none');
-      } else V.pending = { kind: tool, t1: d.t, p1: d.p, t2: d.t, p2: d.p };
+        e.preventDefault(); // the canvas must not take the focus back from the dialog
+        void askText('Note').then((text) => {
+          if (text) setDrawings([...drawings, { sym: chosen, kind: 'note', t1: d.t, p1: d.p, text }]);
+          setTool('none');
+        });
+      } else V.pending = { sym: chosen, kind: tool, t1: d.t, p1: d.p, t2: d.t, p2: d.p };
       return;
     }
     V.drag = { x: e.clientX, y: e.clientY, off: V.offset, lo: V.yLo, hi: V.yHi, axis: x > (canvas.get()?.w ?? 0) - AXIS_W };
@@ -834,18 +865,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
         dy = e.clientY - V.drag.y;
       if (V.drag.axis) {
         V.yAuto = false;
-        const mid = (V.drag.lo + V.drag.hi) / 2,
-          half = ((V.drag.hi - V.drag.lo) / 2) * Math.exp(dy / 150);
-        V.yLo = mid - half;
-        V.yHi = mid + half;
+        const r = zoomRange({ lo: V.drag.lo, hi: V.drag.hi }, Math.exp(dy / 150), log);
+        V.yLo = r.lo;
+        V.yHi = r.hi;
       } else {
         V.follow = false;
         V.offset = Math.max(-50, V.drag.off + dx / V.barW);
         if (!V.yAuto) {
           const ci = canvas.get();
-          const shift = ((V.drag.hi - V.drag.lo) * dy) / ((ci?.h ?? 400) * 0.8);
-          V.yLo = V.drag.lo + shift;
-          V.yHi = V.drag.hi + shift;
+          const r = panRange({ lo: V.drag.lo, hi: V.drag.hi }, dy / ((ci?.h ?? 400) * 0.8), log);
+          V.yLo = r.lo;
+          V.yHi = r.hi;
         }
       }
     }
@@ -870,9 +900,12 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
     }
     if (V.pending) {
-      setDrawings([...drawings, V.pending]);
+      // a click without a drag draws nothing: keep the tool selected
+      if (V.pending.t2 !== V.pending.t1 || V.pending.p2 !== V.pending.p1) {
+        setDrawings([...drawings, V.pending]);
+        setTool('none');
+      }
       V.pending = null;
-      setTool('none');
     }
     V.drag = null;
   };
@@ -964,15 +997,16 @@ export default function ChartPanel({ p, update }: PanelProps) {
             </button>
           </>
         )}
-        {drawings.length > 0 && (
+        {drawings.some((d) => !d.sym || d.sym === chosen) && (
           <button
             className="ghost"
             onClick={() => {
-              for (const d of drawings) for (const id of alertIds(d)) useAlerts.getState().remove(id);
-              setDrawings([]);
+              const gone = drawings.filter((d) => !d.sym || d.sym === chosen);
+              for (const d of gone) for (const id of alertIds(d)) useAlerts.getState().remove(id);
+              setDrawings(drawings.filter((d) => !gone.includes(d)));
               setSel(null);
             }}
-            title="Clear all drawings (and their alerts)"
+            title="Clear all drawings on this instrument (and their alerts)"
           >
             ✕ draw
           </button>
@@ -1046,7 +1080,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         onMouseDown={onDown}
         onMouseMove={onMove}
         onMouseUp={onUp}
-        onMouseLeave={() => ((mouse.current = null), onUp(), poke())}
+        onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())}
         onDoubleClick={() => ((view.current.follow = true), (view.current.yAuto = true), poke())}
       >
         <canvas ref={canvas.ref} style={{ cursor: tool !== 'none' ? 'copy' : 'crosshair' }} role="img" aria-label={`${ctype} chart of ${symbol} ${interval}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
@@ -1060,7 +1094,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const rows = [];
         for (let i = n - 1; i >= Math.max(0, n - 30); i--) {
           const b = bars[i];
-          rows.push([fmtDateTime(b.t), fmtPrice(b.o, 0.01), fmtPrice(b.h, 0.01), fmtPrice(b.l, 0.01), fmtPrice(b.c, 0.01), fmtSize(b.v), ...series.map((x) => (isFinite(x.v[i]) ? +x.v[i].toPrecision(6) : ''))]);
+          rows.push([fmtDateTime(b.t), fmtPx(b.o), fmtPx(b.h), fmtPx(b.l), fmtPx(b.c), fmtSize(b.v), ...series.map((x) => (isFinite(x.v[i]) ? +x.v[i].toPrecision(6) : ''))]);
         }
         return <DataTable caption={`${symbol} ${interval} ${ctype}: last ${rows.length} of ${n} bars, newest first`} columns={['Time', 'Open', 'High', 'Low', 'Close', 'Volume', ...series.map((x) => x.name)]} rows={rows} />;
       })()}
@@ -1071,11 +1105,11 @@ export default function ChartPanel({ p, update }: PanelProps) {
 function fmtV(v: number) {
   if (!isFinite(v)) return '—';
   const a = Math.abs(v);
-  if (a >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+  if (a >= 1e6) return fmtSize(v);
   if (a >= 1e4) return v.toFixed(0);
   if (a >= 100) return v.toFixed(2);
   if (a >= 1) return v.toFixed(3);
-  return v.toPrecision(3);
+  return fmtPx(v);
 }
 
 /** close-based renko with box = pct of first close; one brick per box move, reversal = 2 boxes */
