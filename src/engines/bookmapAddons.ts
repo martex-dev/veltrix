@@ -250,11 +250,11 @@ export function liquidityChanges(h: HeatmapHistory, t0: number, t1: number, o: {
     refMap: Map<number, number> | null = null,
     refIdx = -1;
   for (let i = Math.max(i0, h.lowerBound(t0)); i < h.length; i++) {
+    if (h.tsAt(i) > t1) break;
     const c = h.col(i);
-    if (c.ts > t1) break;
     // reference column: the latest one at least W older
-    while (j + 1 < i && h.col(j + 1).ts <= c.ts - W) j++;
-    if (h.col(j).ts > c.ts - W) continue;
+    while (j + 1 < i && h.tsAt(j + 1) <= c.ts - W) j++;
+    if (h.tsAt(j) > c.ts - W) continue;
     if (refIdx !== j) (refMap = colMap(j)), (refIdx = j);
     const bb = Math.floor(c.bestBid / bt),
       ba = Math.floor(c.bestAsk / bt);

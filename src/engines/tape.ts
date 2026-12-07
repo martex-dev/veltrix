@@ -9,6 +9,7 @@
  * range and level count. This is a defensible reconstruction but NOT exchange
  * order ids — labelled `reconstructed` in provenance.
  */
+import { quickselect } from './heatRaster';
 import type { Side } from '../core/types';
 
 export interface Print {
@@ -31,13 +32,39 @@ export interface TapeOptions {
   capacity: number;
 }
 
+/** times and signed sizes (buy > 0) of recent trades, in typed arrays: up to 200,000, dropping the older half when full */
+class TapeEvents {
+  n = 0;
+  ts = new Float64Array(1024);
+  q = new Float64Array(1024);
+  push(ts: number, q: number) {
+    if (this.n === this.ts.length) {
+      if (this.n >= 200_000) {
+        this.ts.copyWithin(0, 100_000);
+        this.q.copyWithin(0, 100_000);
+        this.n -= 100_000;
+      } else {
+        const len = Math.min(200_000, this.n * 2);
+        const a = new Float64Array(len),
+          b = new Float64Array(len);
+        a.set(this.ts);
+        b.set(this.q);
+        this.ts = a;
+        this.q = b;
+      }
+    }
+    this.ts[this.n] = ts;
+    this.q[this.n++] = q;
+  }
+}
+
 export class TapeEngine {
   opts: TapeOptions;
   prints: Print[] = [];
   private open: (Print & { _pv: number; _last: number; _px: Set<number> }) | null = null;
   version = 0;
   /** for pace-of-tape */
-  private events: { ts: number; size: number; side: number }[] = [];
+  private events = new TapeEvents();
   /** trade-size distribution for automatic large-trade threshold */
   private sizes: number[] = [];
 
@@ -48,15 +75,14 @@ export class TapeEngine {
   clear() {
     this.prints = [];
     this.open = null;
-    this.events = [];
+    this.events = new TapeEvents();
     this.sizes = [];
     this.version++;
   }
 
   onTrade(ts: number, price: number, size: number, side: Side, venue?: string) {
     const sd = side === 'buy' ? 1 : -1;
-    this.events.push({ ts, size, side: sd });
-    if (this.events.length > 200_000) this.events.splice(0, 100_000);
+    this.events.push(ts, size * sd);
     if (!this.opts.reconstruct) {
       this.pushPrint({ ts, price, size, side, fills: 1, pLo: price, pHi: price, levels: 1, notional: price * size, venue });
       return;
@@ -103,8 +129,8 @@ export class TapeEngine {
   /** size at the given percentile of recent (reconstructed) print sizes */
   sizePercentile(p: number) {
     if (!this.sizes.length) return Infinity;
-    const s = [...this.sizes].sort((a, b) => a - b);
-    return s[Math.min(s.length - 1, Math.floor(p * s.length))];
+    const n = this.sizes.length;
+    return quickselect(Float64Array.from(this.sizes), n, Math.min(n - 1, Math.floor(p * n)));
   }
 
   /**
@@ -118,19 +144,31 @@ export class TapeEngine {
     let cnt = 0,
       buy = 0,
       sell = 0;
-    for (let i = ev.length - 1; i >= 0 && ev[i].ts >= now - lookbackMs; i--) {
+    for (let i = ev.n - 1; i >= 0 && ev.ts[i] >= now - lookbackMs; i--) {
       cnt++;
-      if (ev[i].side > 0) buy += ev[i].size;
-      else sell += ev[i].size;
+      if (ev.q[i] > 0) buy += ev.q[i];
+      else sell -= ev.q[i];
     }
     const rate = cnt / (lookbackMs / 1000);
     // bucket the averaging window into lookback-sized buckets
     const nb = Math.max(1, Math.floor(avgMs / lookbackMs));
     const buckets = new Array(nb).fill(0);
     const startT = now - avgMs;
-    for (let i = ev.length - 1; i >= 0 && ev[i].ts >= startT; i--) {
-      const b = Math.floor((ev[i].ts - startT) / lookbackMs);
-      if (b >= 0 && b < nb) buckets[b]++;
+    // events are in time order: count each bucket from its edges instead of walking every event
+    const at = (t: number) => {
+      let lo = 0,
+        hi = ev.n;
+      while (lo < hi) {
+        const m = (lo + hi) >> 1;
+        if (ev.ts[m] < t) lo = m + 1;
+        else hi = m;
+      }
+      return lo;
+    };
+    for (let b = 0, a = at(startT); b < nb; b++) {
+      const e = at(startT + (b + 1) * lookbackMs);
+      buckets[b] = e - a;
+      a = e;
     }
     const rates = buckets.map((c) => c / (lookbackMs / 1000));
     const filled = rates.filter((r) => r > 0);
