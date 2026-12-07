@@ -34,3 +34,15 @@ export function oiWeightedFunding8h(rows: { funding: number; intervalH: number; 
   }
   return w > 0 ? s / w : NaN;
 }
+
+/** notional of liquidated longs (sell orders) and shorts (buy orders) since a time */
+export function liquidationTotals(list: { ts: number; side: 'buy' | 'sell'; price: number; size: number }[], since: number) {
+  let longs = 0,
+    shorts = 0;
+  for (const l of list) {
+    if (l.ts < since) continue;
+    if (l.side === 'sell') longs += l.price * l.size;
+    else shorts += l.price * l.size;
+  }
+  return { longs, shorts };
+}

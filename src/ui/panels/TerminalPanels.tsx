@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
-import { annualisedFunding, oiWeightedFunding8h } from '../../engines/derivStats';
+import { annualisedFunding, liquidationTotals, oiWeightedFunding8h } from '../../engines/derivStats';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting, useSession, useVersion } from '../hooks';
 import { C, MONO, clear, xyChart } from '../canvas/draw';
-import { ticker24h, premiumIndex, fundingHistory, openInterestHist, longShortRatio, takerRatio, basisHist, allLiquidations, parseId } from '../../data/binance';
+import { ticker24h, premiumIndex, fundingIntervals, type Liquidation, fundingHistory, openInterestHist, longShortRatio, takerRatio, basisHist, allLiquidations, parseId } from '../../data/binance';
 import { getInstrument, klineSymbol } from '../../data/instruments';
 import { perpComparison } from '../../data/crossex';
 import { fetchNews, FEEDS, type NewsItem } from '../../data/news';
-import { fmtDate, fmtNum, fmtPct, fmtTime, fmtUsd, fmtSize } from '../../core/format';
+import { fmtDate, fmtNum, fmtPct, fmtPrice, fmtPx, fmtTime, fmtUsd, fmtSize } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { provenance } from '../../data/provenance';
 
 // ───────── shared 24h tickers (one poll for all monitor/screener panels) ─────────
-type TickCache = { t: number; spot: any[]; perp: any[]; funding: Map<string, number> };
+type TickCache = { t: number; spot: any[]; perp: any[]; funding: Map<string, number>; hours: Map<string, number> | null };
 let tickCache: TickCache | null = null;
 let tickP: Promise<TickCache> | null = null;
 async function getTickers(): Promise<TickCache> {
@@ -21,9 +21,9 @@ async function getTickers(): Promise<TickCache> {
   if (tickP) return tickP;
   tickP = (async () => {
     provenance.register({ key: 'BINANCE:*:24h', source: 'REST ticker/24hr + premiumIndex', exchange: 'Binance', instrument: 'ALL', dataType: '24h statistics, funding', kind: 'delayed', tsPrecision: 'ms', updateFrequency: 'polled 15 s', coverage: 'rolling 24h', limitations: ['rolling 24h window, not calendar day'] });
-    const [spot, perp, prem] = await Promise.all([ticker24h('spot').catch(() => []), ticker24h('perp').catch(() => []), premiumIndex().catch(() => [])]);
+    const [spot, perp, prem, hours] = await Promise.all([ticker24h('spot').catch(() => []), ticker24h('perp').catch(() => []), premiumIndex().catch(() => []), fundingIntervals().catch(() => null)]);
     const funding = new Map<string, number>((prem as any[]).map((x) => [x.symbol, +x.lastFundingRate]));
-    tickCache = { t: Date.now(), spot, perp, funding };
+    tickCache = { t: Date.now(), spot, perp, funding, hours };
     provenance.tick('BINANCE:*:24h');
     tickP = null;
     return tickCache;
@@ -42,6 +42,8 @@ interface Row {
   volUsd: number;
   trades: number;
   funding?: number;
+  /** hours between settlements (unknown: undefined) */
+  fundH?: number;
   range: number;
 }
 
@@ -49,7 +51,7 @@ function rows(tc: TickCache, venue: 'perp' | 'spot'): Row[] {
   const src = venue === 'perp' ? tc.perp : tc.spot;
   return src
     .filter((t: any) => t.symbol.endsWith('USDT') && +t.quoteVolume > 0)
-    .map((t: any) => ({ id: `${venue === 'perp' ? 'BINANCEF' : 'BINANCE'}:${t.symbol}`, sym: t.symbol, base: t.symbol.replace(/USDT$/, ''), last: +t.lastPrice, chg: +t.priceChangePercent / 100, high: +t.highPrice, low: +t.lowPrice, volUsd: +t.quoteVolume, trades: +t.count, funding: venue === 'perp' ? tc.funding.get(t.symbol) : undefined, range: (+t.highPrice - +t.lowPrice) / +t.lowPrice }));
+    .map((t: any) => ({ id: `${venue === 'perp' ? 'BINANCEF' : 'BINANCE'}:${t.symbol}`, sym: t.symbol, base: t.symbol.replace(/USDT$/, ''), last: +t.lastPrice, chg: +t.priceChangePercent / 100, high: +t.highPrice, low: +t.lowPrice, volUsd: +t.quoteVolume, trades: +t.count, funding: venue === 'perp' ? tc.funding.get(t.symbol) : undefined, fundH: venue === 'perp' && tc.hours ? (tc.hours.get(t.symbol) ?? 8) : undefined, range: (+t.highPrice - +t.lowPrice) / +t.lowPrice }));
 }
 
 const MAJORS = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'ADA', 'AVAX', 'LINK', 'TON', 'TRX', 'DOT', 'LTC', 'BCH', 'SUI', 'NEAR', 'APT', 'ARB', 'OP', 'UNI'];
@@ -116,7 +118,7 @@ export function MarketMonitorPanel({ p, update }: PanelProps) {
                   <td>{fmtPct(r.range, 1, false)}</td>
                   <td>{fmtUsd(r.volUsd, 1)}</td>
                   {venue === 'perp' && <td className={(r.funding ?? 0) >= 0 ? 'buy-t' : 'sell-t'}>{r.funding !== undefined ? (r.funding * 100).toFixed(4) + '%' : ''}</td>}
-                  {venue === 'perp' && <td className="dim">{r.funding !== undefined ? fmtPct(r.funding * 3 * 365, 1) : ''}</td>}
+                  {venue === 'perp' && <td className="dim">{r.funding !== undefined && r.fundH ? fmtPct(annualisedFunding(r.funding, r.fundH), 1) : ''}</td>}
                 </tr>
               ))}
             </tbody>
@@ -306,7 +308,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
       rh = h / rows;
     const fmtT = (t: number) => fmtDate(t).slice(5);
     const box = (i: number) => ({ x: (i % cols) * cw, y: Math.floor(i / cols) * rh, w: cw - 4, h: rh - 4 });
-    xyChart(ctx, box(0), [{ xs: d.fund.map((x) => x.t), ys: d.fund.map((x) => x.rate * 100), color: C.acc, bars: true }], { xFmt: fmtT, yFmt: (v) => v.toFixed(3) + '%', zeroLine: true, title: `Funding rate per 8h (${d.fund.length} settlements)` });
+    xyChart(ctx, box(0), [{ xs: d.fund.map((x) => x.t), ys: d.fund.map((x) => x.rate * 100), color: C.acc, bars: true }], { xFmt: fmtT, yFmt: (v) => v.toFixed(3) + '%', zeroLine: true, title: `Funding rate per settlement (${d.fund.length})` });
     xyChart(ctx, box(1), [{ xs: d.oi.map((x) => x.t), ys: d.oi.map((x) => x.oiUsd), color: C.info, fill: true }], { xFmt: fmtT, yFmt: (v) => fmtUsd(v, 1), title: `Open interest (USD, ${period})` });
     xyChart(ctx, box(2), [
       { xs: d.ls.map((x) => x.t), ys: d.ls.map((x) => x.ratio), color: C.acc2 },
@@ -359,11 +361,11 @@ export function DerivativesPanel({ p, update }: PanelProps) {
               {xex.data?.rows.map((r) => (
                 <tr key={r.exchange}>
                   <td style={{ color: '#fff' }}>{r.exchange}</td>
-                  <td>{fmtNum(r.mark, 2)}</td>
-                  <td className="dim">{fmtNum(r.index, 2)}</td>
+                  <td>{fmtPx(r.mark)}</td>
+                  <td className="dim">{fmtPx(r.index)}</td>
                   <td className={r.basis >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.basis, 3)}</td>
                   <td className={r.funding >= 0 ? 'buy-t' : 'sell-t'}>{(r.funding * 100).toFixed(4)}%</td>
-                  <td>{r.intervalH}h</td>
+                  <td>{r.intervalH > 0 ? `${r.intervalH}h` : '—'}</td>
                   <td>{fmtPct(annualisedFunding(r.funding, r.intervalH), 1)}</td>
                   <td>{fmtSize(r.oi)}</td>
                   <td>{fmtUsd(r.oiUsd, 1)}</td>
@@ -379,13 +381,17 @@ export function DerivativesPanel({ p, update }: PanelProps) {
           )}
         </div>
       )}
-      {view === 'liq' && <LiquidationFeed />}
+      {view === 'liq' && <LiquidationFeed symbol={symbol} perpSym={perpSym} p={p} update={update} />}
     </>
   );
 }
 
-const liqStore: { list: { ts: number; symbol: string; side: 'buy' | 'sell'; price: number; size: number }[]; v: number; started: boolean } = { list: [], v: 0, started: false };
-function LiquidationFeed() {
+const liqStore: { list: Liquidation[]; v: number; started: boolean } = { list: [], v: 0, started: false };
+function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpSym: string } & PanelProps) {
+  const [only, setOnly] = useSetting(p.settings, update, 'liqOnly', false);
+  // Bybit publishes every liquidation of an instrument; Binance a sample of all instruments
+  const bybit = only && symbol.startsWith('BYBIT:');
+  const { s } = useSession(bybit ? symbol : null);
   useEffect(() => {
     if (!liqStore.started) {
       liqStore.started = true;
@@ -396,13 +402,11 @@ function LiquidationFeed() {
       });
     }
   }, []);
-  useVersion(() => liqStore.v, 500);
+  useVersion(() => liqStore.v + (s?.liqs.length ?? 0), 500);
   const [min, setMin] = useState(10_000);
-  const rows = liqStore.list.filter((l) => l.price * l.size >= min).slice(-300).reverse();
-  const h1 = Date.now() - 3600_000;
-  let longs = 0,
-    shorts = 0;
-  for (const l of liqStore.list) if (l.ts >= h1) (l.side === 'sell' ? (longs += l.price * l.size) : (shorts += l.price * l.size));
+  const src: Liquidation[] = bybit ? (s?.liqs ?? []).map((l) => ({ ...l, symbol: s!.inst.symbol })) : only ? liqStore.list.filter((l) => l.symbol === perpSym) : liqStore.list;
+  const rows = src.filter((l) => l.price * l.size >= min).slice(-300).reverse();
+  const { longs, shorts } = liquidationTotals(src, Date.now() - 3600_000);
   return (
     <div className="col grow" style={{ minHeight: 0 }}>
       <div className="ptools">
@@ -410,12 +414,13 @@ function LiquidationFeed() {
         <label>
           ≥$ <Num value={min} step={5000} min={0} w={80} onChange={setMin} />
         </label>
+        <Check v={only} set={setOnly} label={`only ${bybit ? symbol.split(':')[1] + ' (Bybit)' : perpSym}`} title="Only the panel's instrument" />
         <span className="mono">
           since open (≤1h): <span className="sell-t">longs liq {fmtUsd(longs, 1)}</span> · <span className="buy-t">shorts liq {fmtUsd(shorts, 1)}</span>
         </span>
       </div>
       <div className="note" style={{ margin: 4 }}>
-        Binance pushes at most one liquidation per symbol per second — totals are a LOWER BOUND.
+        {bybit ? 'Bybit liquidations of this instrument since it was opened.' : 'Binance pushes at most one liquidation per symbol per second — totals are a LOWER BOUND.'}
       </div>
       <div className="grow scroll">
         <table className="t">
@@ -451,7 +456,8 @@ function LiquidationFeed() {
 // ─────────────────────────────── DES ───────────────────────────────
 export function DescriptionPanel({ p }: PanelProps) {
   const symbol = useSymbol(p);
-  const { data: inst, err } = useAsync(() => getInstrument(symbol), [symbol]);
+  const { data, err } = useAsync(() => getInstrument(symbol), [symbol]);
+  const inst = data?.id === symbol ? data : null; // not the previous instrument while the new one loads
   const { s } = useSession(symbol);
   useVersion(() => (s ? Math.floor(s.version / 50) : 0), 1000);
   const last = s && s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : NaN;
@@ -487,12 +493,12 @@ export function DescriptionPanel({ p }: PanelProps) {
               </>
             )}
             <span>Last</span>
-            <span>{isFinite(last) ? last : '—'}</span>
+            <span>{isFinite(last) ? fmtPrice(last, inst.tickSize) : '—'}</span>
             {s?.mark && (
               <>
                 <span>Mark / Index</span>
                 <span>
-                  {s.mark.mark.toFixed(2)} / {s.mark.index.toFixed(2)}
+                  {fmtPx(s.mark.mark)} / {fmtPx(s.mark.index)}
                 </span>
                 <span>Funding (next)</span>
                 <span>
@@ -501,7 +507,7 @@ export function DescriptionPanel({ p }: PanelProps) {
               </>
             )}
             <span>Tick value</span>
-            <span>{isFinite(last) ? `$${(inst.tickSize * inst.lotSize).toPrecision(3)} per lot` : '—'}</span>
+            <span>{isFinite(last) ? `${+(inst.tickSize * inst.lotSize).toPrecision(3)} ${inst.quote} per lot` : '—'}</span>
           </div>
           <div className="card">
             <h4>Data streams</h4>
