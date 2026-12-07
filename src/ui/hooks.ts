@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useContext } from 'react';
 import { PanelCtx, drawGap, recordDraw } from './renderStats';
 import { sessions, type MarketSession } from '../data/session';
+import { useWS } from '../workspace/store';
 
 /** acquire a shared MarketSession for an instrument id (ref-counted) */
 export function useSession(id: string | null | undefined): { s: MarketSession | null; err: string } {
@@ -9,6 +10,7 @@ export function useSession(id: string | null | undefined): { s: MarketSession | 
   useEffect(() => {
     if (!id) return;
     let alive = true;
+    let held = false; // exactly one release per successful acquire
     setS(null);
     setErr('');
     if (id.startsWith('REPLAY:')) {
@@ -20,13 +22,13 @@ export function useSession(id: string | null | undefined): { s: MarketSession | 
     sessions
       .acquire(id)
       .then((ses) => {
-        if (alive) setS(ses);
+        if (alive) ((held = true), setS(ses));
         else sessions.release(id);
       })
       .catch((e) => alive && setErr(String(e?.message ?? e)));
     return () => {
       alive = false;
-      if (!id.startsWith('REPLAY:')) sessions.release(id);
+      if (held) sessions.release(id);
     };
   }, [id]);
   return { s, err };
@@ -125,6 +127,17 @@ export function useInterval(fn: () => void, ms: number, deps: any[] = []) {
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, ...deps]);
+}
+
+/** redraw when another panel of the link group moves its crosshair */
+export function useLinkedCrosshair(group: number, self: string, poke: () => void) {
+  useEffect(() => {
+    if (!group) return;
+    return useWS.subscribe((s, o) => {
+      const c = s.crosshair[group];
+      if (c !== o.crosshair[group] && (!c || c.src !== self)) poke();
+    });
+  }, [group, self, poke]);
 }
 
 /** re-render the component at a fixed rate while `obj.version` changes */

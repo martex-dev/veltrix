@@ -7,6 +7,7 @@ import { Badge, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { mean, std, quantile } from '../../quant/stats';
 import { volRegime } from '../../engines/volRegime';
+import type { venueShare } from '../../data/aggregate';
 
 function Gauge({ label, value, min, max, fmt, color, title, sub }: { label: string; value: number; min: number; max: number; fmt: (v: number) => string; color?: string; title?: string; sub?: string }) {
   const f = isFinite(value) ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
@@ -98,7 +99,7 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
   const { rv, pct: regimePct } = volRegime(closes);
   const sizes: number[] = s.tape.prints.slice(-2000).map((x) => x.size);
   const events = s.flow.events.slice(-60).reverse();
-  const share: { venue: string; bid: number; ask: number }[] = (s.feed as any)?.venueShare?.(0.005) ?? [];
+  const { frac: shareFrac, rows: share }: ReturnType<typeof venueShare> = (s.feed as any)?.venueShare?.(0.005) ?? { frac: 0, rows: [] };
   const shareTot = share.reduce((a, x) => a + x.bid + x.ask, 0);
   return (
     <>
@@ -121,9 +122,9 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
           <Gauge label="Far liquidity" value={ls?.far ?? NaN} min={-1} max={1} fmt={(v) => `${(v * 100).toFixed(0)}%`} sub="0.1%–1% from inside" />
           <Gauge label="Vol regime" value={regimePct} min={0} max={1} fmt={(v) => `p${Math.round(v * 100)}`} color={regimePct > 0.8 ? 'var(--sell)' : regimePct < 0.2 ? 'var(--info)' : 'var(--acc)'} sub={`RV ${isFinite(rv) ? (rv * 100).toFixed(0) + '%' : '—'} ann. · 30m vs ${(closes.length / 60).toFixed(1)}h`} title="Percentile of 30-minute realised vol among rolling windows in loaded history" />
           <Gauge label="Median print" value={quantile(sizes, 0.5)} min={0} max={Math.max(1e-9, quantile(sizes, 0.99))} fmt={(v) => v.toFixed(4)} color="var(--info)" sub={`p99 ${quantile(sizes, 0.99).toFixed(3)} · mean ${mean(sizes).toFixed(3)}`} />
-          {share.length > 0 && (
-            <div className="card" title="Resting size within ±0.5% of each venue's mid">
-              <div className="gauge-label">Venue liquidity ±0.5%</div>
+          {share.length > 0 && shareTot > 0 && (
+            <div className="card" title="Resting size near each venue's mid, over the widest distance (at most 0.5%) that every venue's published book covers">
+              <div className="gauge-label">Venue liquidity ±{(shareFrac * 100).toFixed(shareFrac < 0.001 ? 3 : 2)}%</div>
               {(s.feed as any)?.spot && (
                 <div className="mono dim" style={{ fontSize: 10 }} title={(s.feed as any).fx.source}>
                   USDT→USD {((s.feed as any).fx.rate as number).toFixed(5)} · {Math.round((Date.now() - (s.feed as any).fx.ts) / 1000)}s ago · residual basis {((s.feed as any).basisBps() as number).toFixed(1)} bps

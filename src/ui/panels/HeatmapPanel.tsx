@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { useCanvas, useLinkedCrosshair, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
 import { TradeBubbles } from '../../engines/tradeBubbles';
@@ -93,6 +93,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     },
     30,
   );
+
+  useLinkedCrosshair(linkG, p.id, poke);
 
   function draw() {
     const ci = canvas.get();
@@ -680,7 +682,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       const ci2 = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t) - 1));
       let liq = 0,
         side = '';
-      if (hm.length && hm.tsAt(ci2) <= t + hm.opts.intervalMs) {
+      const recorded = hm.length > 0 && t >= firstTs && t <= now; // not left of the recording, not in the future
+      if (recorded) {
         const c = hm.col(ci2);
         const r = Math.floor(pi / bt);
         for (let j = 0; j < c.rows.length; j++)
@@ -689,7 +692,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
             side = c.bid[j] > 0 ? 'bid' : 'ask';
           }
       }
-      const txt = `${fmtTime(t, true)}  ${fmtPrice(pi * tick, tick)}  ${liq > 0 ? `resting ${fmtSize(liq)} (${side}${bt > 1 ? `, ${bt}-tick bucket` : ''})` : t < firstTs ? 'no book recorded' : ''}`;
+      const txt = `${fmtTime(t, true)}  ${fmtPrice(pi * tick, tick)}  ${liq > 0 ? `resting ${fmtSize(liq)} (${side}${bt > 1 ? `, ${bt}-tick bucket` : ''})` : t > now ? '' : t < firstTs ? 'no book recorded' : 'no resting size'}`;
       if (txt !== hover) setHover(txt);
       if (linkG) setCross(linkG, { t, price: pi * tick, src: p.id });
     }
@@ -865,7 +868,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           ⟳ follow
         </button>
       </div>
-      <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+      <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
         <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label={`Liquidity heatmap of ${symbol}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {hover && <div className="legend">{hover}</div>}
         {err && <div className="overlay-msg err">{err}</div>}
@@ -892,5 +895,5 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
 }
 
 function fmtSizeShort(v: number) {
-  return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 10 ? v.toFixed(0) : v.toFixed(2);
+  return v >= 1e9 ? (v / 1e9).toFixed(1) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v >= 10 ? v.toFixed(0) : v.toFixed(2);
 }

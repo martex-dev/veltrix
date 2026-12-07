@@ -11,7 +11,7 @@ import { listSessions, deleteSession, type RecSession } from '../../data/recorde
 import { replayFromRecording, replayFromHistory, type ReplayController } from '../../data/replay';
 import { provenance } from '../../data/provenance';
 import { sessions } from '../../data/session';
-import { fmtDateTime, fmtDuration, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
+import { fmtDateTime, fmtDuration, fmtNum, fmtPct, fmtPx, fmtTime, fmtUsd } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker, useToasts } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { FEATURES, STATUS_ORDER, type FeatureStatus } from '../../registry/features';
@@ -37,9 +37,16 @@ export function PaperPanel({ p, update }: PanelProps) {
   const [ro, setRo] = useState(false);
   const [tab, setTab] = useSetting<'pos' | 'orders' | 'fills' | 'log' | 'perf' | 'cfg'>(p.settings, update, 'tab', 'pos');
   const last = s && s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : NaN;
+  // prices typed for one instrument must never be sent for another
   useEffect(() => {
-    if (isFinite(last) && !px) setPx(+last.toFixed(6));
-  }, [last]);
+    setPx(0);
+    setStopPx(0);
+    setTp(0);
+    setSl(0);
+  }, [symbol]);
+  useEffect(() => {
+    if (isFinite(last) && !px && s?.id === symbol) setPx(+last.toFixed(10));
+  }, [last, px, s, symbol]);
   const marks = useMemo(() => {
     const m: Record<string, number> = {};
     for (const pos of paper.positions.values()) m[pos.symbol] = markOf(pos.symbol);
@@ -124,7 +131,7 @@ export function PaperPanel({ p, update }: PanelProps) {
         </button>
         {s?.book.ready && (
           <span className="mono dim" title="Estimated market impact from the live book">
-            est. mkt fill {fmtNum(s.book.simulateMarket(side, qty).vwap, 2)}
+            est. mkt fill {fmtPx(s.book.simulateMarket(side, qty).vwap)}
           </span>
         )}
       </div>
@@ -156,13 +163,13 @@ export function PaperPanel({ p, update }: PanelProps) {
                   <tr key={x.symbol}>
                     <td>{x.symbol}</td>
                     <td className={x.qty > 0 ? 'buy-t' : x.qty < 0 ? 'sell-t' : ''}>{x.qty.toFixed(4)}</td>
-                    <td>{x.qty ? fmtNum(x.avgPx, 2) : '—'}</td>
-                    <td>{isFinite(m) ? fmtNum(m, 2) : '—'}</td>
+                    <td>{x.qty ? fmtPx(x.avgPx) : '—'}</td>
+                    <td>{fmtPx(m)}</td>
                     <td className={u >= 0 ? 'buy-t' : 'sell-t'}>{x.qty && isFinite(u) ? fmtNum(u, 2) : ''}</td>
                     <td className={x.realized >= 0 ? 'buy-t' : 'sell-t'}>{fmtNum(x.realized, 2)}</td>
                     <td className="dim">{fmtNum(x.fees, 2)}</td>
                     <td className="dim">{fmtNum(x.funding, 2)}</td>
-                    <td className="dim">{x.qty ? fmtNum(paper.liquidationPx(x.symbol), 1) : ''}</td>
+                    <td className="dim">{x.qty ? fmtPx(paper.liquidationPx(x.symbol)) : ''}</td>
                     <td>{x.qty !== 0 && <button className="ghost" onClick={() => paper.flatten(x.symbol, sessions.get(x.symbol)?.book ?? null, Date.now())}>close</button>}</td>
                   </tr>
                 );
@@ -200,7 +207,7 @@ export function PaperPanel({ p, update }: PanelProps) {
                     {o.parentId ? ` (bracket of #${o.parentId})` : ''}
                   </td>
                   <td>{o.qty}</td>
-                  <td>{o.filled ? `${o.filled.toFixed(4)} @ ${fmtNum(o.avgPx, 2)}` : ''}</td>
+                  <td>{o.filled ? `${o.filled.toFixed(4)} @ ${fmtPx(o.avgPx)}` : ''}</td>
                   <td>{o.price ?? ''}</td>
                   <td>{o.stopPx ?? ''}</td>
                   <td className="dim">{o.queueAhead !== undefined && o.type === 'limit' ? o.queueAhead.toFixed(3) : ''}</td>
@@ -234,7 +241,7 @@ export function PaperPanel({ p, update }: PanelProps) {
                   <td>{f.symbol.split(':')[1]}</td>
                   <td className={f.side === 'buy' ? 'buy-t' : 'sell-t'}>{f.side}</td>
                   <td>{f.qty.toFixed(4)}</td>
-                  <td>{fmtNum(f.price, 2)}</td>
+                  <td>{fmtPx(f.price)}</td>
                   <td className="dim">{f.liquidity}</td>
                   <td className="dim">{f.fee.toFixed(4)}</td>
                   <td className={f.realized >= 0 ? 'buy-t' : 'sell-t'}>{f.realized ? fmtNum(f.realized, 2) : ''}</td>
@@ -479,7 +486,7 @@ export function AlertsPanel({ p }: PanelProps) {
               ))}
             </tbody>
           </table>
-          {!rules.length && <div className="pad dim">No alerts. Alerts watch symbols that have an open session (any panel showing them).</div>}
+          {!rules.length && <div className="pad dim">No alerts. An alert keeps its symbol connected, also when no panel shows it.</div>}
         </div>
         <div className="scroll" style={{ width: '45%', borderLeft: '1px solid var(--line)' }}>
           <div className="row pad">
@@ -507,7 +514,7 @@ export function ReplayPanel({ p }: PanelProps) {
   const [recs, setRecs] = useState<RecSession[]>([]);
   const [busy, setBusy] = useState('');
   const [ctl, setCtl] = useState<ReplayController | null>(activeReplay);
-  const [histStart, setHistStart] = useState(() => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 16));
+  const [histStart, setHistStart] = useState(() => new Date(Date.now() - 3 * 3600_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)); // the input is in local time
   const [histMin, setHistMin] = useState(30);
   const live = sessions.get(symbol);
   useVersion(() => (ctl?.version ?? 0) + (live?.recorder?.meta.events ?? 0), 200);
@@ -536,7 +543,12 @@ export function ReplayPanel({ p }: PanelProps) {
       <div className="ptools">
         <span className="dim">Record live:</span>
         <span className="mono">{symbol.split(':')[1]}</span>
-        {live?.recorder ? (
+        {live?.recorder?.error ? (
+          <>
+            <span className="err">recording stopped: {live.recorder.error} ({live.recorder.meta.events.toLocaleString()} events received)</span>
+            <button onClick={async () => (await live.stopRecording(), refresh())}>ok</button>
+          </>
+        ) : live?.recorder ? (
           <>
             <Badge kind="live" />
             <span className="mono warn-t">● REC {live.recorder.meta.events.toLocaleString()} ev · {fmtDuration(Date.now() - live.recorder.meta.start)}</span>

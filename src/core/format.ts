@@ -13,10 +13,19 @@ export function fmtPrice(p: number, tick: number): string {
   return p.toFixed(decimalsForTick(tick));
 }
 
+/** price of unknown tick: at least 5 significant digits, at least 2 decimals, never an exponent (0.00001234) */
+export function fmtPx(p: number): string {
+  if (!isFinite(p)) return '—';
+  const a = Math.abs(p);
+  const d = a === 0 ? 2 : Math.max(2, 4 - Math.floor(Math.log10(a)));
+  return p.toFixed(Math.min(12, d));
+}
+
 /** compact size: 1234 -> 1.23K */
 export function fmtSize(v: number, digits = 2): string {
   if (!isFinite(v)) return '—';
   const a = Math.abs(v);
+  if (a >= 1e12) return (v / 1e12).toFixed(digits) + 'T';
   if (a >= 1e9) return (v / 1e9).toFixed(digits) + 'B';
   if (a >= 1e6) return (v / 1e6).toFixed(digits) + 'M';
   if (a >= 1e4) return (v / 1e3).toFixed(digits - 1 < 0 ? 0 : digits - 1) + 'K';
