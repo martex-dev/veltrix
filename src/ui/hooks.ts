@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, useContext } from 'react';
-import { PanelCtx, recordDraw } from './renderStats';
+import { PanelCtx, drawGap, recordDraw } from './renderStats';
 import { sessions, type MarketSession } from '../data/session';
 
 /** acquire a shared MarketSession for an instrument id (ref-counted) */
@@ -46,10 +46,12 @@ export function useRaf(draw: () => void, dirty: () => boolean, fps = 30) {
   const panel = useContext(PanelCtx);
   useEffect(() => {
     let raf = 0,
-      last = 0;
+      last = 0,
+      cost = 0; // smoothed draw time, ms
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (t - last < 1000 / fps) return;
+      // data-driven redraws keep to a share of the thread; user input (a poke) is drawn at full rate
+      if (t - last < (poke.current ? 1000 / fps : drawGap(fps, cost))) return;
       if (poke.current || dirtyRef.current()) {
         poke.current = false;
         last = t;
@@ -59,7 +61,9 @@ export function useRaf(draw: () => void, dirty: () => boolean, fps = 30) {
         } catch (e) {
           console.error('[draw]', e);
         }
-        recordDraw(panel, performance.now() - t0);
+        const ms = performance.now() - t0;
+        cost = cost ? cost * 0.8 + ms * 0.2 : ms;
+        recordDraw(panel, ms);
       }
     };
     raf = requestAnimationFrame(loop);

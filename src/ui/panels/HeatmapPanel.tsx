@@ -3,6 +3,8 @@ import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, vline } from '../canvas/draw';
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
+import { TradeBubbles } from '../../engines/tradeBubbles';
+import { HeatRaster } from '../../engines/heatRaster';
 import { bigTrades } from '../../engines/tape';
 import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
@@ -10,6 +12,12 @@ import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common
 import { domPower } from '../../engines/heatmap';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 
+/** bubble fill and outline by share of buyers (0…32): building colour strings per bubble per frame was most of the draw */
+const MIX = Array.from({ length: 33 }, (_, i) => {
+  const f = i / 32,
+    c = [255 * (1 - f) + 47 * f, 84 * (1 - f) + 214 * f, 112 * (1 - f) + 160 * f].map(Math.round).join(',');
+  return [`rgba(${c},0.55)`, `rgba(${c},0.95)`] as const;
+});
 const AXIS_W = 66;
 const COB_W = 70;
 const VOL_H = 46;
@@ -63,9 +71,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   useVersion(() => Math.floor((s?.heat.length ?? 0) / 20), 1000);
   const view = useRef({ follow: true, end: 0, center: NaN, ppt: NaN as number, drag: null as null | { x: number; y: number; end: number; center: number; mode: 'pan' | 'price' } });
   const mouse = useRef<{ x: number; y: number } | null>(null);
-  const img = useRef<ImageData | null>(null);
-  /** heatmap image cache: rebuilt only when a column arrives, the view moves by a pixel or a setting changes */
-  const imgCache = useRef<{ key: string; buf: Float32Array | null; glut: Uint32Array | null; gkey: string }>({ key: '', buf: null, glut: null, gkey: '' });
+  /** heatmap picture: repainted incrementally, coloured into an offscreen canvas only when it changed */
+  const pic = useRef<{ raster: HeatRaster; cv: HTMLCanvasElement | null; im: ImageData | null; key: string; glut: Uint32Array | null; gkey: string }>({ raster: new HeatRaster(), cv: null, im: null, key: '', glut: null, gkey: '' });
+  /** trades grouped into bubbles, kept up to date trade by trade */
+  const tradeAgg = useRef(new TradeBubbles());
   const [hover, setHover] = useState<string>('');
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
@@ -120,70 +129,39 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     // ── heatmap image ──
     const hm = s.heat;
     const bt = hm.opts.bucketTicks;
-    if (!img.current || img.current.width !== Math.ceil(plotW * ci.dpr) || img.current.height !== Math.ceil(plotH * ci.dpr)) img.current = ctx.createImageData(Math.ceil(plotW * ci.dpr), Math.ceil(plotH * ci.dpr));
-    const im = img.current;
-    const IW = im.width,
-      IH = im.height,
-      dpr = ci.dpr;
-    const firstTs = hm.length ? hm.col(0).ts : Infinity;
+    const dpr = ci.dpr;
+    const IW = Math.ceil(plotW * dpr),
+      IH = Math.ceil(plotH * dpr);
+    const firstTs = hm.length ? hm.tsAt(0) : Infinity;
     const i0 = Math.max(0, hm.lowerBound(t0) - 1),
       i1 = hm.lowerBound(t1);
-    const cache = imgCache.current;
-    // the image only changes with a new/updated column, a one-pixel scroll, or a view/setting change
-    const imgKey = `${hm.version}|${IW}|${IH}|${Math.floor((t0 / span) * plotW)}|${span}|${piTop}|${V.ppt}|${cut}|${gamma}|${palette}|${depthLast}`;
-    if (cache.key !== imgKey) {
-      cache.key = imgKey;
-      if (!cache.buf || cache.buf.length !== IW * IH) cache.buf = new Float32Array(IW * IH);
-      const buf = cache.buf;
-      buf.fill(0);
-      for (let i = i0; i < i1 && i < hm.length; i++) {
-        const c = hm.col(i);
-        const nextTs = i + 1 < hm.length ? hm.col(i + 1).ts : now;
-        let xa = Math.floor(X(c.ts) * dpr),
-          xb = Math.ceil(X(nextTs) * dpr);
-        if (xb <= 0 || xa >= IW) continue;
-        xa = Math.max(0, xa);
-        xb = Math.min(IW, Math.max(xb, xa + 1));
-        if (depthLast) for (let y = 0; y < IH; y++) buf.fill(0, y * IW + xa, y * IW + xb); // later samples replace earlier ones in this pixel column
-        for (let j = 0; j < c.rows.length; j++) {
-          const v = c.bid[j] + c.ask[j];
-          if (v <= 0) continue;
-          const r = c.rows[j];
-          let ya = Math.floor(Y((r + 1) * bt) * dpr),
-            yb = Math.ceil(Y(r * bt) * dpr);
-          if (yb <= 0 || ya >= IH) continue;
-          ya = Math.max(0, ya);
-          yb = Math.min(IH, Math.max(yb, ya + 1));
-          const per = v; // liquidity per row bucket
-          for (let y = ya; y < yb; y++) {
-            const o = y * IW;
-            for (let x = xa; x < xb; x++) if (depthLast || buf[o + x] < per) buf[o + x] = per;
-          }
-        }
-      }
-      // adaptive upper cut-off from the visible distribution
-      const sample: number[] = [];
-      const stride = Math.max(1, Math.floor(buf.length / 40000));
-      for (let k = 0; k < buf.length; k += stride) if (buf[k] > 0) sample.push(buf[k]);
-      sample.sort((a, b) => a - b);
-      const cap = sample.length ? sample[Math.min(sample.length - 1, Math.floor(cut * sample.length))] : 1;
-      const out = new Uint32Array(im.data.buffer);
-      const bg = lut[0];
+    const P = pic.current;
+    P.raster.update({ hm, W: IW, H: IH, k: (plotW * dpr) / span, t0, piTop, ppt: V.ppt * dpr, depthLast, now });
+    // colour only when the raster or a colour setting changed
+    const picKey = `${P.raster.version}|${cut}|${gamma}|${palette}`;
+    if (!P.cv) P.cv = document.createElement('canvas');
+    const octx = P.cv.getContext('2d', { alpha: false })!;
+    if (!P.im || P.cv.width !== IW || P.cv.height !== IH) {
+      P.cv.width = IW;
+      P.cv.height = IH;
+      P.im = octx.createImageData(IW, IH);
+      P.key = '';
+    }
+    if (P.key !== picKey) {
+      P.key = picKey;
       // gamma curve as a 1024-step table instead of Math.pow per pixel
       const gkey = `${gamma}|${palette}`;
-      if (!cache.glut || cache.gkey !== gkey) {
-        cache.glut = new Uint32Array(1024);
-        for (let g = 0; g < 1024; g++) cache.glut[g] = lut[Math.min(255, Math.floor(Math.pow(g / 1023, gamma) * 255))];
-        cache.gkey = gkey;
+      if (!P.glut || P.gkey !== gkey) {
+        P.glut = new Uint32Array(1024);
+        for (let g = 0; g < 1024; g++) P.glut[g] = lut[Math.min(255, Math.floor(Math.pow(g / 1023, gamma) * 255))];
+        P.gkey = gkey;
       }
-      const glut = cache.glut;
-      const kc = 1023 / cap;
-      for (let k = 0; k < buf.length; k++) {
-        const v = buf[k];
-        out[k] = v > 0 ? glut[v >= cap ? 1023 : (v * kc) | 0] : bg;
-      }
+      // adaptive upper cut-off from the visible distribution
+      P.raster.colour(new Uint32Array(P.im.data.buffer), P.raster.cutoff(cut), P.glut, lut[0]);
+      octx.putImageData(P.im, 0, 0);
     }
-    ctx.putImageData(im, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(P.cv, 0, 0, IW / dpr, IH / dpr);
 
     // region with no recorded order book (honest gap)
     const xNo = Math.min(plotW, X(firstTs));
@@ -221,7 +199,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.beginPath();
       let pen = false;
       for (let i = i0; i < i1 && i < hm.length; i++) {
-        const c = hm.col(i);
+        const c = hm.meta(i);
         const pi = side > 0 ? c.bestBid : c.bestAsk;
         if (!isFinite(pi)) continue;
         const x = X(c.ts),
@@ -238,52 +216,40 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
 
     // ── trades: volume bubbles (Bookmap volume dots) + bottom volume bars ──
     const st0 = s.store;
-    const k0 = st0.lowerBound(t0);
     const colPx = 3; // time aggregation per bubble column (pixel slice)
-    const volBuy = new Float64Array(Math.ceil(plotW / colPx) + 1),
-      volSell = new Float64Array(volBuy.length);
-    type Bub = { x: number; pi: number; buy: number; sell: number; pv: number; v: number };
-    const bubs = new Map<number, Bub>();
-    let totV = 0,
-      nT = 0;
-    for (let k = k0; k < st0.length; k++) {
-      const i = st0.idx(k);
-      const ts = st0.ts[i];
-      if (ts > t1) break;
-      const sz = st0.size[i];
-      const xb = Math.floor(X(ts) / colPx);
-      if (st0.side[i] > 0) volBuy[xb] += sz;
-      else volSell[xb] += sz;
-      if (!showTrades || sz < minTrade || cluster === 'big') continue;
-      const pi = st0.price[i] / tick;
-      // numeric keys (pixel slice × row): string keys per trade per frame were a large part of the draw cost
-      const pr = cluster === 'none' ? k : xb * 4_194_304 + ((cluster === 'price' ? Math.round(pi) : Math.round((pi * V.ppt) / 4)) & 4_194_303);
-      let b = bubs.get(pr);
-      if (!b) bubs.set(pr, (b = { x: xb * colPx + colPx / 2, pi: 0, buy: 0, sell: 0, pv: 0, v: 0 }));
-      if (st0.side[i] > 0) b.buy += sz;
-      else b.sell += sz;
-      b.pv += pi * sz;
-      b.v += sz;
-      totV += sz;
-      nT++;
+    const sliceMs = (colPx / plotW) * span;
+    const rowPi = !showTrades || cluster === 'big' ? null : cluster === 'none' ? 0 : cluster === 'price' ? 1 : 4 / V.ppt;
+    const tb = tradeAgg.current;
+    tb.update({ store: st0, t0, t1, sliceMs, tick, rowPi, minSize: minTrade });
+    const sl0 = Math.floor(t0 / sliceMs),
+      nSl = Math.floor(t1 / sliceMs) - sl0 + 1;
+    const xSl = (k: number) => X((sl0 + k) * sliceMs);
+    type Bub = { x: number; buy: number; sell: number; pv: number; v: number };
+    const bubs: Bub[] = [];
+    let totV = 0;
+    for (let k = 0; k < nSl; k++) {
+      const sl = tb.slices.get(sl0 + k);
+      if (!sl) continue;
+      const x = xSl(k) + colPx / 2;
+      for (const q of sl.bubbles.values()) {
+        bubs.push({ x, buy: q.buy, sell: q.sell, pv: q.pv, v: q.v });
+        totV += q.v;
+      }
     }
-    if (showTrades && bubs.size) {
-      const avg = totV / Math.max(1, bubs.size);
+    if (showTrades && bubs.length) {
+      const avg = totV / bubs.length;
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, plotW, plotH);
       ctx.clip();
-      const arr = [...bubs.values()].sort((a, b) => a.v - b.v);
+      const arr = bubs.sort((a, b) => a.v - b.v);
       for (const b of arr) {
         const r = Math.min(40, Math.max(1.5, Math.sqrt(b.v / avg) * 3.2 * bubble));
         const y = Y(b.pv / b.v);
-        const fb = b.buy / b.v;
         // gradient colour by aggressor mix
-        const rr = Math.round(255 * (1 - fb) + 47 * fb),
-          gg = Math.round(84 * (1 - fb) + 214 * fb),
-          bb = Math.round(112 * (1 - fb) + 160 * fb);
-        ctx.fillStyle = `rgba(${rr},${gg},${bb},0.55)`;
-        ctx.strokeStyle = `rgba(${rr},${gg},${bb},0.95)`;
+        const [fill, stroke] = MIX[Math.round((b.buy / b.v) * 32)];
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = stroke;
         ctx.beginPath();
         ctx.arc(b.x, y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -418,7 +384,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ] as const) {
         const x = left ? 6 : plotW - 6;
         // no recorded book at the left edge (recording started later) → say so instead of showing a later column
-        const missing = left && hm.col(i).ts > t0 + span * 0.02;
+        const missing = left && hm.tsAt(i) > t0 + span * 0.02;
         const o = missing ? { ask: NaN, bid: NaN, diff: NaN } : outsideLiquidity(hm.col(i), bt, loPi, hiPi);
         ctx.textAlign = left ? 'left' : 'right';
         const box = (y: number, txt: string, col: string) => {
@@ -524,17 +490,21 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     ctx.fillStyle = C.bg2;
     ctx.fillRect(0, vy, plotW, VOL_H - 4);
     let vmax = 0;
-    for (let k = 0; k < volBuy.length; k++) vmax = Math.max(vmax, volBuy[k] + volSell[k]);
+    for (let k = 0; k < nSl; k++) {
+      const sl = tb.slices.get(sl0 + k);
+      if (sl) vmax = Math.max(vmax, sl.buy + sl.sell);
+    }
     if (vmax > 0)
-      for (let k = 0; k < volBuy.length; k++) {
-        const tot = volBuy[k] + volSell[k];
+      for (let k = 0; k < nSl; k++) {
+        const sl = tb.slices.get(sl0 + k);
+        const tot = sl ? sl.buy + sl.sell : 0;
         if (!tot) continue;
         const hh = (tot / vmax) * (VOL_H - 6);
-        const hb = (volBuy[k] / tot) * hh;
+        const hb = (sl!.buy / tot) * hh;
         ctx.fillStyle = C.buyA(0.8);
-        ctx.fillRect(k * colPx, vy + VOL_H - 4 - hb, colPx - 0.5, hb);
+        ctx.fillRect(xSl(k), vy + VOL_H - 4 - hb, colPx - 0.5, hb);
         ctx.fillStyle = C.sellA(0.8);
-        ctx.fillRect(k * colPx, vy + VOL_H - 4 - hh, colPx - 0.5, hh - hb);
+        ctx.fillRect(xSl(k), vy + VOL_H - 4 - hh, colPx - 0.5, hh - hb);
       }
 
     // flow events (observed + heuristic) markers
@@ -710,7 +680,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       const ci2 = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t) - 1));
       let liq = 0,
         side = '';
-      if (hm.length && hm.col(ci2).ts <= t + hm.opts.intervalMs) {
+      if (hm.length && hm.tsAt(ci2) <= t + hm.opts.intervalMs) {
         const c = hm.col(ci2);
         const r = Math.floor(pi / bt);
         for (let j = 0; j < c.rows.length; j++)
@@ -911,7 +881,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           if (lastT - dp.t[k] < 10_000) continue;
           lastT = dp.t[k];
           const i = s.heat.lowerBound(dp.t[k]);
-          const c = s.heat.col(Math.min(s.heat.length - 1, i));
+          const c = s.heat.meta(Math.min(s.heat.length - 1, i));
           const tot = dp.bid[k] + dp.ask[k];
           rows.push([new Date(dp.t[k]).toLocaleTimeString(), fmtPrice(c.bestBid * tick, tick), fmtPrice(c.bestAsk * tick, tick), fmtSize(dp.bid[k], 2), fmtSize(dp.ask[k], 2), tot ? `${Math.round((dp.bid[k] / tot) * 100)}%` : '']);
         }

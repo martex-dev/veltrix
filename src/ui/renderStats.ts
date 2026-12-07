@@ -66,3 +66,8 @@ export class RenderMeter {
 }
 
 if (typeof window !== 'undefined') (window as any).__veltrixRender = renderTotals;
+
+/** most of the main thread one panel's data-driven redraws may use */
+export const DRAW_SHARE = 0.15;
+/** ms between redraws of a panel: its frame rate, or slower if its draws are expensive */
+export const drawGap = (fps: number, drawMs: number) => Math.max(1000 / fps, drawMs / DRAW_SHARE);
