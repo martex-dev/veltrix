@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 272 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 325 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 12 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -22,6 +22,10 @@
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
 | `execPro.test.ts` (11) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger; reduce-only clamp at fill time (no flip, cancel when nothing to reduce, OCO sibling cancelled), brackets on partial fills, cancel rest after partial fill, resize on scale-out, OCO groups after reload | Hand calculations |
+| `chartAxes.test.ts` (9) | Price axis: log ranges never reach zero, exact price ↔ pixel, zoom/pan, grid; bar ↔ time on uneven bars; candles merged after a gap; price format of cheap coins | Hand calculations, round trips |
+| `reconnect.test.ts` (7) | Re-subscribe and host fail-over, back-off, accept-and-drop servers, silent streams whose close event never comes, hung handshakes, final close, latency | Fake sockets and clock |
+| `workspace.test.ts` (14) | Restoring saved workspaces (damaged ones dropped), blank workspaces, tab neighbours, resizing, unique ids, link groups, crosshair noise, recents, palette ranking, symbol checking | Hand-built states |
+| `session17.test.ts` (23) | DOM clicks at every spread/row alignment, cancel in one row, stale fills; saved runs; CSV; instruments held open; recorder order and failure; venue share; paper equity, daily-loss limit across restarts, IOC remainder, log; liquidations; funding intervals | Hand calculations |
 | `clock.test.ts` (4) | Worker-driven timers: repeat, cancel with a tick in flight, ticks queued behind a stall run once, fallback | Hand-built tick sequences |
 | `heatHistory.test.ts` (4) | Change-stored heatmap columns are returned exactly, in any order, across roll-over, price drift, emptied rows and two-sided rows; memory; clear | Independent re-bucketing of the same books |
 | `heatRaster.test.ts` (5) | Pixel placement; incremental repaint equals a full one through scrolling, gaps, late clocks and roll-off (max and last modes); colouring across the ring seam; cut-off | Full repaint, full sort |
@@ -64,6 +68,13 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Session 17 (2026-12-07)
+**Third 8-hour soak (session-16 build, Multibook): undisturbed for 71 of 480 minutes.** Between minutes 71 and 76 all sessions closed. It was not a crash: same renderer process, page not reloaded, and the window was on another workspace (Terminal), so it was most likely opened and used. Up to then: JS heap 33–55 MB, listeners constant at 313, main thread 25–29 % busy, heatmap history 58.5 MB (55,532 of at most 57,600 columns, so about to stop growing), renderer 384 → 581 MB. An uninterrupted run is still outstanding; the test window now says what it is in its title.
+
+**Live checks** (dev build unless noted): log chart on daily candles; drawings (horizontal, trend, rectangle, Fibonacci, note, anchored VWAP), kept across reload and hidden on other instruments; linked crosshair 15 m ↔ 1 d; panning into the past, then changing interval; dragging a divider; DOM ×50 ticks: buy/sell limits and stops placed and one row cancelled without touching its neighbours; a simulated sell stop filled while no panel showed the instrument; execution log; heatmap pan/zoom with trade bubbles, gamma (mean brightness 336 / 212 / 100 at γ 0.2 / 0.6 / 2), BBO lines; footprint modes (same row: split 35.3 | 4.98, delta −30.3, volume 40.2); 20 s recording (403 events) replayed; backtest run saved and loaded; pop-out instrument change; venue share.
+
+**End to end: 12/12 on dev Electron and on the packaged build.** New: the command palette (which a change made earlier in this session had crashed; found before commit) and renaming a workspace (which never worked in the desktop app). The news check now accepts any allow-listed feed, because CoinDesk answered 429 after repeated runs.
 
 ## Session 16 measurements (2026-12-07)
 **Second 8-hour soak (2026-11-29, session-14 build): ended after 160 of 480 minutes.** The app's debug connection closed between 00:22 and 00:27. Windows logged no crash or restart, so the window was probably closed by hand; the harness then exited without saying so (fixed: it reports "ENDED EARLY" and still prints its summary). What the 160 minutes showed: retained JS heap 22 → 72 MB in 75 min, then 92–123 MB and flat for the last hour while trades rose from 0.49M to 1.26M; listeners constant at 312; DOM nodes 7,000–7,640. **Correction:** that heap figure left out typed arrays, so it understated memory — see D48. An uninterrupted 8-hour run is still outstanding.

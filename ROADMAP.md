@@ -89,9 +89,14 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Second soak recorded (160 of 480 min); harness reports an app that was closed; `scripts/memory.mjs`.
 - ✅ Exchange request limits: host-wide waiting, partial backfills kept.
 
-## Next (v1.7)
-1. An uninterrupted 8-hour soak on the session-16 build (started 2026-12-07, log release/soak8h-run3.log; samples process memory too).
-2. Remaining logic-bearing "Implemented" features: list them from the registry and test or verify each.
+## Done in session 17
+- ✅ Every remaining "Implemented" feature with logic reviewed, then tested or verified live (26; only the app icon is left). More than 20 bugs fixed on the way, see D50–D54 and the commit.
+- ✅ Soak run 3 recorded: 71 undisturbed minutes of 480.
+- ✅ Desktop: workspace renaming and chart notes work (Electron has no `prompt`).
+
+## Next (v1.8)
+1. An uninterrupted 8-hour soak on the session-17 build (`node scripts/soak.mjs 480 --packaged --heavy`).
+2. "Planned" and "Researched" registry entries: pick those that free data allows.
 3. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)

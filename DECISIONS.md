@@ -148,6 +148,21 @@ The soak figures counted only the JS heap; typed arrays are outside it. A Binanc
 ## D49 — Heatmap drawn incrementally (session 16, extends D46)
 D46 still repainted the whole image for each new column and re-read every trade in view on every frame, so the cost followed the market. Pixels and bubble slices now sit on an absolute time grid: scrolling moves an offset, an update paints only from the newest column on (`engines/heatRaster.ts`), and each trade is read once (`engines/tradeBubbles.ts`). Bubbles also stop changing members as the view scrolls. Both are tested against a from-scratch rebuild. As a backstop, data-driven redraws of any one panel are limited to 15 % of the main thread (`drawGap`); user input is drawn at full rate. Order Flow after 5 minutes: heatmap 252 → 45 ms/s, main thread 65 → 24 % busy.
 
+## D50 — What someone is waiting on stays connected (session 17)
+Sessions close 30 s after their last panel. That also silenced simulated stop-losses and alerts on that instrument, with nothing on screen to say so. `data/keepOpen.ts` now holds every instrument with an open paper position, a working order or an alert (checked every 2 s; a failed connection is retried after a minute). Formula alerts poll candles and are not held. Cost: one connection per such instrument, the same as a panel.
+
+## D51 — A failed recording ends, it does not skip (session 17)
+When a write to IndexedDB fails (disk quota), the recorder stops and shows the reason. Going on after a gap would replay a wrong order book; a recording that ends early is still correct. Writes are chained so chunks cannot be stored out of order.
+
+## D52 — Venue share only over depth every venue publishes (session 17)
+"Within ±0.5 %" compared a book that reached ±0.5 % with one whose 200 published levels ended after a few hundredths of a percent, so the share mostly measured how much each exchange publishes. The distance is now the widest one that all books cover on both sides, shown next to the figure (live BTC: ±0.055 %).
+
+## D53 — Funding intervals come from the exchange (session 17)
+Annualised funding assumed 8 hours. Binance reports 466 listed symbols at 4 h and 7 at 1 h, so the figure was off by 2× or 8× for more than half. `fundingInfo` supplies it; if it cannot be loaded the interval is unknown rather than assumed.
+
+## D54 — Symbols are checked before a link group moves (session 17)
+Any word was accepted as a symbol: a mistyped command pointed a whole link group at an instrument that does not exist. Once the Binance lists are loaded (on focusing the command line) unlisted symbols are refused. Explicit ids (`BYBIT:…`) are taken as given.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

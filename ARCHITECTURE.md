@@ -29,7 +29,7 @@
 3. **Trades are the source of truth; everything else is derived.** Footprints, bars, profiles, tape, VWAP are rebuilt from the `TradeStore` whenever a parameter changes.
 4. **Integer price indices.** All aggregation keys are `pi = round(price / tick)`; float drift can never split a level.
 5. **Provenance everywhere.** Every connector registers its streams (`data/provenance.ts`) with source, type, timestamp precision, update frequency, coverage, limitations and live status. Panels show badges; `DIAG` shows the full table.
-6. **Shared sessions.** Panels acquire sessions by instrument id (ref-counted, 30 s grace period); five panels on BTCUSDT share one WebSocket pair and one book.
+6. **Shared sessions.** Panels acquire sessions by instrument id (ref-counted, 30 s grace period; instruments with paper orders, positions or alerts are held by `data/keepOpen.ts`, D50); five panels on BTCUSDT share one WebSocket pair and one book.
 7. **Rendering budget.** Canvas panels redraw only when their engine version changes, capped per panel (heatmap 30 fps, footprint 20, DOM 24, analytics on demand). The heatmap keeps a ring of pixels on an absolute time grid and repaints only what is new (D49); one panel's data-driven redraws are limited to 15 % of the main thread.
 8. **Hidden windows keep working.** Timers behind feeds, alerts and paper orders come from `core/clock.ts` (worker-driven, D47). Use `every`/`after` from there, not `setInterval`/`setTimeout`, for anything that must run while the window is covered.
 
