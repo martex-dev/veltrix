@@ -10,6 +10,7 @@
  * Trades: merged in arrival order, tagged with venue; timestamps are clamped
  * monotonic for the time-ordered store (max clamp recorded in provenance).
  */
+import { every, type Cancel } from '../core/clock';
 import type { Instrument, LevelUpdate, Trade } from '../core/types';
 import { registerFeed, type FeedHandlers, type MarketFeed } from './feeds';
 import { provenance } from './provenance';
@@ -29,7 +30,7 @@ export class AggregateFeed implements MarketFeed {
   private totA: Side = new Map();
   private dirtyB = new Set<number>();
   private dirtyA = new Set<number>();
-  private timer: any;
+  private timer: Cancel | null = null;
   private snapped = false;
   private lastTs = 0;
   maxClampMs = 0;
@@ -37,7 +38,7 @@ export class AggregateFeed implements MarketFeed {
   /** spot composite: USDT→USD conversion from a quoted rate (Coinbase USDT-USD mid) */
   readonly spot: boolean;
   fx = { rate: NaN, ts: 0, source: 'Coinbase USDT-USD mid (REST ticker, 15 s poll)', min: Infinity, max: -Infinity };
-  private fxTimer: any;
+  private fxTimer: Cancel | null = null;
   constructor(public inst: Instrument, private h: FeedHandlers, private acquire: (id: string) => Promise<MarketSession>, private release: (id: string) => void) {
     const base = inst.symbol;
     this.spot = inst.id.startsWith('AGGS:');
@@ -132,7 +133,7 @@ export class AggregateFeed implements MarketFeed {
         return;
       }
     }
-    if (this.spot) this.fxTimer = setInterval(() => this.pollFx(), 15_000);
+    if (this.spot) this.fxTimer = every(() => this.pollFx(), 15_000);
     const ids = (this.spot ? spotAggComponents : aggComponents)(this.inst.symbol);
     const got = await Promise.allSettled(ids.map((id) => this.acquire(id)));
     if (this.stopped) {
@@ -169,7 +170,7 @@ export class AggregateFeed implements MarketFeed {
         }),
       );
     }
-    this.timer = setInterval(() => this.flush(), 100);
+    this.timer = every(() => this.flush(), 100);
   }
 
   private flush() {
@@ -224,8 +225,8 @@ export class AggregateFeed implements MarketFeed {
 
   stop() {
     this.stopped = true;
-    clearInterval(this.timer);
-    clearInterval(this.fxTimer);
+    this.timer?.();
+    this.fxTimer?.();
     this.offs.forEach((f) => f());
     this.offs = [];
     for (const s of this.comps) this.release(s.id);

@@ -8,6 +8,7 @@
  *  - price crossing a line drawn on a chart (horizontal, trend ray, channel edge)
  *  - Bookmap-style bursts: absorption / sweep / iceberg / stop volume ≥ V within T, with message templates
  */
+import { every } from '../core/clock';
 import { create } from 'zustand';
 import { sessionHooks } from '../data/session';
 import { compile } from '../engines/formula';
@@ -153,7 +154,7 @@ sessionHooks.tape.add((s, t) => {
   for (const r of useAlerts.getState().rules)
     if (r.enabled && r.kind === 'large' && r.symbol === s.id && (r.unit ?? 'tape') === 'tape' && t.volume >= r.value) fireLarge(r, { side: t.side, size: t.volume, price: t.vwap, fills: t.fills, levels: t.makers }, t.t1, 'by order id');
 });
-setInterval(() => {
+every(() => {
   const now = Date.now();
   for (const r of useAlerts.getState().rules) {
     if (!r.enabled || r.kind !== 'large' || (r.unit ?? 'tape') !== 'tape' || observedTapes(r.symbol)) continue;
@@ -226,7 +227,7 @@ sessionHooks.mark.add((s, m) => {
 
 // formula alerts: evaluated on the last CLOSED bar every 30 s
 const lastBar = new Map<string, number>();
-setInterval(async () => {
+every(async () => {
   for (const r of useAlerts.getState().rules) {
     if (!r.enabled || r.kind !== 'formula' || !r.formula) continue;
     try {

@@ -6,6 +6,7 @@
  *  - Coinbase `level2_batch` (served as top-50 `level2_50`), `matches` side = MAKER side (taker is opposite);
  *    `full`/`level3` WS now require auth, but REST `book?level=3` (every resting order) is public → polled.
  */
+import { every, type Cancel } from '../core/clock';
 import { TradeImpactTracker } from '../engines/bookmapAddons';
 import type { DepthDiff, Instrument, LevelUpdate, Trade } from '../core/types';
 import { registerFeed, type FeedHandlers, type MarketFeed, type MboSnapshot } from './feeds';
@@ -26,7 +27,7 @@ export class BybitFeed implements MarketFeed {
   ws: ReconnectingWS | null = null;
   keys;
   private lastU = -1;
-  private ping: any;
+  private ping: Cancel | null = null;
   private stopped = false;
   private tick: { mark?: number; index?: number; funding?: number; next?: number } = {};
   constructor(public inst: Instrument, private h: FeedHandlers) {
@@ -57,7 +58,7 @@ export class BybitFeed implements MarketFeed {
       onMessage: (m, recv) => this.onMessage(m, recv),
     });
     this.ws.connect();
-    this.ping = setInterval(() => this.ws?.send({ op: 'ping' }), 20_000);
+    this.ping = every(() => this.ws?.send({ op: 'ping' }), 20_000);
   }
   private resubBook() {
     const s = this.inst.symbol;
@@ -114,7 +115,7 @@ export class BybitFeed implements MarketFeed {
   }
   stop() {
     this.stopped = true;
-    clearInterval(this.ping);
+    this.ping?.();
     this.ws?.close();
     for (const k of Object.values(this.keys)) provenance.status(k, 'idle');
   }
@@ -125,7 +126,7 @@ export class OkxFeed implements MarketFeed {
   ws: ReconnectingWS | null = null;
   keys;
   private seq = -1;
-  private ping: any;
+  private ping: Cancel | null = null;
   private stopped = false;
   private ct: number;
   constructor(public inst: Instrument, private h: FeedHandlers) {
@@ -162,7 +163,7 @@ export class OkxFeed implements MarketFeed {
       onMessage: (m, recv) => this.onMessage(m, recv),
     });
     this.ws.connect();
-    this.ping = setInterval(() => {
+    this.ping = every(() => {
       try {
         (this.ws as any)?.ws?.send('ping');
       } catch {
@@ -229,7 +230,7 @@ export class OkxFeed implements MarketFeed {
   }
   stop() {
     this.stopped = true;
-    clearInterval(this.ping);
+    this.ping?.();
     this.ws?.close();
     for (const k of Object.values(this.keys)) provenance.status(k, 'idle');
   }
@@ -241,7 +242,7 @@ export class CoinbaseFeed implements MarketFeed {
   keys;
   private stopped = false;
   private lastTradeId = -1;
-  private mboTimer: any = null;
+  private mboTimer: Cancel | null = null;
   private book = false;
   /** resting orders from the last level-3 snapshot: id → order and executed volume since */
   orders = new Map<string, { side: 1 | -1; price: number; size: number; exec: number; seen: number }>();
@@ -253,7 +254,7 @@ export class CoinbaseFeed implements MarketFeed {
   cancels: { ts: number; side: 1 | -1; price: number; size: number }[] = [];
   /** time of the last level-3 snapshot (cancellations are only known at snapshot resolution) */
   lastL3 = 0;
-  private impactTimer: any = null;
+  private impactTimer: Cancel | null = null;
   makerStats = { matched: 0, unmatched: 0 };
   constructor(public inst: Instrument, private h: FeedHandlers) {
     this.keys = reg(inst.id, 'Coinbase', inst.symbol, { depth: 'WebSocket level2_batch (served as level2_50)', trades: 'WebSocket matches', depthLimits: ['top 50 levels per side only (public channel)', 'no sequence numbers on public L2 — gaps cannot be detected'], tradeLimits: ['match side is the MAKER side; Veltrix converts to aggressor side', 'maker/taker order ids published'], depthFreq: '≈50 ms batches' });
@@ -310,7 +311,7 @@ export class CoinbaseFeed implements MarketFeed {
           // resting order as known BEFORE this fill (from the last level-3 snapshot, if polled)
           const o = this.orders.get(m.maker_order_id);
           this.impact.fill(m.taker_order_id, m.maker_order_id, ts, +m.price, +m.size, m.side === 'buy' ? -1 : 1, o ? { size: o.size, exec: o.exec, placed: o.seen } : undefined);
-          this.impactTimer ??= setInterval(() => this.impact.flushIfIdle(Date.now(), 300), 300);
+          this.impactTimer ??= every(() => this.impact.flushIfIdle(Date.now(), 300), 300);
         }
         if (m.type === 'match' && m.maker_order_id && this.orders.size) this.onMakerMatch(m.maker_order_id, ts, +m.price, +m.size);
         break;
@@ -390,7 +391,7 @@ export class CoinbaseFeed implements MarketFeed {
   }
   /** periodic full order-by-order snapshot → per-level order count / largest order */
   setMbo(on: boolean, intervalMs = 20_000) {
-    clearInterval(this.mboTimer);
+    this.mboTimer?.();
     this.mboTimer = null;
     provenance.status(this.keys.mbo, on ? 'connecting' : 'idle');
     if (!on) return;
@@ -406,12 +407,12 @@ export class CoinbaseFeed implements MarketFeed {
       }
     };
     poll();
-    this.mboTimer = setInterval(poll, intervalMs);
+    this.mboTimer = every(poll, intervalMs);
   }
   stop() {
     this.stopped = true;
-    clearInterval(this.mboTimer);
-    clearInterval(this.impactTimer);
+    this.mboTimer?.();
+    this.impactTimer?.();
     this.impactTimer = null;
     this.impact.flush();
     this.ws?.close();

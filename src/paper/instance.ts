@@ -1,4 +1,5 @@
 /** The workstation's single simulated account, wired to every live session. */
+import { every } from '../core/clock';
 import { PaperEngine } from './engine';
 import { sessionHooks, sessions } from '../data/session';
 import { provenance } from '../data/provenance';
@@ -42,7 +43,7 @@ function initOwner() {
   });
 
   let lastSave = 0;
-  setInterval(() => {
+  every(() => {
     const marks: Record<string, number> = {};
     for (const s of sessions.all()) if (s.store.length) marks[s.id] = s.store.price[s.store.idx(s.store.length - 1)];
     paper.snapshot(Date.now());

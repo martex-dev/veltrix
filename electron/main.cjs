@@ -74,6 +74,12 @@ function createWindow(url, opts = {}) {
   return win;
 }
 
+// A covered or minimised window must keep its feeds, alerts and paper orders on time: Chromium would
+// slow page timers to 1/s and, after 5 minutes, to 1/min. Drawing still stops while hidden.
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
+
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   const url = process.env.VELTRIX_URL || `http://127.0.0.1:${await startServer()}/`;

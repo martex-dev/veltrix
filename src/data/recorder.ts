@@ -6,6 +6,7 @@
  * Replaying the same events through a fresh session reproduces identical
  * engine state (determinism verified in tests/replay.test.ts).
  */
+import { every, type Cancel } from '../core/clock';
 import type { DepthDiff, DepthSnapshot, Trade } from '../core/types';
 
 export type RecEvent = { k: 't'; d: Trade & { id?: number | string } } | { k: 's'; d: DepthSnapshot } | { k: 'd'; d: DepthDiff };
@@ -56,13 +57,13 @@ export class Recorder {
   private buf: RecEvent[] = [];
   private n = 0;
   meta: RecSession;
-  private timer: any;
+  private timer: Cancel | null = null;
   active = true;
 
   constructor(instrument: string, tick: number, source: RecSession['source'] = 'live-recording') {
     const now = Date.now();
     this.meta = { id: `${instrument}@${now}`, instrument, tick, start: now, end: now, events: 0, trades: 0, hasBook: false, source };
-    this.timer = setInterval(() => this.flush(), 2000);
+    this.timer = every(() => void this.flush(), 2000);
   }
 
   push(e: RecEvent) {
@@ -91,7 +92,7 @@ export class Recorder {
 
   async stop() {
     this.active = false;
-    clearInterval(this.timer);
+    this.timer?.();
     await this.flush();
   }
 }
