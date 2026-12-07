@@ -6,6 +6,8 @@ import { INTERVALS, INTERVAL_MS, klinesHistory as klinesRaw, fundingHistory, par
 import { klineSymbol } from '../../data/instruments';
 /** candles always from Binance (substituting the same base for other venues) */
 const klinesHistory = (id: string, i: string, n: number) => klinesRaw(klineSymbol(id).id, i, n);
+import { candlesCsv } from '../../quant/csv';
+import { nextRunName, packRuns, unpackRuns, type SavedRun } from '../../quant/savedRuns';
 import * as St from '../../quant/stats';
 import { runBacktest, DEFAULT_BT, type BTConfig, type BTResult } from '../../quant/backtest';
 import { STRATEGIES, formulaStrategy } from '../../quant/strategies';
@@ -98,7 +100,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
         </label>
         <Badge kind="historical" />
         <span className="grow" />
-        <button disabled={!data} onClick={() => data && download(`${symbol.replace(':', '_')}_${interval}.csv`, 'time,open,high,low,close,volume,taker_buy_volume\n' + data.map((c) => [new Date(c.t).toISOString(), c.o, c.h, c.l, c.c, c.v, c.vb].join(',')).join('\n'))}>
+        <button disabled={!data} onClick={() => data && download(`${klineSymbol(symbol).id.replace(':', '_')}_${interval}.csv`, candlesCsv(data))}>
           ⬇ CSV
         </button>
       </div>
@@ -280,18 +282,6 @@ export function CorrelationPanel({ p, update }: PanelProps) {
 
 // ─────────────────────────────── BT ───────────────────────────────
 const SAVED_LS = 'veltrix.bt.runs.v1';
-interface SavedRun {
-  id: string;
-  name: string;
-  ts: number;
-  symbol: string;
-  interval: string;
-  strategy: string;
-  params: Record<string, number>;
-  cfg: Partial<BTConfig>;
-  metrics: BTResult['metrics'];
-  stats: BTResult['tradeStats'];
-}
 
 export function BacktestPanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
@@ -311,12 +301,21 @@ export function BacktestPanel({ p, update }: PanelProps) {
   const [mc, setMc] = useState<ReturnType<typeof monteCarlo> | null>(null);
   const [busy, setBusy] = useState('');
   const [runs, setRuns] = useState<SavedRun[]>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(SAVED_LS) ?? '[]');
-    } catch {
-      return [];
-    }
+    return unpackRuns(localStorage.getItem(SAVED_LS));
   });
+  /** change the stored list (another Backtest panel may have added to it since this one opened) */
+  const storeRuns = (f: (r: SavedRun[]) => SavedRun[]) => {
+    const next = f(unpackRuns(localStorage.getItem(SAVED_LS))).slice(0, 100);
+    localStorage.setItem(SAVED_LS, packRuns(next));
+    setRuns(next);
+  };
+  const loadRun = (r: SavedRun) => {
+    if (!r.setup) return;
+    update({ interval: r.interval, bars: r.setup.bars, strat: r.setup.strat, params: r.params, cfg: r.cfg, useFunding: r.setup.useFunding, ...(r.setup.formulas ? { formulas: r.setup.formulas } : {}) });
+    setPanelSymbol(p, r.symbol);
+    setRes(null);
+    setTab('result');
+  };
   const { data: candles, err, loading } = useAsync(() => klinesHistory(symbol, interval, bars), [symbol, interval, bars]);
   const { v } = parseId(klineSymbol(symbol).id);
   const funding = useAsync(async () => (v === 'perp' ? fundingHistory(parseId(klineSymbol(symbol).id).symbol, 1000, candles?.[0]?.t).catch(() => []) : []), [symbol, candles?.[0]?.t]);
@@ -384,10 +383,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
   };
   const save = () => {
     if (!res) return;
-    const r: SavedRun = { id: Math.random().toString(36).slice(2, 8), name: `${res.strategy} v${runs.filter((x) => x.strategy === res.strategy).length + 1}`, ts: Date.now(), symbol, interval, strategy: res.strategy, params: res.params, cfg, metrics: res.metrics, stats: res.tradeStats };
-    const next = [r, ...runs].slice(0, 100);
-    setRuns(next);
-    localStorage.setItem(SAVED_LS, JSON.stringify(next));
+    storeRuns((all) => [{ id: Math.random().toString(36).slice(2, 8), name: nextRunName(all, res.strategy), ts: Date.now(), symbol, interval, strategy: res.strategy, params: res.params, cfg, metrics: res.metrics, stats: res.tradeStats, setup: { strat, bars, useFunding, formulas: strat === 'formula' ? f : undefined } }, ...all]);
   };
 
   const canvas = useCanvas(() => poke());
@@ -635,12 +631,17 @@ export function BacktestPanel({ p, update }: PanelProps) {
                   <td>{r.interval}</td>
                   <td className="dim">{JSON.stringify(r.params)}</td>
                   <td className={r.metrics.totalReturn >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.metrics.totalReturn, 1)}</td>
-                  <td>{r.metrics.sharpe.toFixed(2)}</td>
+                  <td>{isFinite(r.metrics.sharpe) ? r.metrics.sharpe.toFixed(2) : '—'}</td>
                   <td>{fmtPct(-r.metrics.maxDD, 1)}</td>
                   <td>{r.stats.count}</td>
-                  <td>{isFinite(r.stats.profitFactor) ? r.stats.profitFactor.toFixed(2) : '∞'}</td>
+                  <td>{isFinite(r.stats.profitFactor) ? r.stats.profitFactor.toFixed(2) : r.stats.profitFactor === Infinity ? '∞' : '—'}</td>
                   <td>
-                    <button className="ghost" onClick={() => (setRuns(runs.filter((x) => x.id !== r.id)), localStorage.setItem(SAVED_LS, JSON.stringify(runs.filter((x) => x.id !== r.id))))}>
+                    {r.setup && (
+                      <button className="ghost" title="Load this run's instrument, interval, strategy and parameters" onClick={() => loadRun(r)}>
+                        load
+                      </button>
+                    )}
+                    <button className="ghost" title="Delete this run" onClick={() => storeRuns((all) => all.filter((x) => x.id !== r.id))}>
                       ✕
                     </button>
                   </td>
