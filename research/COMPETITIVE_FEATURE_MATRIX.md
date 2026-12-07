@@ -6,19 +6,19 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|---|---|---|
 | Liquidity heatmap (order-book history) | ● |  | ● | ● | ● |  | Verified | Resting L2 liquidity per price over time, sampled every 250 ms into a ring buffer (4 h at default). | L2 depth (live) | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
 | Upper/lower cut-off (percentile, adaptive) | ● |  |  |  |  |  | Tested | Sizes above the visible-window percentile saturate. | calculated |  |
-| Contrast / gamma control | ● |  |  |  |  |  | Implemented | Power-curve intensity mapping. | calculated |  |
+| Contrast / gamma control | ● |  |  |  |  |  | Verified | Power-curve intensity mapping. | calculated |  |
 | Colour maps (Veltrix, thermal, ocean, greyscale) | ● |  |  |  |  |  | Tested | 256-entry LUTs. | calculated |  |
 | Volume dots / bubbles with clustering | ● |  |  | ● | ● |  | Verified | Executed volume per pixel slice at VWAP; colour = aggressor mix; smart/price/none clustering; min size filter. | trades |  |
 | Volume bars strip (buy/sell) | ● |  |  |  |  |  | Tested | Aggressor-split volume per time slice. | trades |  |
-| BBO lines | ● |  |  |  |  |  | Implemented | Best bid / ask traced through history. | L2 |  |
-| Current order book (COB) column | ● |  |  |  | ● |  | Implemented | Live resting size histogram beside the heatmap. | L2 |  |
-| Time & price zoom, pan, auto-recentre, follow | ● |  |  |  |  |  | Implemented | Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live. | — |  |
-| Crosshair data tooltip (resting size at cursor) | ● |  |  |  |  |  | Implemented | Time, price, resting size and bucket. | L2 |  |
+| BBO lines | ● |  |  |  |  |  | Verified | Best bid / ask traced through history. | L2 |  |
+| Current order book (COB) column | ● |  |  |  | ● |  | Verified | Live resting size histogram beside the heatmap. | L2 |  |
+| Time & price zoom, pan, auto-recentre, follow | ● |  |  |  |  |  | Verified | Wheel/axis zoom, drag pan, BBO re-centring with tolerance, follow live. | — |  |
+| Crosshair data tooltip (resting size at cursor) | ● |  |  |  |  |  | Verified | Time, price, resting size and bucket. | L2 |  |
 | Aggregated / cumulative depth view | ● |  |  |  |  |  | Verified | COB column shows the running total of resting size from the best bid/ask outward, with in-view totals and bid share. | L2 |  |
 | Multibook (cross-exchange aggregated book) | ● |  |  |  |  |  | Verified | Synthetic book across Binance/Bybit/OKX. | L2 multi-venue |  |
 | Large Lot Tracker (largest single order) | ● |  |  |  | ● |  | Verified | Needs MBO; an MBP heuristic is planned. | MBO | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | Bid × Ask footprint |  | ● | ● | ● | ● |  | Verified | Volume at bid (sell aggressors) × at ask (buy aggressors) per price row. | trades |  |
-| Delta, volume, split-profile and profile display modes |  | ● |  | ● | ● |  | Implemented | Five display modes with intensity backgrounds. | trades |  |
+| Delta, volume, split-profile and profile display modes |  | ● |  | ● | ● |  | Verified | Five display modes with intensity backgrounds. | trades |  |
 | Bar types: time, tick, volume, range, renko, delta, reversal |  | ● |  | ● | ● |  | Tested | Sierra-style bar construction from ticks. | trades | Renko is trade-anchored (brick opens at first trade after completion). |
 | Price grouping (ticks per row, auto) |  | ● |  | ● |  |  | Tested | Row aggregation, automatic ≈0.01% of price. | trades |  |
 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) |  | ● |  | ● | ● |  | Tested | ask[p] vs bid[p−1]; bid[p] vs ask[p+1]. | calculated |  |
@@ -36,10 +36,10 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Pulling / stacking (rolling window, net of executions) |  | ● | ● |  | ● |  | Verified | Δsize per level minus traded volume. | L2 + trades | Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms. |
 | Current traded at bid/ask (since price arrived) |  | ● | ● |  |  |  | Tested | Jigsaw "Current Trades". | trades |  |
 | Recent traded volume (timeout) |  | ● |  |  |  |  | Tested | Sierra recent bid/ask volume. | trades |  |
-| Session volume at price & delta column, VP column |  | ● | ● | ● |  |  | Implemented |  | trades |  |
-| Configurable columns & ladder compression |  | ● | ● | ● |  |  | Implemented | 14 column types. | — |  |
-| Click-to-trade (limit/stop by side), cancel at price |  | ● | ● | ● | ● |  | Implemented | Routes to SIMULATED paper engine. | simulated |  |
-| Depth totals, spread, OBI, net pull/stack footer |  | ● |  |  |  |  | Implemented |  | calculated |  |
+| Session volume at price & delta column, VP column |  | ● | ● | ● |  |  | Tested |  | trades |  |
+| Configurable columns & ladder compression |  | ● | ● | ● |  |  | Verified | 14 column types. | — |  |
+| Click-to-trade (limit/stop by side), cancel at price |  | ● | ● | ● | ● |  | Verified | Routes to SIMULATED paper engine. | simulated |  |
+| Depth totals, spread, OBI, net pull/stack footer |  | ● |  |  |  |  | Verified |  | calculated |  |
 | Number of orders per level |  | ● |  | ● |  |  | Verified | Binance publishes no order counts; OKX does (connector planned). | order counts |  |
 | Queue position estimate for working orders |  | ● | ● |  |  |  | Tested | Displayed size ahead at placement, reduced by prints at price. | simulated |  |
 | Time & sales with filters (size range, side) |  | ● | ● | ● | ● | ● | Verified |  | trades |  |
@@ -66,9 +66,9 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
 | Custom studies via VFL formula language |  | ● |  | ● |  |  | Tested | Safe vectorised expression language (no eval). | calculated |  |
-| Drawing tools: horizontal, trend, rectangle, Fibonacci | ● | ● |  | ● | ● |  | Implemented | Persisted per panel. | — |  |
-| Log scale, auto/manual price scale, follow |  | ● |  | ● |  |  | Implemented |  | — |  |
-| Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Implemented | Colour link groups sync instrument and crosshair time. | — |  |
+| Drawing tools: horizontal, trend, rectangle, Fibonacci | ● | ● |  | ● | ● |  | Verified | Persisted per panel and instrument. | — |  |
+| Log scale, auto/manual price scale, follow |  | ● |  | ● |  |  | Verified |  | — |  |
+| Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Verified | Colour link groups sync instrument and crosshair time. | — |  |
 | Point & figure, Kagi, three-line break |  | ● |  | ● |  |  | Verified | P&F on a fixed box grid (high/low method, N-box reversal, box rounded to 1/2/2.5/5×10ⁿ); Kagi on closes with yang/yin at shoulders/waists; N-line break on closes. | klines | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | Elliott-wave auto analysis / harmonic scanner |  |  |  | ● |  |  | Researched | Zig-zag primitive exists (indicators.zigzag). | calculated |  |
 | Options chain (OMON) |  |  |  |  |  | ● | Verified | Deribit bid/ask/mark, IV, OI, volume per strike & expiry. | Deribit REST |  |
@@ -87,7 +87,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Open interest history |  |  |  |  |  | ● | Verified | 30 days max (exchange limit). | Binance REST |  |
 | Long/short ratios (accounts, top traders), taker ratio |  |  |  |  |  |  | Verified |  | Binance REST |  |
 | Perp basis |  |  |  |  |  | ● | Verified |  | Binance REST |  |
-| Liquidations (per symbol & market-wide) |  |  |  |  |  |  | Implemented |  | Binance WS | Exchange samples 1/s/symbol — lower bound. |
+| Liquidations (per symbol & market-wide) |  |  |  |  |  |  | Tested |  | Binance WS | Exchange samples 1/s/symbol — lower bound. |
 | Cross-exchange funding / OI / basis (Binance, Bybit, OKX) |  |  |  |  |  | ● | Tested | Annualised for differing intervals. | multi REST |  |
 | Mark/index/funding live |  |  |  |  |  |  | Verified |  | Binance WS |  |
 | Return distribution, moments, histogram vs normal |  |  |  | ● |  | ● | Tested |  | klines |  |
@@ -95,7 +95,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Hurst exponent, autocorrelation (returns & \|returns\|) |  |  |  | ● |  |  | Tested |  | calculated |  |
 | Realised vol estimators (close-close, Parkinson, Garman-Klass) |  |  |  |  |  |  | Tested |  | calculated |  |
 | Correlation matrix, betas, rolling correlation, COMP |  | ● |  |  |  | ● | Tested | Inner-joined timestamps to avoid misalignment. | calculated |  |
-| Data export (CSV) |  | ● |  |  |  | ● | Implemented |  | — |  |
+| Data export (CSV) |  | ● |  |  |  | ● | Tested |  | — |  |
 | Event-driven backtester (no look-ahead, next-open fills) |  | ● |  | ● | ● |  | Verified |  | klines |  |
 | Fees, slippage, historical funding, leverage |  |  |  | ● |  |  | Tested |  | calculated |  |
 | Stops/targets intrabar (stop-first conservative) |  |  |  | ● |  |  | Tested |  | calculated |  |
@@ -107,10 +107,10 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Monte Carlo trade bootstrap |  |  |  |  |  |  | Verified |  | calculated |  |
 | Benchmark comparison, full metric set, assumption disclosure |  |  |  | ● |  |  | Verified | Sharpe, Sortino, Calmar, MDD, PF, win rate, expectancy, payoff, exposure, CVaR. | calculated |  |
 | Strategy templates (5) + formula strategies |  |  |  | ● |  |  | Verified | MA cross, RSI reversion, Donchian, BB squeeze, CVD trend, VFL rules. | calculated |  |
-| Saved runs / strategy versioning & comparison |  |  |  | ● |  |  | Implemented |  | — |  |
+| Saved runs / strategy versioning & comparison |  |  |  | ● |  |  | Verified |  | — |  |
 | Tick-level / order-book backtesting on recordings |  |  |  | ● | ● |  | Verified | Replay engine provides deterministic event stream to build on. | recordings |  |
 | Portfolio-level (multi-asset) backtests |  |  |  | ● |  |  | Verified | One strategy over weighted capital sleeves, optional periodic rebalancing, union timeline, P&L attribution excluding rebalancing transfers, sleeve-return correlation, buy-and-hold benchmark. | klines |  |
-| Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Implemented |  | recorded |  |
+| Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Verified |  | recorded |  |
 | Deterministic replay with speed, pause, step, seek | ● |  | ● | ● | ● |  | Verified | Drives every panel on link group 4. | replay |  |
 | Historical trade-window replay (REST) |  |  |  | ● |  |  | Verified | Flagged "trades only — no order-book history". | historical trades |  |
 | Simulated account, positions, P&L, fees |  | ● | ● | ● | ● |  | Verified |  | simulated |  |
@@ -119,31 +119,31 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Brackets / OCO |  | ● |  | ● | ● |  | Tested | TP/SL appear on the first (partial) fill of the entry and grow with it; reduce-only is enforced at fill time, so an exit larger than the position closes it and cancels the rest instead of flipping it. | simulated |  |
 | Funding on perps at real funding times |  |  |  |  |  |  | Tested |  | simulated |  |
 | Risk limits (order size, notional, daily loss, margin) |  |  | ● |  |  |  | Tested |  | simulated |  |
-| Execution log & equity curve |  |  | ● |  |  |  | Implemented |  | simulated |  |
+| Execution log & equity curve |  |  | ● |  |  |  | Verified |  | simulated |  |
 | Real-money execution | ● | ● | ● | ● | ● |  | Planned | Deliberately deprioritised behind analytics & simulation quality. | exchange API keys |  |
 | Command line with mnemonics (FN, SYMBOL FN) |  |  |  |  |  | ● | Verified |  | — |  |
-| Command palette (Ctrl+K) with recents & favourites |  |  |  |  |  | ● | Implemented |  | — |  |
+| Command palette (Ctrl+K) with recents & favourites |  |  |  |  |  | ● | Verified |  | — |  |
 | Market monitor (WEI) & heat map (IMAP) |  |  |  |  |  | ● | Verified |  | Binance REST |  |
 | Screener (MOST/EQS analogue) |  |  |  |  |  | ● | Verified |  | Binance REST |  |
 | News aggregator with search & topic tags (N/TOP/NSE) |  |  | ● |  |  | ● | Verified |  | public RSS (proxy) | Headlines/summaries only; needs dev/desktop proxy. |
-| Instrument description (DES) |  |  |  |  |  | ● | Implemented |  | Binance exchangeInfo |  |
+| Instrument description (DES) |  |  |  |  |  | ● | Verified |  | Binance exchangeInfo |  |
 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | ● |  | ● | ● |  | ● | Tested |  | live |  |
 | Economic calendar (ECO) |  |  | ● |  |  | ● | Blocked by external limitation | No free CORS-enabled macro calendar with consensus found. | paid |  |
 | Bloomberg proprietary news, research, chat, fundamentals |  |  |  |  |  | ● | Blocked by external limitation | Licensed content. | licensed |  |
 | Split/tab docking layout with drag-and-drop | ● | ● |  | ● |  | ● | Tested | Drag tabs onto edges (split) or centre (tab). | — |  |
-| Resizable panels |  | ● |  | ● |  | ● | Implemented |  | — |  |
-| Multiple named workspaces + 5 presets, persistence & restore |  | ● |  | ● |  | ● | Implemented | localStorage persistence. | — |  |
-| Link groups (symbol & crosshair sync) | ● |  |  | ● |  | ● | Implemented |  | — |  |
+| Resizable panels |  | ● |  | ● |  | ● | Verified |  | — |  |
+| Multiple named workspaces + 5 presets, persistence & restore |  | ● |  | ● |  | ● | Verified | localStorage persistence. | — |  |
+| Link groups (symbol & crosshair sync) | ● |  |  | ● |  | ● | Verified |  | — |  |
 | Pop-out window for multi-monitor | ● | ● |  | ● |  | ● | Verified | Opens the panel standalone in a new window (native window in the desktop app). | — |  |
 | Workspace import/export (JSON) |  |  |  | ● |  |  | Tested | Import validates the file, gives panels and layout nodes fresh ids (no clash with the workspace it came from) and drops tabs that reference missing panels. | — |  |
 | Data provenance registry & diagnostics (DIAG) |  |  |  |  |  |  | Verified | Every stream labelled live/historical/reconstructed/calculated/estimated/simulated/replay/unavailable. | — |  |
 | Binance depth sync with sequence-gap detection & resync |  |  |  |  |  |  | Verified | Documented snapshot+diff procedure (spot & futures variants). | L2 |  |
-| Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog |  |  |  |  |  |  | Implemented |  | — |  |
+| Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog |  |  |  |  |  |  | Tested |  | — |  |
 | REST rate limiting & retry (429/418) |  |  |  |  |  |  | Tested |  | — |  |
 | Bybit / OKX streaming connectors (trades, books) | ● |  |  |  |  |  | Verified | Bybit orderbook.200 + publicTrade + tickers + liquidations; OKX books (with order counts) + trades + mark/funding; sequence-gap detection with resubscribe. | WS |  |
 | Coinbase L2 + matches stream; L3 snapshot polling | ● |  |  |  | ● |  | Verified | Top-50 L2 + matches (maker side inverted to aggressor); every resting order via polled REST level-3 snapshot. | L2 + L3 snapshots | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
 | Generic feed interface & multi-venue instrument registry | ● |  |  |  |  |  | Tested | Venue-agnostic sessions: BINANCE, BINANCEF, BYBIT, OKX, COINBASE, AGG ids; sizes normalised to base units. | — |  |
-| Venue liquidity share (Multibook) | ● |  |  |  |  |  | Implemented | Resting size within ±0.5% per venue. | L2 multi-venue |  |
+| Venue liquidity share (Multibook) | ● |  |  |  |  |  | Verified | Resting size per venue within the distance from mid that every venue publishes (at most ±0.5%). | L2 multi-venue |  |
 | Venue-tagged multi-venue tape | ● |  |  |  |  |  | Verified | Prints from different venues are never merged. | trades |  |
 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI |  |  |  | ● | ● |  | Tested | Strategies on closed footprint bars and live flow events with decision latency. | recordings / historical trades |  |
 | Large known-order consumption (order-level, Coinbase) | ● |  |  |  | ● |  | Tested | Public match maker ids joined to the level-3 snapshot: reports how much of a specific large resting order has executed. | L3 snapshot + matches | Only orders present in the last snapshot are known; needs MBO polling on. |
@@ -157,7 +157,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Clear Trades Timer & clear current trades (all / above / below) |  |  | ● |  |  |  | Tested | A price returning within the timer keeps its count (default 2500 ms). | trades |  |
 | COT High / COT Low, Δ trades, volume per second stats |  | ● |  |  | ● |  | Tested | DeepCharts Deep Stats values alongside the Sierra-style rows. | trades |  |
 | Delta POC per bar |  |  |  |  | ● |  | Tested | Row with the largest \|ask − bid\| (dashed outline). | trades |  |
-| Volume clusters |  |  |  |  | ● |  | Implemented | Rows whose volume reaches a threshold are marked. | trades |  |
+| Volume clusters |  |  |  |  | ● |  | Verified | Rows whose volume reaches a threshold are marked. | trades |  |
 | Imbalance zones: fresh vs triggered (Imbalance Tracker) |  |  |  |  | ● |  | Tested | Zones extend until a later bar trades through them, then turn dashed and stop. | trades |  |
 | Unfinished-auction extension lines |  | ● |  |  | ● |  | Tested | Extended until price trades beyond the unfinished high/low. | trades |  |
 | Iceberg refill heuristic (Bookmap Resistance-style) | ● |  |  | ● |  |  | Tested | Size increases at a passive level within N ms of executions, repeated K times. | L2 + trades | Market-maker re-quoting produces the same pattern; heuristic. |
@@ -218,6 +218,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Render cost per panel (Sierra-style performance statistics) |  | ● |  |  |  |  | Verified | Every canvas draw is timed and attributed to its panel; Data Diagnostics shows draws/s and ms/s per panel; scripts/render-cost.mjs measures each workspace in the desktop app with live data. Found the heatmap image rebuild as the dominant cost (329 → 108 ms/s after the fix). | calculated |  |
 | Keeps working while covered or minimised |  |  |  |  |  |  | Verified | Feeds, composite books, alerts, reconnects and paper orders keep full speed while the window is hidden; only drawing stops. Browsers slow hidden pages to one timer tick a second, then one a minute. | — |  |
 | Exchange request limits handled |  |  |  |  |  |  | Tested | After "too many requests" every request to that host waits; a trade backfill that is cut off keeps the part that joins the live trades, and Data Diagnostics states the minutes really covered. | — |  |
+| Orders, positions and alerts stay live without a panel |  |  |  |  |  |  | Verified | Instruments with an open simulated position, a working order or an alert stay connected when no panel shows them; before, they went silent 30 s after the last panel closed. | live |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 

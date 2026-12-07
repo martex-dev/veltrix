@@ -6,13 +6,13 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 94 |
-| Tested | 88 |
-| Implemented | 27 |
+| Verified | 117 |
+| Tested | 92 |
+| Implemented | 1 |
 | Planned | 1 |
 | Researched | 1 |
 | Blocked by external limitation | 3 |
-| **Total** | **214** |
+| **Total** | **215** |
 
 ## Heatmap
 
@@ -20,14 +20,14 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F001 | Liquidity heatmap (order-book history) | Verified | HM panel · engines/heatmap.ts | L2 depth (live) | XL | engines.test.ts › Heatmap | History only from connect / recordings — no free historical L2 exists; region before is shown hatched "not recorded". |
 | F002 | Upper/lower cut-off (percentile, adaptive) | Tested | HM › cut | calculated | M | heatRaster.test.ts |  |
-| F003 | Contrast / gamma control | Implemented | HM › γ | calculated | S |  |  |
+| F003 | Contrast / gamma control | Verified | HM › γ | calculated | S |  |  |
 | F004 | Colour maps (Veltrix, thermal, ocean, greyscale) | Tested | HM › palette | calculated | S | coverage.test.ts › heatmap colour maps |  |
 | F005 | Volume dots / bubbles with clustering | Verified | HM › trades | trades | M |  |  |
 | F006 | Volume bars strip (buy/sell) | Tested | HM bottom strip | trades | S | tradeBubbles.test.ts |  |
-| F007 | BBO lines | Implemented | HM | L2 | S |  |  |
-| F008 | Current order book (COB) column | Implemented | HM › COB | L2 | S |  |  |
-| F009 | Time & price zoom, pan, auto-recentre, follow | Implemented | HM | — | M |  |  |
-| F010 | Crosshair data tooltip (resting size at cursor) | Implemented | HM | L2 | S |  |  |
+| F007 | BBO lines | Verified | HM | L2 | S |  |  |
+| F008 | Current order book (COB) column | Verified | HM › COB | L2 | S |  |  |
+| F009 | Time & price zoom, pan, auto-recentre, follow | Verified | HM | — | M |  |  |
+| F010 | Crosshair data tooltip (resting size at cursor) | Verified | HM | L2 | S |  |  |
 | F011 | Aggregated / cumulative depth view | Verified | HM › COB › cum | L2 | S |  |  |
 | F012 | Multibook (cross-exchange aggregated book) | Verified | AGG:<base> · MB · WS:MULTIBOOK · data/aggregate.ts | L2 multi-venue | L |  |  |
 | F013 | Large Lot Tracker (largest single order) | Verified | DOM › MaxOrd (Coinbase MBO snapshot) | MBO | M |  | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
@@ -43,7 +43,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F014 | Bid × Ask footprint | Verified | FP › Bid×Ask | trades | L | footprint.test.ts |  |
-| F015 | Delta, volume, split-profile and profile display modes | Implemented | FP › mode | trades | M |  |  |
+| F015 | Delta, volume, split-profile and profile display modes | Verified | FP › mode | trades | M |  |  |
 | F016 | Bar types: time, tick, volume, range, renko, delta, reversal | Tested | FP › bar type · engines/footprint.ts | trades | L | footprint.test.ts | Renko is trade-anchored (brick opens at first trade after completion). |
 | F017 | Price grouping (ticks per row, auto) | Tested | FP › rows×tick | trades | S |  |  |
 | F018 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) | Tested | FP › imb/diag/min | calculated | M | footprint.test.ts |  |
@@ -59,7 +59,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F028 | Sierra-style colouring methods (all 20 + delta) | Tested | FP › bg: · thr (actual methods) | calculated | M | fpColors.test.ts | Sierra publishes names, not formulas; gradient steps differ. |
 | F152 | COT High / COT Low, Δ trades, volume per second stats | Tested | FP › stats | trades | S | footprint.test.ts |  |
 | F153 | Delta POC per bar | Tested | FP › ΔPOC | trades | S | footprint.test.ts |  |
-| F154 | Volume clusters | Implemented | FP › cluster≥ | trades | S |  |  |
+| F154 | Volume clusters | Verified | FP › cluster≥ | trades | S |  |  |
 | F155 | Imbalance zones: fresh vs triggered (Imbalance Tracker) | Tested | FP stacked zones | trades | S | footprint.test.ts |  |
 | F156 | Unfinished-auction extension lines | Tested | FP › UA lines | trades | S | footprint.test.ts |  |
 | F163 | Dynamic POC with ±% envelopes | Tested | FP › dPOC N | trades | S | deepIndicators.test.ts |  |
@@ -73,10 +73,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F030 | Pulling / stacking (rolling window, net of executions) | Verified | DOM › P/S | L2 + trades | M | engines.test.ts › DomEngine | Trade/depth stream ordering is not guaranteed → compensation approximate within 100 ms. |
 | F031 | Current traded at bid/ask (since price arrived) | Tested | DOM › CurB/CurA | trades | S |  |  |
 | F032 | Recent traded volume (timeout) | Tested | DOM › RecB/RecA | trades | S |  |  |
-| F033 | Session volume at price & delta column, VP column | Implemented | DOM | trades | S |  |  |
-| F034 | Configurable columns & ladder compression | Implemented | DOM › columns / ×tick | — | M |  |  |
-| F035 | Click-to-trade (limit/stop by side), cancel at price | Implemented | DOM | simulated | M |  |  |
-| F036 | Depth totals, spread, OBI, net pull/stack footer | Implemented | DOM footer | calculated | S |  |  |
+| F033 | Session volume at price & delta column, VP column | Tested | DOM | trades | S | engines.test.ts › DOM |  |
+| F034 | Configurable columns & ladder compression | Verified | DOM › columns / ×tick | — | M | session17.test.ts › DOM clicks |  |
+| F035 | Click-to-trade (limit/stop by side), cancel at price | Verified | DOM | simulated | M | session17.test.ts › DOM clicks |  |
+| F036 | Depth totals, spread, OBI, net pull/stack footer | Verified | DOM footer | calculated | S | session17.test.ts › DOM pulling |  |
 | F037 | Number of orders per level | Verified | DOM › #Ord (OKX live; Coinbase MBO snapshot) | order counts | S |  |  |
 | F038 | Queue position estimate for working orders | Tested | PAPER › Orders › queue ahead | simulated | M |  |  |
 | F147 | Snapshot column / Quotes Delta (change since the inside last moved) | Verified | DOM › SnapB / SnapA | L2 + trades | M | engines.test.ts › DomEngine |  |
@@ -113,7 +113,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F049 | Iceberg candidates (MBP heuristic) | Tested | OF events · HM ◇ | estimated | M |  | Heuristic; true iceberg detection needs MBO. |
 | F050 | Liquidity pulled / added events | Tested | OF events · HM ✕ | L2 + trades | M | coverage.test.ts › liquidity pulled / added events |  |
 | F051 | Stop-run detection | Tested | OF events · HM » · ALRT | trades | M | engines.test.ts › Stop-run heuristic |  |
-| F140 | Venue liquidity share (Multibook) | Implemented | OF dashboard on AGG: | L2 multi-venue | S |  |  |
+| F140 | Venue liquidity share (Multibook) | Verified | OF dashboard on AGG: | L2 multi-venue | S | session17.test.ts › venue share |  |
 | F143 | Large known-order consumption (order-level, Coinbase) | Tested | OF events · HM ◆ · ALRT | L3 snapshot + matches | M | venues.test.ts | Only orders present in the last snapshot are known; needs MBO polling on. |
 | F157 | Iceberg refill heuristic (Bookmap Resistance-style) | Tested | OF events · HM ◇ | L2 + trades | M | engines.test.ts › Iceberg refill heuristic | Market-maker re-quoting produces the same pattern; heuristic. |
 | F164 | Divergence Detector (volume / delta at zig-zag swing breaks) | Tested | FP › div · zz rows | trades | M | deepIndicators.test.ts | Heuristic; DeepCharts' exact rules are not published. |
@@ -152,9 +152,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F060 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko | Verified | GP | klines | M |  |  |
 | F061 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) | Tested | GP › + study · engines/indicators.ts | calculated | L | indicators.test.ts |  |
 | F062 | Custom studies via VFL formula language | Tested | GP › + study › custom · STUDY | calculated | L | indicators.test.ts › formula language |  |
-| F063 | Drawing tools: horizontal, trend, rectangle, Fibonacci | Implemented | GP toolbar | — | M |  |  |
-| F064 | Log scale, auto/manual price scale, follow | Implemented | GP | — | S |  |  |
-| F065 | Linked crosshair & symbol across panels | Implemented | link groups | — | M |  |  |
+| F063 | Drawing tools: horizontal, trend, rectangle, Fibonacci | Verified | GP toolbar | — | M | chartAxes.test.ts |  |
+| F064 | Log scale, auto/manual price scale, follow | Verified | GP | — | S | chartAxes.test.ts |  |
+| F065 | Linked crosshair & symbol across panels | Verified | link groups | — | M | chartAxes.test.ts · workspace.test.ts |  |
 | F066 | Point & figure, Kagi, three-line break | Verified | GP › type · box% / rev / lines | klines | M | altCharts.test.ts | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | F067 | Elliott-wave auto analysis / harmonic scanner | Researched | research/MOTIVEWAVE_RESEARCH.md | calculated | XL |  |  |
 | F181 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies | Tested | GP › + study | klines | S | indicators.test.ts › causality; mwStrategies.test.ts |  |
@@ -188,7 +188,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F081 | Open interest history | Verified | DERIV | Binance REST | S |  |  |
 | F082 | Long/short ratios (accounts, top traders), taker ratio | Verified | DERIV | Binance REST | S |  |  |
 | F083 | Perp basis | Verified | DERIV | Binance REST | S |  |  |
-| F084 | Liquidations (per symbol & market-wide) | Implemented | DERIV › Liquidations | Binance WS | S |  | Exchange samples 1/s/symbol — lower bound. |
+| F084 | Liquidations (per symbol & market-wide) | Tested | DERIV › Liquidations | Binance WS | S | session17.test.ts › liquidations | Exchange samples 1/s/symbol — lower bound. |
 | F085 | Cross-exchange funding / OI / basis (Binance, Bybit, OKX) | Tested | DERIV › Cross-exchange · FUND | multi REST | M | derivStats.test.ts › funding normalisation |  |
 | F086 | Mark/index/funding live | Verified | DES · session | Binance WS | S |  |  |
 
@@ -201,7 +201,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F089 | Hurst exponent, autocorrelation (returns & \|returns\|) | Tested | QNT | calculated | S |  |  |
 | F090 | Realised vol estimators (close-close, Parkinson, Garman-Klass) | Tested | QNT | calculated | S |  |  |
 | F091 | Correlation matrix, betas, rolling correlation, COMP | Tested | CORR | calculated | M |  |  |
-| F092 | Data export (CSV) | Implemented | QNT › CSV | — | S |  |  |
+| F092 | Data export (CSV) | Tested | QNT › CSV | — | S | session17.test.ts › CSV |  |
 
 ## Backtesting
 
@@ -218,7 +218,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F101 | Monte Carlo trade bootstrap | Verified | BT › Monte Carlo | calculated | S |  |  |
 | F102 | Benchmark comparison, full metric set, assumption disclosure | Verified | BT | calculated | M |  |  |
 | F103 | Strategy templates (5) + formula strategies | Verified | BT | calculated | M |  |  |
-| F104 | Saved runs / strategy versioning & comparison | Implemented | BT › Runs | — | S |  |  |
+| F104 | Saved runs / strategy versioning & comparison | Verified | BT › Runs | — | S | session17.test.ts › saved runs |  |
 | F105 | Tick-level / order-book backtesting on recordings | Verified | TBT · quant/tickBacktest.ts | recordings | XL |  |  |
 | F106 | Portfolio-level (multi-asset) backtests | Verified | PORT | klines | L | portfolio.test.ts |  |
 | F142 | Tick strategies: stacked-imbalance, absorption fade, sweep+OBI | Tested | TBT | recordings / historical trades | M | tickBacktest.test.ts |  |
@@ -234,7 +234,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
-| F107 | Record live trades + order book (IndexedDB) | Implemented | REPLAY › record | recorded | M |  |  |
+| F107 | Record live trades + order book (IndexedDB) | Verified | REPLAY › record | recorded | M | session17.test.ts › recorder |  |
 | F108 | Deterministic replay with speed, pause, step, seek | Verified | REPLAY · data/replay.ts | replay | L | replay.test.ts |  |
 | F109 | Historical trade-window replay (REST) | Verified | REPLAY › Historical trades | historical trades | M |  |  |
 | F182 | Jump by number of trades, skip empty periods, 1k×/4k× speed | Tested | REPLAY › +100tr · skip gaps · speeds | recordings / historical trades | S | replay.test.ts |  |
@@ -249,21 +249,22 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F113 | Brackets / OCO | Tested | PAPER › TP/SL | simulated | M | engines.test.ts, execPro.test.ts |  |
 | F114 | Funding on perps at real funding times | Tested | paper/instance.ts | simulated | S | coverage.test.ts › perpetual funding on the paper account |  |
 | F115 | Risk limits (order size, notional, daily loss, margin) | Tested | PAPER › Account | simulated | S |  |  |
-| F116 | Execution log & equity curve | Implemented | PAPER | simulated | S |  |  |
+| F116 | Execution log & equity curve | Verified | PAPER | simulated | S | session17.test.ts › paper account |  |
 | F117 | Real-money execution | Planned | — | exchange API keys | XL |  |  |
 | F208 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | Verified | TSTAT | paper + trades | M | tradeStats.test.ts |  |
 | F210 | Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | Verified | PAPER › Account › Order automation | simulated | M | execPro.test.ts | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
+| F215 | Orders, positions and alerts stay live without a panel | Verified | data/keepOpen.ts | live | M | session17.test.ts › held open |  |
 
 ## Terminal
 
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F118 | Command line with mnemonics (FN, SYMBOL FN) | Verified | top bar · workspace/commands.ts | — | M | commands.test.ts |  |
-| F119 | Command palette (Ctrl+K) with recents & favourites | Implemented | Ctrl+K | — | M |  |  |
+| F119 | Command palette (Ctrl+K) with recents & favourites | Verified | Ctrl+K | — | M | workspace.test.ts · e2e |  |
 | F120 | Market monitor (WEI) & heat map (IMAP) | Verified | WEI | Binance REST | S |  |  |
 | F121 | Screener (MOST/EQS analogue) | Verified | SCRN | Binance REST | M |  |  |
 | F122 | News aggregator with search & topic tags (N/TOP/NSE) | Verified | N | public RSS (proxy) | M |  | Headlines/summaries only; needs dev/desktop proxy. |
-| F123 | Instrument description (DES) | Implemented | DES | Binance exchangeInfo | S |  |  |
+| F123 | Instrument description (DES) | Verified | DES | Binance exchangeInfo | S |  |  |
 | F124 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | Tested | ALRT | live | M | alertsWiring.test.ts (hooks → rules → hits), alertRules.test.ts |  |
 | F125 | Economic calendar (ECO) | Blocked by external limitation | — | paid | M |  |  |
 | F126 | Bloomberg proprietary news, research, chat, fundamentals | Blocked by external limitation | — | licensed | XL |  |  |
@@ -276,9 +277,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F127 | Split/tab docking layout with drag-and-drop | Tested | workspace | — | L |  |  |
-| F128 | Resizable panels | Implemented | gutters | — | S |  |  |
-| F129 | Multiple named workspaces + 5 presets, persistence & restore | Implemented | workspace tabs | — | M |  |  |
-| F130 | Link groups (symbol & crosshair sync) | Implemented | tab colour squares | — | M |  |  |
+| F128 | Resizable panels | Verified | gutters | — | S | workspace.test.ts |  |
+| F129 | Multiple named workspaces + 5 presets, persistence & restore | Verified | workspace tabs | — | M | workspace.test.ts · e2e |  |
+| F130 | Link groups (symbol & crosshair sync) | Verified | tab colour squares | — | M | workspace.test.ts |  |
 | F131 | Pop-out window for multi-monitor | Verified | tab menu › Pop out | — | M |  |  |
 | F132 | Workspace import/export (JSON) | Tested | workspace menu | — | S | session13.test.ts › workspace import |  |
 | F145 | Optimiser & walk-forward in a Web Worker | Verified | quant/optWorker.ts | — | S |  |  |
@@ -298,7 +299,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F133 | Data provenance registry & diagnostics (DIAG) | Verified | DIAG · status bar · badges | — | M |  |  |
 | F134 | Binance depth sync with sequence-gap detection & resync | Verified | data/binance.ts · DepthSync | L2 | M | orderbook.test.ts |  |
-| F135 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog | Implemented | data/ws.ts | — | M |  |  |
+| F135 | Reconnecting WebSockets with back-off, fail-over hosts, stale watchdog | Tested | data/ws.ts | — | M | reconnect.test.ts |  |
 | F136 | REST rate limiting & retry (429/418) | Tested | data/ws.ts | — | S | coverage.test.ts › REST rate limiter |  |
 | F137 | Bybit / OKX streaming connectors (trades, books) | Verified | data/venues.ts (BYBIT:, OKX:) | WS | L | venues.test.ts |  |
 | F138 | Coinbase L2 + matches stream; L3 snapshot polling | Verified | data/venues.ts (COINBASE:) · DOM › MBO | L2 + L3 snapshots | L | venues.test.ts | L3 WebSocket requires auth; snapshots are polled (orders between polls not observed). |
