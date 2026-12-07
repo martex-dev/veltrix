@@ -4,6 +4,21 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.21.0 (2026-12-07): Every feature reviewed, more than twenty bugs fixed
+
+- Logarithmic charts draw correctly
+- Ladder: clicks hit the right price in grouped rows
+- Stops and alerts work without an open panel
+- Reconnect without gaps
+- Recorder: no lost or doubled trades
+- Text prompts that work in the desktop app
+- Saved backtest runs and CSV export
+- Workspaces and commands keep the right instruments
+- Correct funding intervals
+- Smaller corrections in panels
+- Regression tests for the corrections
+- Two more end-to-end tests
+
 ## 0.20.0 (2026-12-07): Full speed in the background, a lighter heatmap
 
 - Timers that keep time while the window is hidden
