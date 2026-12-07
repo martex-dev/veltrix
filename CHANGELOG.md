@@ -4,6 +4,10 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.21.1 (2026-12-08): Undisturbed endurance tests
+
+- Endurance test ignores input and records the workspace
+
 ## 0.21.0 (2026-12-07): Every feature reviewed, more than twenty bugs fixed
 
 - Logarithmic charts draw correctly
