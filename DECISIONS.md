@@ -138,6 +138,16 @@ The paper engine checked reduce-only at placement. A bracket stop sized for the 
 
 ## D46 — Heatmap image rebuilt only when it can change (session 15)
 The 8-hour soak showed the visible Multibook workspace at 0.7 of a core once its 5-minute views had filled (minutes after start it was 20 %). The heatmap rebuilt its whole image on every frame: a new full-size Float32 buffer, `Math.pow` per pixel, and string-keyed maps for the trade bubbles. The image now depends on a key (heatmap version — one new column per 250 ms —, one-pixel scroll steps, view and colour settings) and is rebuilt only when that key changes; the buffer is reused, the gamma curve is a 1024-step table, bubble keys are numbers. Best-of-book selection (`topLevels`) no longer copies and sorts the whole book for a few levels. Measured with `scripts/render-cost.mjs --only "Order Flow" --warm 360`: heatmap 329 → 108 ms/s, main thread 45 → 20 % busy.
+
+## D47 — Timers that matter run from a worker (session 16)
+The second soak recorded one composite-book column a minute after its window was covered. Chromium slows the timers of hidden pages to 1/s and, after a few minutes, 1/min. WebSocket messages still arrive, so single-exchange books stayed right, but everything on a timer fell behind: the Multibook book (100 ms), tape alerts (250 ms), formula alerts, reconnects, keep-alive pings. A pop-out on a second monitor with the main window covered was affected too. `core/clock.ts` drives these timers from a dedicated worker, which browsers do not slow; the desktop app also switches the throttling off. Drawing is deliberately not included: a hidden window should not draw.
+
+## D48 — Heatmap history stored as changes (session 16)
+The soak figures counted only the JS heap; typed arrays are outside it. A Binance BTC heatmap column held about 2,600 rows (31 KB), and a session keeps 14,400. The renderer reached 1.07 GB of private memory in 27 minutes on Multibook. Columns now store only the rows that changed, with a full column every 64; a column is rebuilt by replaying from the last full one into a dense array. Sizes stay exact. Measured live with four sessions of about 4,100 columns: 256 MB → 23 MB. Rejected: 16-bit sizes (not exact) and a cache of decoded columns (not needed at this speed).
+
+## D49 — Heatmap drawn incrementally (session 16, extends D46)
+D46 still repainted the whole image for each new column and re-read every trade in view on every frame, so the cost followed the market. Pixels and bubble slices now sit on an absolute time grid: scrolling moves an offset, an update paints only from the newest column on (`engines/heatRaster.ts`), and each trade is read once (`engines/tradeBubbles.ts`). Bubbles also stop changing members as the view scrolls. Both are tested against a from-scratch rebuild. As a backstop, data-driven redraws of any one panel are limited to 15 % of the main thread (`drawGap`); user input is drawn at full rate. Order Flow after 5 minutes: heatmap 252 → 45 ms/s, main thread 65 → 24 % busy.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

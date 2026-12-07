@@ -83,9 +83,15 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Render cost per panel (Data Diagnostics) and `scripts/render-cost.mjs`; heatmap draw 329 → 108 ms/s on a full 5-minute view (D46).
 - ✅ Tests for IV rank, funding normalisation, anchored/delta profiles, top-of-book selection.
 
-## Next (v1.6)
-1. Record the second 8-hour soak (release/soak8h-run2.log, CSV in release/) and act on any growth.
-2. Render cost of the DOM ladder and footprint on long sessions (`render-cost.mjs --warm 1800`).
+## Done in session 16
+- ✅ Hidden or covered windows keep full speed (worker timers + Electron switch, `scripts/background.mjs`, D47).
+- ✅ Heatmap history 11× smaller (D48); heatmap drawing incremental (D49): Order Flow 65 → 24 % busy after 5 minutes.
+- ✅ Second soak recorded (160 of 480 min); harness reports an app that was closed; `scripts/memory.mjs`.
+- ✅ Exchange request limits: host-wide waiting, partial backfills kept.
+
+## Next (v1.7)
+1. An uninterrupted 8-hour soak on the session-16 build (started 2026-12-07, log release/soak8h-run3.log; samples process memory too).
+2. Remaining logic-bearing "Implemented" features: list them from the registry and test or verify each.
 3. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)

@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 248 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 272 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 10 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -22,6 +22,11 @@
 | `bookmapAddons.test.ts` (6) | Absorption per price/side, Sweeps across levels with minimum levels, automatic threshold = k·σ, Liquidity Tracker formula incl. money/average options, the five accumulation modes, stop/iceberg signing | Hand calculations |
 | `alertRules.test.ts` (5) | Horizontal and trend-ray line values (direction-independent, absent before the start), crossings against the line value at each trade time, absorption/sweep burst windows and one alert per burst, Bookmap template keywords and ${multi} | Hand calculations |
 | `execPro.test.ts` (11) | Breakeven and trailing stops for longs and shorts (only tighten), merged log lines, cancel-all-on-flat, persistence and the settings save trigger; reduce-only clamp at fill time (no flip, cancel when nothing to reduce, OCO sibling cancelled), brackets on partial fills, cancel rest after partial fill, resize on scale-out, OCO groups after reload | Hand calculations |
+| `clock.test.ts` (4) | Worker-driven timers: repeat, cancel with a tick in flight, ticks queued behind a stall run once, fallback | Hand-built tick sequences |
+| `heatHistory.test.ts` (4) | Change-stored heatmap columns are returned exactly, in any order, across roll-over, price drift, emptied rows and two-sided rows; memory; clear | Independent re-bucketing of the same books |
+| `heatRaster.test.ts` (5) | Pixel placement; incremental repaint equals a full one through scrolling, gaps, late clocks and roll-off (max and last modes); colouring across the ring seam; cut-off | Full repaint, full sort |
+| `tradeBubbles.test.ts` (7) | Incremental bubbles and volume strip equal grouping from scratch while scrolling/panning; each trade read once; draw budget; pace of tape and size percentile | From-scratch grouping, direct counts |
+| `rateLimit.test.ts` (4) | After a 429 the whole host waits, other hosts do not; no requests during a ban; a cut-off backfill keeps its gap-free newest part | Fake exchange |
 | `renderCost.test.ts` (3) | Bounded top-of-book selection equals a full sort on 200 random books (both sides, bounds, n across the fallback), OrderBook.top / DOM power meters unchanged, render-rate arithmetic | Full sort, hand calculations |
 | `derivStats.test.ts` (3) | IV rank / percentile (flat window → unknown, gaps ignored), funding annualisation, OI-weighted 8-hour funding | Hand calculations |
 | `profileWindows.test.ts` (2) | Anchored profile window bounds, delta per row | Hand calculations |
@@ -59,6 +64,31 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Session 16 measurements (2026-12-07)
+**Second 8-hour soak (2026-11-29, session-14 build): ended after 160 of 480 minutes.** The app's debug connection closed between 00:22 and 00:27. Windows logged no crash or restart, so the window was probably closed by hand; the harness then exited without saying so (fixed: it reports "ENDED EARLY" and still prints its summary). What the 160 minutes showed: retained JS heap 22 → 72 MB in 75 min, then 92–123 MB and flat for the last hour while trades rose from 0.49M to 1.26M; listeners constant at 312; DOM nodes 7,000–7,640. **Correction:** that heap figure left out typed arrays, so it understated memory — see D48. An uninterrupted 8-hour run is still outstanding.
+
+**Hidden window** (`node scripts/background.mjs [--packaged]`, window minimised, 7 min):
+| | ordinary timer (250 ms) | composite book |
+|---|---|---|
+| before | 4/s → 1/s → 1 per minute from minute 5 | 1 column per minute (soak data) |
+| worker timer only (as in a browser) | 1 per minute | 9.8/s |
+| worker + Electron switch | 4.0/s | 9.8–10.0/s |
+
+**Render cost** (`render-cost.mjs --only <workspace> --at 60,300,900,1800`, single 10 s samples on live data, so they vary with the market):
+| | before | after |
+|---|---|---|
+| Order Flow, 5 min | heatmap 252 ms/s, 65 % busy | heatmap 45 ms/s, 24 % busy |
+| Order Flow, 15 min | heatmap 229 ms/s, 52 % busy | heatmap 48 ms/s, 24 % busy |
+| Multibook, 5 min | composite heatmap 293 ms/s, 73 % busy | 70 ms/s, 34 % busy |
+| Multibook, 15 min | composite heatmap 321 ms/s, 82 % busy | 112 ms/s, 55 % busy |
+| Multibook, 30 min | not measured | 109 ms/s, 56 % busy |
+
+The DOM ladder (20–50 ms/s) and footprint (6–22 ms/s) do not grow with time; they follow market activity.
+
+**Memory** (`node scripts/memory.mjs <port>`, Multibook, about 17 min): renderer 700–750 MB private. Blink's heap takes about 300 MB of that, of which only 66 MB is live (the rest is Chromium's page pool); trade stores 150 MB (preallocated), JS heap about 120 MB, heatmap history 19 MB.
+
+**Found while testing:** four copies of the app at once exceeded Binance's request limit (HTTP 429). One copy limits itself to half the allowance. The backfill discarded the 50,000 trades it already had and reported the error "undefined" (both fixed).
 
 ## Render cost, session 15 (2026-11-29)
 `node scripts/render-cost.mjs [--packaged] [--only <workspace>] [--warm <s>] [--profile]` — desktop app, live data, window 1584×911.

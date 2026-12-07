@@ -13,7 +13,7 @@ npm run desktop    # build + open the Electron desktop app
 npm run package    # build + portable desktop folder: release/Veltrix-<os>-<arch>/ (run Veltrix.exe)
 npm run package:zip # … plus a single .zip of it for sharing
 npm run e2e        # 10 end-to-end checks on the real desktop app (add `-- --packaged` for the portable build)
-npm test           # 248 tests (engines, options, quant, replay determinism, venues, tick backtests, indicators, perf)
+npm test           # 272 tests (engines, options, quant, replay determinism, venues, tick backtests, indicators, perf)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```

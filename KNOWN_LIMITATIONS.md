@@ -25,7 +25,8 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Historical trade windows | Binance only (other venues expose only recent trades); backfill depth varies by venue (Bybit: last 1000 trades). |
 | Tick backtests | Single instrument, fixed size; walk-forward optimises the first two strategy parameters (5×5 grid) by return; each fold replays from the first event (cost grows with fold count); passive entries use the MBP queue model (cancellations ahead are not visible); trades-only data fills at last ± N ticks; short recordings are statistically weak. |
 | Order-level fill tracking | Coinbase only; orders placed after the last level-3 snapshot are unknown until the next poll. |
-| Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. |
+| Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. Stored as changes: about 2.2 KB per column for a deep book. |
+| Process memory | About 700 MB for the four-session Multibook workspace, of which roughly 300 MB is Chromium's own heap (mostly pooled free pages). |
 | Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |
 | Footprint colouring | All 20 Sierra method names are available, but their formulas are Veltrix interpretations (Sierra documents names only); Sierra's multi-step gradients and per-method threshold inputs are reduced to one threshold. |
 | DeepCharts-style indicators | Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector are re-implementations from the public descriptions; exact vendor formulas are unpublished. Stop Spotter thresholds are fixed defaults in the UI. |
