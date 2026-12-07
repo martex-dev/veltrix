@@ -4,6 +4,17 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.20.0 (2026-12-07): Full speed in the background, a lighter heatmap
+
+- Timers that keep time while the window is hidden
+- Test of the hidden window
+- Heatmap history takes a tenth of the memory
+- Heatmap image grows column by column
+- Trade bubbles grow trade by trade
+- Heatmap panel draws only what is new
+- Wait when an exchange says "too many requests"
+- Scripts to measure memory and drawing
+
 ## 0.19.0 (2026-11-29): Cheaper drawing
 
 - Measure what each panel costs to draw
