@@ -2,6 +2,7 @@
  * Cross-exchange perpetual derivatives snapshot: funding, open interest,
  * mark/index, 24h volume — Binance, Bybit, OKX (public REST, CORS verified).
  */
+import { fundingIntervals } from './binance';
 import { getJSON } from './ws';
 import { provenance } from './provenance';
 
@@ -22,14 +23,15 @@ export interface PerpSnapshot {
 
 export async function binancePerp(base: string): Promise<PerpSnapshot> {
   const s = `${base}USDT`;
-  const [p, oi, t] = await Promise.all([
+  const [p, oi, t, fund] = await Promise.all([
     getJSON<any>(`https://fapi.binance.com/fapi/v1/premiumIndex?symbol=${s}`),
     getJSON<any>(`https://fapi.binance.com/fapi/v1/openInterest?symbol=${s}`),
     getJSON<any>(`https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${s}`),
+    fundingIntervals().catch(() => null),
   ]);
   const mark = +p.markPrice,
     index = +p.indexPrice;
-  return { exchange: 'Binance', symbol: s, mark, index, funding: +p.lastFundingRate, intervalH: 8, nextFunding: p.nextFundingTime, oi: +oi.openInterest, oiUsd: +oi.openInterest * mark, vol24hUsd: +t.quoteVolume, basis: (mark - index) / index, ts: Date.now() };
+  return { exchange: 'Binance', symbol: s, mark, index, funding: +p.lastFundingRate, intervalH: fund ? (fund.get(s) ?? 8) : NaN, nextFunding: p.nextFundingTime, oi: +oi.openInterest, oiUsd: +oi.openInterest * mark, vol24hUsd: +t.quoteVolume, basis: (mark - index) / index, ts: Date.now() };
 }
 
 export async function bybitPerp(base: string): Promise<PerpSnapshot> {

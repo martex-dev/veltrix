@@ -20,6 +20,35 @@ import type { MarketSession } from './session';
 
 type Side = Map<number, number>;
 
+/**
+ * Resting size per venue within ± `frac` of each venue's mid. Venues publish very different depth
+ * (200 levels of a 0.1 tick are a few hundredths of a percent, 1,000 a few tenths), so `frac` is the
+ * widest distance that EVERY venue's book covers on both sides, at most `maxFrac`: anything wider
+ * would compare a full book with a cut-off one.
+ */
+export function venueShare(comps: Pick<MarketSession, 'id' | 'book' | 'inst'>[], maxFrac: number): { frac: number; rows: { venue: string; bid: number; ask: number }[] } {
+  const ready = comps.filter((s) => s.book.ready);
+  let frac = maxFrac;
+  for (const s of ready) {
+    const mid = s.book.mid();
+    let lo = Infinity,
+      hi = -Infinity;
+    for (const pi of s.book.bids.keys()) if (pi < lo) lo = pi;
+    for (const pi of s.book.asks.keys()) if (pi > hi) hi = pi;
+    frac = Math.min(frac, Math.max(0, 1 - (lo * s.inst.tickSize) / mid), Math.max(0, (hi * s.inst.tickSize) / mid - 1));
+  }
+  const e = 1e-12;
+  const rows = ready.map((s) => {
+    const mid = s.book.mid();
+    let bid = 0,
+      ask = 0;
+    for (const [pi, q] of s.book.bids) if (pi * s.inst.tickSize >= mid * (1 - frac - e)) bid += q;
+    for (const [pi, q] of s.book.asks) if (pi * s.inst.tickSize <= mid * (1 + frac + e)) ask += q;
+    return { venue: s.id, bid, ask };
+  });
+  return { frac, rows };
+}
+
 export class AggregateFeed implements MarketFeed {
   keys;
   private comps: MarketSession[] = [];
@@ -208,19 +237,9 @@ export class AggregateFeed implements MarketFeed {
     return ((usdt.book.mid() * this.fx.rate) / usd.book.mid() - 1) * 1e4;
   }
 
-  /** per-venue share of resting size within ±frac of mid — for the venue breakdown */
-  venueShare(frac = 0.005) {
-    const out: { venue: string; bid: number; ask: number }[] = [];
-    for (const s of this.comps) {
-      if (!s.book.ready) continue;
-      const mid = s.book.mid();
-      let bid = 0,
-        ask = 0;
-      for (const [pi, q] of s.book.bids) if (pi * s.inst.tickSize >= mid * (1 - frac)) bid += q;
-      for (const [pi, q] of s.book.asks) if (pi * s.inst.tickSize <= mid * (1 + frac)) ask += q;
-      out.push({ venue: s.id, bid, ask });
-    }
-    return out;
+  /** per-venue resting size near the mid — for the venue breakdown */
+  venueShare(maxFrac = 0.005) {
+    return venueShare(this.comps, maxFrac);
   }
 
   stop() {

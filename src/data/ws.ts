@@ -16,13 +16,19 @@ export interface WsOptions {
   name?: string;
 }
 
+/** a connection must hold this long before the back-off starts again from the bottom */
+const STABLE_MS = 10_000;
+/** give up on a handshake after this long (browsers wait minutes) */
+const CONNECT_MS = 15_000;
+
 export class ReconnectingWS {
   private ws: WebSocket | null = null;
   private attempt = 0;
   private hostIdx = 0;
-  private closedByUser = false;
   private watchdog: Cancel | null = null;
   private reconnectTimer: Cancel | null = null;
+  private connectTimer: Cancel | null = null;
+  private openedAt = 0;
   lastMsg = 0;
   messages = 0;
   bytes = 0;
@@ -34,7 +40,7 @@ export class ReconnectingWS {
   constructor(private o: WsOptions) {}
 
   connect() {
-    this.closedByUser = false;
+    this.reconnectTimer?.();
     this.open();
   }
 
@@ -54,14 +60,23 @@ export class ReconnectingWS {
       return;
     }
     this.ws = ws;
+    this.openedAt = 0;
+    // every handler ignores a socket that is no longer the current one
+    this.connectTimer?.();
+    this.connectTimer = after(() => {
+      if (this.ws === ws && !this.openedAt) this.drop(ws);
+    }, CONNECT_MS);
     ws.onopen = () => {
-      this.attempt = 0;
+      if (this.ws !== ws) return;
+      this.connectTimer?.();
+      this.openedAt = Date.now();
       this.lastMsg = Date.now();
       this.setStatus('open');
       this.o.onOpen?.(ws);
       this.startWatchdog();
     };
     ws.onmessage = (ev) => {
+      if (this.ws !== ws) return;
       const now = Date.now();
       this.lastMsg = now;
       this.messages++;
@@ -84,15 +99,28 @@ export class ReconnectingWS {
       /* onclose follows */
     };
     ws.onclose = () => {
-      this.stopWatchdog();
-      this.ws = null;
-      if (this.closedByUser) {
-        this.setStatus('closed');
-        return;
-      }
-      this.hostIdx++;
-      this.schedule();
+      if (this.ws === ws) this.lost();
     };
+  }
+
+  /** abandon a socket that does not answer: waiting for its close event could take another minute */
+  private drop(ws: WebSocket) {
+    try {
+      ws.close();
+    } catch {
+      /* ignore */
+    }
+    if (this.ws === ws) this.lost();
+  }
+
+  private lost() {
+    this.stopWatchdog();
+    this.connectTimer?.();
+    this.ws = null;
+    // a server that accepts and drops us at once must not be hammered every half second
+    if (this.openedAt && Date.now() - this.openedAt >= STABLE_MS) this.attempt = 0;
+    this.hostIdx++;
+    this.schedule();
   }
 
   private schedule() {
@@ -110,11 +138,7 @@ export class ReconnectingWS {
     this.watchdog = every(() => {
       if (Date.now() - this.lastMsg > stale) {
         this.setStatus('stale');
-        try {
-          this.ws?.close();
-        } catch {
-          /* ignore */
-        }
+        if (this.ws) this.drop(this.ws);
       }
     }, Math.min(5000, stale / 2));
   }
@@ -129,15 +153,17 @@ export class ReconnectingWS {
   }
 
   close() {
-    this.closedByUser = true;
     this.reconnectTimer?.();
+    this.connectTimer?.();
     this.stopWatchdog();
+    const ws = this.ws;
+    this.ws = null; // before closing, so that its events are ignored
+    this.attempt = 0;
     try {
-      this.ws?.close();
+      ws?.close();
     } catch {
       /* ignore */
     }
-    this.ws = null;
     this.setStatus('closed');
   }
 }

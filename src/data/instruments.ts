@@ -53,7 +53,7 @@ async function loadOkx(): Promise<Instrument[]> {
   const j = await getJSON<any>('https://www.okx.com/api/v5/public/instruments?instType=SWAP');
   return (j.data ?? [])
     .filter((s: any) => s.state === 'live' && s.ctType === 'linear' && s.settleCcy === 'USDT')
-    .map((s: any) => ({ id: `OKX:${s.instId}`, exchange: 'OKX', symbol: s.instId, base: s.ctValCcy, quote: 'USDT', type: 'perp', tickSize: +s.tickSz, lotSize: +s.lotSz * +s.ctVal, multiplier: +s.ctVal, fundingIntervalH: 8 }));
+    .map((s: any) => ({ id: `OKX:${s.instId}`, exchange: 'OKX', symbol: s.instId, base: s.ctValCcy, quote: 'USDT', type: 'perp', tickSize: +s.tickSz, lotSize: +s.lotSz * +s.ctVal, multiplier: +s.ctVal }));  // OKX funding intervals differ by instrument and are not in this list
 }
 
 async function loadCoinbase(): Promise<Instrument[]> {

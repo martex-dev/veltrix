@@ -46,18 +46,36 @@ export function parseId(id: string): { v: Venue; symbol: string } {
   return { v: ex === 'BINANCEF' ? 'perp' : 'spot', symbol: sym };
 }
 
+let fundP: Promise<Map<string, number>> | null = null;
+/**
+ * Hours between funding settlements per USD-M symbol. Binance lists the symbols whose interval or
+ * caps were changed; the rest settle every 8 h. Most listed symbols are NOT 8 h. Rejects if unavailable.
+ */
+export function fundingIntervals(): Promise<Map<string, number>> {
+  fundP ??= rest<any[]>('perp', '/fapi/v1/fundingInfo', 1)
+    .then((j) => new Map(j.map((x) => [x.symbol as string, +x.fundingIntervalHours])))
+    .catch((e) => {
+      fundP = null;
+      throw e;
+    });
+  return fundP;
+}
+
 let instCache: Record<Venue, Instrument[] | null> = { spot: null, perp: null };
+
+/** instruments already downloaded, or null */
+export const knownInstruments = (v: Venue) => instCache[v];
 
 export async function loadInstruments(v: Venue): Promise<Instrument[]> {
   if (instCache[v]) return instCache[v]!;
-  const j = await rest<any>(v, PATH[v] + '/exchangeInfo', 20);
+  const [j, fund] = await Promise.all([rest<any>(v, PATH[v] + '/exchangeInfo', 20), v === 'perp' ? fundingIntervals().catch(() => null) : null]);
   const out: Instrument[] = [];
   for (const s of j.symbols ?? []) {
     if (s.status !== 'TRADING') continue;
     if (v === 'perp' && s.contractType !== 'PERPETUAL') continue;
     const pf = s.filters.find((f: any) => f.filterType === 'PRICE_FILTER');
     const lf = s.filters.find((f: any) => f.filterType === 'LOT_SIZE');
-    out.push({ id: instrumentId(v, s.symbol), exchange: v === 'spot' ? 'Binance' : 'Binance USD-M', symbol: s.symbol, base: s.baseAsset, quote: s.quoteAsset, type: v === 'spot' ? 'spot' : 'perp', tickSize: +pf.tickSize, lotSize: +lf.stepSize, multiplier: 1, fundingIntervalH: v === 'perp' ? 8 : undefined });
+    out.push({ id: instrumentId(v, s.symbol), exchange: v === 'spot' ? 'Binance' : 'Binance USD-M', symbol: s.symbol, base: s.baseAsset, quote: s.quoteAsset, type: v === 'spot' ? 'spot' : 'perp', tickSize: +pf.tickSize, lotSize: +lf.stepSize, multiplier: 1, fundingIntervalH: fund ? (fund.get(s.symbol) ?? 8) : undefined });
   }
   instCache[v] = out;
   return out;
@@ -303,9 +321,7 @@ export class BinanceFeed implements MarketFeed {
         break;
       case 'forceOrder': {
         provenance.tick(this.keys.liq, recv);
-        const o = d.o;
-        // o.S is the liquidation ORDER side: SELL = a long was liquidated
-        this.h.onLiquidation?.({ ts: o.T, side: o.S === 'SELL' ? 'sell' : 'buy', price: +o.ap || +o.p, size: +o.z || +o.q });
+        this.h.onLiquidation?.(parseForceOrder(d.o));
         break;
       }
     }
@@ -319,8 +335,22 @@ export class BinanceFeed implements MarketFeed {
   }
 }
 
+export interface Liquidation {
+  ts: number;
+  symbol: string;
+  /** side of the liquidation ORDER: sell = a long was liquidated */
+  side: 'buy' | 'sell';
+  price: number;
+  size: number;
+}
+
+/** Binance forceOrder payload → liquidation (average fill price and filled size once known) */
+export function parseForceOrder(o: any): Liquidation {
+  return { ts: o.T, symbol: o.s, side: o.S === 'SELL' ? 'sell' : 'buy', price: +o.ap || +o.p, size: +o.z || +o.q };
+}
+
 /** market-wide liquidation stream (all symbols) */
-export function allLiquidations(onLiq: (l: { ts: number; symbol: string; side: 'buy' | 'sell'; price: number; size: number }) => void) {
+export function allLiquidations(onLiq: (l: Liquidation) => void) {
   provenance.register({ key: 'BINANCEF:*:liq', source: 'WebSocket !forceOrder@arr', exchange: 'Binance USD-M', instrument: 'ALL', dataType: 'Liquidations (all symbols)', kind: 'live', tsPrecision: 'ms', updateFrequency: 'push, sampled 1/s/symbol', coverage: 'live only', limitations: ['SAMPLED by the exchange — a lower bound of true liquidations'] });
   const ws = new ReconnectingWS({
     urls: [`${PERP_MARKET_WS}/ws/!forceOrder@arr`],
@@ -329,7 +359,7 @@ export function allLiquidations(onLiq: (l: { ts: number; symbol: string; side: '
       const o = d?.o;
       if (!o) return;
       provenance.tick('BINANCEF:*:liq', recv);
-      onLiq({ ts: o.T, symbol: o.s, side: o.S === 'SELL' ? 'sell' : 'buy', price: +o.ap || +o.p, size: +o.z || +o.q });
+      onLiq(parseForceOrder(o));
     },
   });
   ws.connect();
