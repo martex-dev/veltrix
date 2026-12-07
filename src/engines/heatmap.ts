@@ -11,16 +11,19 @@
  */
 import type { OrderBook } from './orderbook';
 
-export interface HeatColumn {
+/** what is known about a column without decoding its rows */
+export interface HeatMeta {
   ts: number;
-  /** bucket index (bucket = floor(pi / bucketTicks)) */
+  bestBid: number; // pi
+  bestAsk: number; // pi
+  source: 'live' | 'replay';
+}
+
+export interface HeatColumn extends HeatMeta {
+  /** bucket index (bucket = floor(pi / bucketTicks)), ascending */
   rows: Int32Array;
   bid: Float32Array; // size on bid side for each row (0 if ask)
   ask: Float32Array;
-  bestBid: number; // pi
-  bestAsk: number; // pi
-  /** levels sampled that had not been updated for > staleMs (Bookmap "extended depth" analogue) */
-  source: 'live' | 'replay';
 }
 
 export interface HeatmapOptions {
@@ -30,29 +33,153 @@ export interface HeatmapOptions {
   rangeFrac: number;
 }
 
+/** one full column every KEY columns; the others store only the rows that changed */
+const KEY = 64;
+
+/**
+ * Stored column: n row indices (Int32) followed by n sizes (Float32): positive = bid, negative = ask,
+ * 0 = row now empty. A row with both sides has two consecutive entries (bid, then ask).
+ */
+interface Stored extends HeatMeta {
+  data: ArrayBuffer;
+}
+
+/** bid and ask size per row, as dense arrays around the traded range */
+class DenseRows {
+  base = 0;
+  bid = new Float32Array(0);
+  ask = new Float32Array(0);
+
+  reset() {
+    this.bid.fill(0);
+    this.ask.fill(0);
+  }
+  /** make rows lo…hi addressable */
+  cover(lo: number, hi: number) {
+    const n = this.bid.length;
+    if (n && lo >= this.base && hi < this.base + n) return;
+    const empty = n === 0;
+    const a = Math.min(lo - 256, empty ? Infinity : this.base),
+      b = Math.max(hi + 257, empty ? -Infinity : this.base + n);
+    const bid = new Float32Array(b - a),
+      ask = new Float32Array(b - a);
+    if (!empty) {
+      bid.set(this.bid, this.base - a);
+      ask.set(this.ask, this.base - a);
+    }
+    this.base = a;
+    this.bid = bid;
+    this.ask = ask;
+  }
+  apply(data: ArrayBuffer) {
+    const n = data.byteLength / 8;
+    if (!n) return;
+    const rows = new Int32Array(data, 0, n),
+      q = new Float32Array(data, n * 4, n);
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (rows[i] < lo) lo = rows[i];
+      if (rows[i] > hi) hi = rows[i];
+    }
+    this.cover(lo, hi);
+    const { base, bid, ask } = this;
+    for (let i = 0; i < n; i++) {
+      const r = rows[i] - base,
+        v = q[i];
+      if (i > 0 && rows[i] === rows[i - 1]) ask[r] = -v;
+      else {
+        bid[r] = v > 0 ? v : 0;
+        ask[r] = v < 0 ? -v : 0;
+      }
+    }
+  }
+}
+
+function pack(rows: number[], q: number[]): ArrayBuffer {
+  const data = new ArrayBuffer(rows.length * 8);
+  new Int32Array(data, 0, rows.length).set(rows);
+  new Float32Array(data, rows.length * 4, rows.length).set(q);
+  return data;
+}
+
+/**
+ * Column history as a ring. Consecutive order-book samples are nearly identical, so only changed
+ * rows are stored, with a full column every KEY columns; `col(i)` rebuilds a column by replaying
+ * from the last full one (microseconds). Sizes are exact (Float32, as sampled).
+ */
 export class HeatmapHistory {
   opts: HeatmapOptions;
-  cols: HeatColumn[] = [];
-  private start = 0; // ring start
+  private ring: Stored[] = [];
+  /** columns ever stored; column number q lives in ring[q % (capacity + KEY)] */
+  private total = 0;
   version = 0;
   lastSample = 0;
   maxSize = 0;
+  /** the newest column, to find what changed */
+  private head = new DenseRows();
+  /** replay state: `cur` holds column number `curAt` */
+  private cur = new DenseRows();
+  private curAt = -1;
 
   constructor(o: Partial<HeatmapOptions> = {}) {
     this.opts = { intervalMs: 250, capacity: 14400, bucketTicks: 10, rangeFrac: 0.03, ...o };
   }
 
   get length() {
-    return this.cols.length;
+    return Math.min(this.total, this.opts.capacity);
   }
 
+  /** bytes held by the stored columns */
+  get bytes() {
+    return this.ring.reduce((a, c) => a + c.data.byteLength, 0);
+  }
+
+  private stored(q: number) {
+    return this.ring[q % (this.opts.capacity + KEY)];
+  }
+
+  /** time and best prices of column i (0 = oldest), without rebuilding its rows */
+  meta(i: number): HeatMeta {
+    return this.stored(this.total - this.length + i);
+  }
+
+  tsAt(i: number): number {
+    return this.stored(this.total - this.length + i).ts;
+  }
+
+  /** column i (0 = oldest) with its rows */
   col(i: number): HeatColumn {
-    return this.cols[(this.start + i) % this.cols.length];
+    const q = this.total - this.length + i;
+    const key = q - (q % KEY);
+    if (this.curAt < key || this.curAt > q) {
+      this.cur.reset();
+      this.curAt = key - 1;
+    }
+    while (this.curAt < q) this.cur.apply(this.stored(++this.curAt).data);
+    const { bid: db, ask: da, base } = this.cur;
+    let n = 0;
+    for (let k = 0; k < db.length; k++) if (db[k] !== 0 || da[k] !== 0) n++;
+    const rows = new Int32Array(n),
+      bid = new Float32Array(n),
+      ask = new Float32Array(n);
+    n = 0;
+    for (let k = 0; k < db.length; k++)
+      if (db[k] !== 0 || da[k] !== 0) {
+        rows[n] = base + k;
+        bid[n] = db[k];
+        ask[n++] = da[k];
+      }
+    const m = this.stored(q);
+    return { ts: m.ts, bestBid: m.bestBid, bestAsk: m.bestAsk, source: m.source, rows, bid, ask };
   }
 
   clear() {
-    this.cols = [];
-    this.start = 0;
+    this.ring = [];
+    this.total = 0;
+    this.head = new DenseRows();
+    this.cur = new DenseRows();
+    this.curAt = -1;
     this.lastSample = 0;
     this.version++;
     this.maxSize = 0;
@@ -87,45 +214,65 @@ export class HeatmapHistory {
       if (a) a[1] += q;
       else acc.set(r, [0, q]);
     }
-    const n = acc.size;
-    const rows = new Int32Array(n),
-      bid = new Float32Array(n),
-      ask = new Float32Array(n);
-    let i = 0;
+    let rLo = Infinity,
+      rHi = -Infinity;
     for (const [r, [b, a]] of acc) {
-      rows[i] = r;
-      bid[i] = b;
-      ask[i] = a;
       if (b > this.maxSize) this.maxSize = b;
       if (a > this.maxSize) this.maxSize = a;
-      i++;
+      if (r < rLo) rLo = r;
+      if (r > rHi) rHi = r;
     }
-    const col: HeatColumn = { ts: now, rows, bid, ask, bestBid: book.bestBid, bestAsk: book.bestAsk, source };
-    if (this.cols.length < this.opts.capacity) this.cols.push(col);
-    else {
-      this.cols[this.start] = col;
-      this.start = (this.start + 1) % this.cols.length;
+    const full = this.total % KEY === 0;
+    const rows: number[] = [],
+      qs: number[] = [];
+    const put = (r: number, b: number, a: number) => {
+      rows.push(r);
+      qs.push(b > 0 ? b : -a);
+      if (b > 0 && a > 0) {
+        rows.push(r);
+        qs.push(-a);
+      }
+    };
+    if (full) this.head.reset();
+    if (acc.size) this.head.cover(rLo, rHi);
+    const { base, bid, ask } = this.head;
+    if (!full)
+      for (let k = 0; k < bid.length; k++)
+        if ((bid[k] !== 0 || ask[k] !== 0) && !acc.has(base + k)) {
+          put(base + k, 0, 0); // row emptied
+          bid[k] = ask[k] = 0;
+        }
+    for (const [r, v] of acc) {
+      const b = Math.fround(v[0]),
+        a = Math.fround(v[1]),
+        k = r - base;
+      if (bid[k] === b && ask[k] === a) continue;
+      put(r, b, a);
+      bid[k] = b;
+      ask[k] = a;
     }
+    this.ring[this.total % (this.opts.capacity + KEY)] = { ts: now, bestBid: book.bestBid, bestAsk: book.bestAsk, source, data: pack(rows, qs) };
+    this.total++;
     this.version++;
   }
 
   /** index of first column with ts >= t */
   lowerBound(t: number) {
     let lo = 0,
-      hi = this.cols.length;
+      hi = this.length;
     while (lo < hi) {
       const m = (lo + hi) >> 1;
-      if (this.col(m).ts < t) lo = m + 1;
+      if (this.tsAt(m) < t) lo = m + 1;
       else hi = m;
     }
     return lo;
   }
 
   firstTs() {
-    return this.cols.length ? this.col(0).ts : 0;
+    return this.length ? this.tsAt(0) : 0;
   }
   lastTs() {
-    return this.cols.length ? this.col(this.cols.length - 1).ts : 0;
+    return this.length ? this.tsAt(this.length - 1) : 0;
   }
 
   /**
