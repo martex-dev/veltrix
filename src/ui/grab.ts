@@ -8,9 +8,15 @@ export function download(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+/** a displayed number as a spreadsheet reads it: plain minus, no thousands separators, no plus sign */
+export function plainNumber(s: string): string {
+  const t = s.trim().replace(/−/g, '-');
+  return /^[+-]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?%?$/.test(t) ? t.replace(/[,+]/g, '') : s;
+}
+
 /** one CSV field: quoted when needed; text that a spreadsheet would run as a formula is neutralised */
 export function csvField(s: string): string {
-  let t = s.replace(/\s+/g, ' ').trim();
+  let t = plainNumber(s.replace(/\s+/g, ' ').trim());
   if (/^[=@]/.test(t) || (/^[+-]/.test(t) && !/^[+-]?[\d.,]+[%a-zA-Z]{0,3}$/.test(t))) t = "'" + t;
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 }

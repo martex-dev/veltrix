@@ -9,6 +9,7 @@ import { fmtPrice } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker, DataTable } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { paper } from '../../paper/instance';
+import { TradeBar } from '../trade';
 import { orderBookImbalance } from '../../engines/orderflow';
 
 /** DOM column catalogue (Sierra Chart Trading DOM / Jigsaw Depth & Sales / MotiveWave DOM) */
@@ -67,6 +68,7 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [rangeTicks, setRangeTicks] = useSetting(st, update, 'rangeTicks', 0); // DOM Pro split profile range reset (0 = session)
   const [showTable, setShowTable] = useSetting(st, update, 'table', false);
   // DOM Pro execution helpers (simulated): limit orders N ticks further from the market than the click; one order per side/type
+  const [bar, setBar] = useSetting(st, update, 'bar', false);
   const [clickOff, setClickOff] = useSetting(st, update, 'clickOff', 0);
   const [oneClickMove, setOneClickMove] = useSetting(st, update, 'oneClickMove', false);
   useVersion(() => (showTable ? Math.floor(Date.now() / 1000) : 0), 1000);
@@ -539,7 +541,7 @@ export default function DomPanel({ p, update }: PanelProps) {
       const o = best.ready ? ladderOrder(side, r, group, best.bestBid, best.bestAsk, Math.max(0, Math.round(clickOff))) : null;
       if (!o) return;
       replaceSame(side, o.type);
-      paper.place({ ...base, side, type: o.type, ...(o.type === 'limit' ? { price: px(o.pi) } : { stopPx: px(o.pi) }) }, best, now);
+      paper.enter({ ...base, side, type: o.type, ...(o.type === 'limit' ? { price: px(o.pi) } : { stopPx: px(o.pi) }) }, best, now, s.inst.lotSize);
     } else if (c === 'orders' || c === 'price') {
       const live = paper.orders.filter((o) => o.symbol === s.id && ['working', 'partial', 'pending-trigger'].includes(o.status));
       for (const o of ordersInRow(live, s.inst.tickSize, r, group)) paper.cancel(o.id, now, 'ladder click');
@@ -581,6 +583,7 @@ export default function DomPanel({ p, update }: PanelProps) {
           qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
         </label>
         <Badge kind="simulated" title="Click-trading routes to the PAPER engine only" />
+        <Check v={bar} set={setBar} label="trade bar" title="Exit strategy and one-click buttons" />
         {s?.feed?.setMbo && (
           <button className={mboOn ? 'on' : ''} onClick={() => (s.feed!.setMbo!(!mboOn), setMboOn(!mboOn))} title="Poll the Coinbase market-by-order book (every resting order) every 20 s for the #Ord and MaxOrd columns. About 6 MB per poll for BTC-USD.">
             MBO {mboOn ? 'on' : 'off'}
@@ -608,6 +611,7 @@ export default function DomPanel({ p, update }: PanelProps) {
           ⊙
         </button>
       </div>
+      {bar && <TradeBar s={s} qty={qty} setQty={setQty} after={poke} />}
       {showCfg && (
         <div className="ptools">
           {Object.entries(DOM_COLUMNS).map(([k, c]) => (

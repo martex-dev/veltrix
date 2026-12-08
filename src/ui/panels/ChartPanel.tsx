@@ -25,6 +25,8 @@ import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
 import type { AlertLine } from '../../alerts/rules';
 import { isGuestWindow } from '../../core/shared';
+import { TradeBar, TradeMenuItems, drawTradeLines, dropOrder, hitTradeLine, type TradeLine } from '../trade';
+import { paper } from '../../paper/instance';
 
 interface StudyInst {
   id: string;
@@ -65,7 +67,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
   // MotiveWave Big Trades on the candle chart (from the instrument's live + backfilled trades)
   const [bigOn, setBigOn] = useSetting(st, update, 'bigOn', false);
   const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', '5, 10, 25, 50, 100');
-  const { s: tradeSes } = useSession(bigOn ? chosen : null);
+  // simulated trading on the chart: order lines can be dragged, right-click places orders
+  const [tradeOn, setTradeOn] = useSetting(st, update, 'trade', false);
+  const [tQty, setTQty] = useSetting(st, update, 'tQty', 0.01);
+  const lines = useRef<TradeLine[]>([]);
+  const lineDrag = useRef<{ id: number; y: number; y0: number } | null>(null);
+  const [menu, setMenu] = useState<null | { x: number; y: number; price: number }>(null);
+  const { s: tradeSes } = useSession(bigOn || tradeOn ? chosen : null);
   const [lbN, setLbN] = useSetting(st, update, 'lbN', 3);
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
   // drawing editing: selected index; geometry of the last frame for hit-testing
@@ -301,8 +309,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const poke = useRaf(
     () => draw(),
     () => {
-      if (ver.current !== lastV) {
-        lastV = ver.current;
+      const v = ver.current + paper.version;
+      if (v !== lastV) {
+        lastV = v;
         return true;
       }
       return false;
@@ -947,6 +956,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       ctx.fillText(fmtV(hi - pad), plotW + 4, y0 + 8);
       ctx.fillText(fmtV(lo + pad), plotW + 4, y0 + subH - 8);
     });
+    lines.current = drawTradeLines(ctx, { symbol: chosen, Y, x: 0, w: plotW, top: 0, bottom: mainH, tick: tradeSes?.inst.tickSize ?? 0.01, last: bars[bars.length - 1].c, drag: lineDrag.current });
     // axes
     ctx.fillStyle = C.axisBg;
     ctx.fillRect(plotW, 0, AXIS_W, mainH);
@@ -1108,7 +1118,15 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const V = view.current;
     const x = e.nativeEvent.offsetX,
       y = e.nativeEvent.offsetY;
+    if (e.button !== 0) return;
     if (tool === 'none') {
+      const hit = tradeOn ? hitTradeLine(lines.current, x, y) : null;
+      if (hit) {
+        if (hit.what === 'cancel') paper.cancel(hit.id, Date.now());
+        else lineDrag.current = { id: hit.id, y, y0: y };
+        poke();
+        return;
+      }
       // endpoint handles of the selected drawing take priority (reshape instead of move)
       const g = geo.current;
       const sd = sel !== null ? drawings[sel] : undefined;
@@ -1151,6 +1169,11 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const onMove = (e: React.MouseEvent) => {
     mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
     const V = view.current;
+    if (lineDrag.current) {
+      lineDrag.current.y = e.nativeEvent.offsetY;
+      poke();
+      return;
+    }
     if (V.move) {
       const d = toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
       if (d) {
@@ -1194,8 +1217,16 @@ export default function ChartPanel({ p, update }: PanelProps) {
     }
     poke();
   };
-  const onUp = () => {
+  /** `drop` false: the pointer left the chart, an order being dragged stays where it was */
+  const onUp = (drop = true) => {
     const V = view.current;
+    const ld = lineDrag.current;
+    if (ld) {
+      lineDrag.current = null;
+      const d = toData(0, ld.y);
+      if (drop && d && Math.abs(ld.y - ld.y0) > 2) dropOrder(tradeSes, ld.id, d.p);
+      poke();
+    }
     if (V.move) {
       const { idx, orig, draft } = V.move;
       V.move = null;
@@ -1275,6 +1306,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           </label>
         )}
         <Check v={showVol} set={setShowVol} label="vol" />
+        <Check v={tradeOn} set={setTradeOn} label="trade" title="Simulated trading on the chart: buttons, right-click for orders at a price, drag order lines to move them" />
         <span className="sep" />
         {(['hline', 'trend', 'rect', 'channel', 'fib', 'fibext', 'gann', 'note', 'avwap'] as const).map((t) => (
           <button
@@ -1346,6 +1378,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ⟳
         </button>
       </div>
+      {tradeOn && <TradeBar s={tradeSes} qty={tQty} setQty={setTQty} after={poke} />}
       {(() => {
         const s = studies.find((x) => x.id === editId);
         if (!s) return null;
@@ -1467,14 +1500,28 @@ export default function ChartPanel({ p, update }: PanelProps) {
         }}
         onMouseDown={onDown}
         onMouseMove={onMove}
-        onMouseUp={onUp}
-        onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())}
+        onMouseUp={() => onUp()}
+        onContextMenu={(e) => {
+          const d = toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+          if (!tradeOn || !tradeSes || !d || e.nativeEvent.offsetY > (geo.current?.mainH ?? 0)) return;
+          e.preventDefault();
+          setMenu({ x: e.clientX, y: e.clientY, price: d.p });
+        }}
+        onMouseLeave={() => ((mouse.current = null), onUp(false), linkG && setCross(linkG, null), poke())}
         onDoubleClick={() => ((view.current.follow = true), (view.current.yAuto = true), poke())}
       >
         <canvas ref={canvas.ref} style={{ cursor: tool !== 'none' ? 'copy' : 'crosshair' }} role="img" aria-label={`${ctype} chart of ${symbol} ${interval}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {err && <div className="overlay-msg err">{err}</div>}
         {!candles.length && !err && <div className="overlay-msg">Loading history…</div>}
       </div>
+      {menu && tradeSes && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))} />
+          <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 260), top: Math.max(0, Math.min(menu.y, window.innerHeight - 300)) }} onClick={() => (setMenu(null), poke())}>
+            <TradeMenuItems s={tradeSes} price={menu.price} qty={tQty} />
+          </div>
+        </>
+      )}
       {showTable && derived.current.bars.length > 0 && (() => {
         const { bars, out } = derived.current;
         const series = out.flatMap((o) => Object.entries(o.series).map(([k, v]) => ({ name: Object.keys(o.series).length > 1 ? `${o.name} ${k}` : o.name, v })));

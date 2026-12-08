@@ -14,6 +14,8 @@ import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
 import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common';
 import { domPower } from '../../engines/heatmap';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
+import { TradeBar, TradeMenuItems, drawTradeLines, dropOrder, hitTradeLine, type TradeLine } from '../trade';
+import { paper } from '../../paper/instance';
 
 /** bubble fill and outline by share of buyers (0…32): building colour strings per bubble per frame was most of the draw */
 const MIX = Array.from({ length: 33 }, (_, i) => {
@@ -103,6 +105,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const geo = useRef<{ t0: number; plotW: number; plotH: number; piTop: number; ppt: number } | null>(null);
   // Bookmap events list: drag a box, list what happened inside it
   const [inspect, setInspect] = useState(false);
+  const [tradeOn, setTradeOn] = useSetting(st, update, 'trade', false);
+  const [tQty, setTQty] = useSetting(st, update, 'tQty', 0.01);
+  const lines = useRef<TradeLine[]>([]);
+  const lineDrag = useRef<{ id: number; y: number; y0: number } | null>(null);
   const box = useRef<null | { x0: number; y0: number; x1: number; y1: number }>(null);
   const [evs, setEvs] = useState<{ events: RegionEvent[]; truncated: boolean; title: string } | null>(null);
   const [menu, setMenu] = useState<null | { x: number; y: number; t: number; price: number; near?: Level }>(null);
@@ -129,7 +135,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const poke = useRaf(
     () => draw(),
     () => {
-      const v = (s?.version ?? 0) + (s?.heat.version ?? 0) + (over ? (so?.heat.version ?? 0) : 0);
+      const v = (s?.version ?? 0) + (s?.heat.version ?? 0) + (over ? (so?.heat.version ?? 0) : 0) + paper.version;
       if (v !== lastV) {
         lastV = v;
         return true;
@@ -562,6 +568,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       }
 
     drawTools(ctx, { t0, t1, plotW, plotH, tick, now, X, Y, PI });
+    lines.current = drawTradeLines(ctx, { symbol: s.id, Y: (px) => Y(px / tick), x: 0, w: plotW, top: 0, bottom: plotH, tick, last: paper.last(s.id), drag: lineDrag.current });
 
     // flow events (observed + heuristic) markers
     if (showEvents) {
@@ -944,6 +951,12 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     if (!ci) return;
     if (e.button !== 0) return;
     const plotW = ci.w - AXIS_W - (showCob ? COB_W : 0);
+    const hit = tradeOn ? hitTradeLine(lines.current, e.nativeEvent.offsetX, e.nativeEvent.offsetY) : null;
+    if (hit) {
+      if (hit.what === 'cancel') paper.cancel(hit.id, Date.now());
+      else lineDrag.current = { id: hit.id, y: e.nativeEvent.offsetY, y0: e.nativeEvent.offsetY };
+      return poke();
+    }
     if (inspect && at(e.nativeEvent.offsetX, e.nativeEvent.offsetY)) {
       box.current = { x0: e.nativeEvent.offsetX, y0: e.nativeEvent.offsetY, x1: e.nativeEvent.offsetX, y1: e.nativeEvent.offsetY };
       return;
@@ -954,6 +967,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
     const V = view.current;
     const ci = canvas.get();
+    if (lineDrag.current) {
+      lineDrag.current.y = e.nativeEvent.offsetY;
+      return poke();
+    }
     if (box.current) {
       box.current.x1 = e.nativeEvent.offsetX;
       box.current.y1 = e.nativeEvent.offsetY;
@@ -972,8 +989,16 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     }
     poke();
   };
-  const onUp = () => {
+  /** `drop` false: the pointer left the chart, an order being dragged stays where it was */
+  const onUp = (drop = true) => {
     view.current.drag = null;
+    const ld = lineDrag.current;
+    if (ld) {
+      lineDrag.current = null;
+      const a = at(1, ld.y);
+      if (drop && a && s && Math.abs(ld.y - ld.y0) > 2) dropOrder(s, ld.id, a.pi * s.inst.tickSize);
+      poke();
+    }
     if (box.current) {
       listEvents();
       poke();
@@ -1091,6 +1116,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
  <Check v={depthLast} set={setDepthLast} label="last" title="Show the last sampled size per pixel column instead of the maximum (Sierra Market Depth Historical Graph 'use last quantity')" />
         {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
+        <Check v={tradeOn} set={setTradeOn} label="trade" title="Simulated trading on the heatmap: buttons, right-click for orders at a price, drag order lines to move them" />
         <Check v={inspect} set={setInspect} label="inspect" title="Bookmap events list: drag a box on the heatmap to list every trade and resting-size change inside it" />
         <button className={more ? 'on' : ''} onClick={() => setMore(!more)} title="Colour and depth settings, anchored VWAP, point of control, second instrument">
           lines & colours…
@@ -1183,7 +1209,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           )}
         </div>
       )}
-      <div className="canvas-host" onContextMenu={onMenu} onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+      {tradeOn && <TradeBar s={s} qty={tQty} setQty={setTQty} after={poke} />}
+      <div className="canvas-host" onContextMenu={onMenu} onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => onUp()} onMouseLeave={() => ((mouse.current = null), onUp(false), linkG && setCross(linkG, null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
         <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label={`Liquidity heatmap of ${symbol}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {hover && <div className="legend">{hover}</div>}
         {err && <div className="overlay-msg err">{err}</div>}
@@ -1227,7 +1254,13 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       {menu && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))} />
-          <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 200) }} onClick={() => setMenu(null)}>
+          <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.max(0, Math.min(menu.y, window.innerHeight - (tradeOn ? 420 : 200))) }} onClick={() => (setMenu(null), poke())}>
+            {tradeOn && s && (
+              <>
+                <TradeMenuItems s={s} price={menu.price} qty={tQty} />
+                <div className="mh">Chart</div>
+              </>
+            )}
             <div className="mi" onClick={() => addLevel(menu, false)}>Level at {fmtPrice(menu.price, s?.inst.tickSize ?? 0.01)}</div>
             <div className="mi" onClick={() => addLevel(menu, true)}>Note at this price…</div>
             <div className="mi" onClick={() => addAlert(menu)}>Alert when price crosses</div>
