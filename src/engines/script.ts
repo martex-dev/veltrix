@@ -64,6 +64,7 @@ export interface ScriptOut {
   marks: SMark[];
   logs: string[];
   orders: SOrder[];
+  alerts: string[];
   /** why the script stopped itself */
   stopped?: string;
 }
@@ -93,8 +94,8 @@ const str = (x: unknown): string => {
 };
 
 export const MAX_ERRORS = 10;
-const CAP = { logs: 50, marks: 200, points: 4000, orders: 10, lines: 12 };
-const NAMES = ['param', 'line', 'mark', 'log', 'onTrade', 'onBook', 'onBar', 'every', 'buy', 'sell', 'flatten', 'cancelAll', 'position', 'now', 'market', 'ta', 'stop'];
+const CAP = { logs: 50, marks: 200, points: 4000, orders: 10, lines: 12, alerts: 3, ticks: 5000 };
+const NAMES = ['param', 'line', 'mark', 'log', 'onTrade', 'onBook', 'onBar', 'every', 'buy', 'sell', 'flatten', 'cancelAll', 'position', 'now', 'market', 'ta', 'stop', 'alert', 'ticks', 'book'];
 
 type BarSub = { ms: number; fn: (b: SBar, all: SBar[]) => void; bars: SBar[]; cur: SBar | null; ignoreBefore: number };
 
@@ -105,7 +106,10 @@ export class ScriptRuntime {
   private bookFns: ((b: SBook) => void)[] = [];
   private timers: { ms: number; fn: () => void; next: number }[] = [];
   private subs: (BarSub & { name: string })[] = [];
-  private out: ScriptOut = { points: [], marks: [], logs: [], orders: [] };
+  private out: ScriptOut = { points: [], marks: [], logs: [], orders: [], alerts: [] };
+  private recent: STrade[] = [];
+  private lastBook: SBook | null = null;
+  private lastAlert = -Infinity;
   private errors = 0;
   private started = false;
   private clock = 0;
@@ -164,8 +168,21 @@ export class ScriptRuntime {
       market: Object.freeze({ ...market }),
       ta: Object.freeze({ sma: I.sma, ema: I.ema, wma: I.wma, rma: I.rma, hma: I.hma, stdev: I.stdev, rsi: I.rsi, macd: I.macd, bollinger: I.bollinger, atr: I.atr, highest: I.highest, lowest: I.lowest, stochastic: I.stochastic, adx: I.adx, zscore: I.zscore, linregSlope: I.linregSlope }),
       stop: (why = 'the script ended itself') => this.halt(String(why)),
+      // at most one a second, and none for bars of the past
+      alert: (...x: unknown[]) => {
+        if (!this.started || this.out.alerts.length >= CAP.alerts || this.clock - this.lastAlert < 1000) return;
+        this.lastAlert = this.clock;
+        this.out.alerts.push(x.map(str).join(' ').slice(0, 200));
+      },
+      ticks: (n = CAP.ticks) => {
+        const t = this.recent.slice(-Math.max(1, Math.min(CAP.ticks, Math.floor(+n) || CAP.ticks)));
+        return { time: t.map((q) => q.time), price: t.map((q) => q.price), size: t.map((q) => q.size), delta: t.map((q) => (q.side === 'buy' ? q.size : -q.size)) };
+      },
+      book: () => this.lastBook,
     };
-    compile(NAMES, `"use strict";${code}`)(...NAMES.map((n) => api[n]));
+    // in a block of its own a script may use our names for its own variables
+    compile(NAMES, `"use strict";{${code}
+}`)(...NAMES.map((n) => api[n]));
   }
 
   info(): ScriptInfo {
@@ -218,6 +235,8 @@ export class ScriptRuntime {
   }
 
   trade(t: STrade) {
+    this.recent.push(t);
+    if (this.recent.length > CAP.ticks * 1.2) this.recent.splice(0, this.recent.length - CAP.ticks);
     this.clock = Math.max(this.clock, t.time);
     this.last = t.price;
     for (const s of this.subs) {
@@ -242,6 +261,7 @@ export class ScriptRuntime {
   }
 
   book(b: SBook) {
+    this.lastBook = b;
     this.clock = Math.max(this.clock, b.time);
     for (const f of this.bookFns) this.call(() => f(b));
   }
@@ -266,7 +286,7 @@ export class ScriptRuntime {
 
   drain(): ScriptOut {
     const o = this.out;
-    this.out = { points: [], marks: [], logs: [], orders: [] };
+    this.out = { points: [], marks: [], logs: [], orders: [], alerts: [] };
     return o;
   }
 }
@@ -286,6 +306,27 @@ onTrade(t => {
 every(500, () => {
   while (list.length && list[0][0] < now() - secs * 1000) sum -= list.shift()[1];
   d.add(sum);
+});
+`,
+  'Alert on one-sided trading into a thin book': `// Alerts when taker delta is strongly one-sided while the book in front of it is thin.
+// A filter to start from, not a signal that has been shown to work.
+const n = param('trades', 300, { min: 20, max: 5000, step: 10 });
+const share = param('delta share %', 60, { min: 10, max: 100, step: 5 });
+const thin = param('book share %', 35, { min: 5, max: 50, step: 5 });
+const d = line('delta share %');
+
+every(500, () => {
+  const t = ticks(n), b = book();
+  if (t.size.length < n || !b) return;
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const p = 100 * sum(t.delta) / sum(t.size);
+  d.add(p);
+  const bid = sum(b.bids.map(x => x[1])), ask = sum(b.asks.map(x => x[1]));
+  const front = 100 * (p > 0 ? ask : bid) / (bid + ask);   // resting size the aggressors trade into
+  if (Math.abs(p) >= share && front <= thin) {
+    alert(p > 0 ? 'buying' : 'selling', 'into a thin book: delta', p.toFixed(0) + '%');
+    mark('thin', { side: p > 0 ? 'buy' : 'sell' });
+  }
 });
 `,
   'Book imbalance': `// Share of resting size on the bid side, near the touch
@@ -356,6 +397,9 @@ export const API_DOC: [string, string][] = [
   ['every(ms, () => …)', 'a timer, 100 ms at the fastest'],
   ['buy(size, {limit, stop, target, stopLoss})', 'order on the SIMULATED account, only with "SIM orders" ticked; also sell(…), flatten(), cancelAll()'],
   ['position()', 'qty, avg, equity of the simulated account'],
+  ['alert(…)', 'sound, message and an entry in the alert log, at most one a second'],
+  ['ticks(n)', 'the last n trades (5000 at most) as arrays: time, price, size, delta (signed size); usable with ta'],
+  ['book()', 'the latest order book, as in onBook, or null'],
   ['ta.sma(array, n) …', 'sma, ema, wma, rma, hma, stdev, rsi, macd, bollinger, atr, highest, lowest, stochastic, adx, zscore, linregSlope'],
   ['now(), market, stop(why)', 'market time in ms; market.symbol, market.tick, market.lot; end the script'],
 ];

@@ -7,6 +7,7 @@ import { sessionHooks, sessions, type MarketSession } from '../data/session';
 import type { SBar, ScriptInfo, SMark, SOrder, STrade } from '../engines/script';
 import type { FromScript, ToScript } from '../engines/scriptWorker';
 import { paper } from '../paper/instance';
+import { notify } from '../alerts/alerts';
 import { useWS } from '../workspace/store';
 import { SERIES_COLORS } from './canvas/draw';
 
@@ -201,6 +202,10 @@ export function startScript(id: string, symbol: string, code: string, params: Re
         run.marks.push(...o.marks);
         if (run.marks.length > 2000) run.marks.splice(0, 500);
         for (const x of o.logs) log(x);
+        for (const x of o.alerts) {
+          log(`alert: ${x}`);
+          notify(symbol, x, 880);
+        }
         for (const x of o.orders) {
           if (run.sim) log(place(run, s, x));
           else if (!warned) {
@@ -235,7 +240,7 @@ function levels(s: MarketSession, side: 1 | -1): [number, number][] {
 // a script ends when its panel is closed
 useWS.subscribe((st) => {
   for (const [id, r] of runs)
-    if (id !== 'popout' && !st.workspaces.some((w) => w.panels[id])) {
+    if (!id.startsWith('popout') && !st.workspaces.some((w) => w.panels[id])) {
       r.stop();
       runs.delete(id);
     }
