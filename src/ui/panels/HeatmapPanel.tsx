@@ -8,6 +8,7 @@ import { HeatRaster } from '../../engines/heatRaster';
 import { AnchoredVwap, changeCorrelation, midSeries, pocOf, regionEvents, type RegionEvent } from '../../engines/heatTools';
 import { useAlerts } from '../../alerts/alerts';
 import { askText } from '../components/askText';
+import { drawScripts } from '../scriptHost';
 import { bigTrades } from '../../engines/tape';
 import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
@@ -568,6 +569,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       }
 
     drawTools(ctx, { t0, t1, plotW, plotH, tick, now, X, Y, PI });
+    drawScripts(ctx, s.id, { X, Y: (px) => Y(px / tick), t0, t1, w: plotW, h: plotH });
     lines.current = drawTradeLines(ctx, { symbol: s.id, Y: (px) => Y(px / tick), x: 0, w: plotW, top: 0, bottom: plotH, tick, last: paper.last(s.id), drag: lineDrag.current });
 
     // flow events (observed + heuristic) markers

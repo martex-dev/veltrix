@@ -20,6 +20,7 @@ import { provenance } from '../../data/provenance';
 import type { Candle } from '../../core/types';
 import { fmtPrice, fmtPx, fmtSize, fmtDateTime } from '../../core/format';
 import { askText } from '../components/askText';
+import { drawScripts } from '../scriptHost';
 import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
@@ -976,6 +977,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       ctx.fillText(fmtV(hi - pad), plotW + 4, y0 + 8);
       ctx.fillText(fmtV(lo + pad), plotW + 4, y0 + subH - 8);
     });
+    drawScripts(ctx, chosen, { X: (t) => X(idxOfT(t)), Y, t0: bars[0].t, t1: Infinity, w: plotW, h: mainH });
     lines.current = drawTradeLines(ctx, { symbol: chosen, Y, x: 0, w: plotW, top: 0, bottom: mainH, tick: tradeSes?.inst.tickSize ?? 0.01, last: bars[bars.length - 1].c, drag: lineDrag.current });
     // axes
     ctx.fillStyle = C.axisBg;
