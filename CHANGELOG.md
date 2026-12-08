@@ -4,6 +4,12 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.24.0 (2026-12-08): Footprint statistics and bar types
+
+- 62 statistics per bar
+- More bar types and Renko rules
+- Footprint panel: statistics and markers
+
 ## 0.23.0 (2026-12-08): Trade journal and speed gauges
 
 - Speed gauges
