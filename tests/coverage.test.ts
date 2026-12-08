@@ -19,7 +19,7 @@ const book = (bids: [number, number][], asks: [number, number][]) => {
 
 describe('heatmap colour maps', () => {
   it('every palette is a 256-entry LUT that starts dark and ends bright', () => {
-    for (const name of ['veltrix', 'thermal', 'greyscale', 'ocean'] as PaletteName[]) {
+    for (const name of ['veltrix', 'thermal', 'greyscale', 'ocean', 'ember'] as PaletteName[]) {
       const lut = buildPalette(name);
       expect(lut.length).toBe(256);
       const lum = (c: number) => (c & 0xff) + ((c >>> 8) & 0xff) + ((c >>> 16) & 0xff); // ABGR little-endian
