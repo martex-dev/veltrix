@@ -21,6 +21,7 @@ import { TapeEngine } from '../engines/tape';
 import { HeatmapHistory } from '../engines/heatmap';
 import { FlowDetector, type FlowEvent } from '../engines/orderflow';
 import { VwapCalc } from '../engines/profile';
+import { QuoteHistory } from '../engines/quotes';
 import './binance';
 import './venues';
 import { setAggregateDeps } from './aggregate';
@@ -66,6 +67,8 @@ export class MarketSession extends Emitter<Events> {
   tape = new TapeEngine({ reconstruct: true, windowMs: 0, capacity: 8000 });
   heat: HeatmapHistory;
   flow = new FlowDetector();
+  /** best bid and ask over time */
+  quotes = new QuoteHistory();
   dayVwap = new VwapCalc();
   private vwapDay = -1;
   mark: MarkInfo | null = null;
@@ -155,6 +158,22 @@ export class MarketSession extends Emitter<Events> {
     if (!opts.historical) for (const h of sessionHooks.trade) h(this, t);
   }
 
+  /** best bid and ask from the venue's ticker stream */
+  ingestQuote(q: { ts: number; bid: number; ask: number }) {
+    this.quotes.source = 'ticker';
+    if (!this.quotes.push(q.ts, q.bid, q.ask)) return;
+    if (this.kind === 'replay') this.replayClock = Math.max(this.replayClock, q.ts);
+    this.recorder?.push({ k: 'q', d: q });
+  }
+
+  private quoteFromBook(ts: number) {
+    // ticker quotes are newer and finer; the book stands in while there are none
+    if ((this.quotes.source === 'ticker' && ts - this.quotes.seen < 3000) || !this.book.ready || isAggregate(this.id)) return;
+    const b = this.book.bestBid,
+      a = this.book.bestAsk;
+    if (isFinite(b) && isFinite(a) && a > b) this.quotes.push(ts, this.book.toPrice(b), this.book.toPrice(a));
+  }
+
   ingestSnapshot(s: DepthSnapshot) {
     if (this.kind === 'replay') this.replayClock = Math.max(this.replayClock, s.ts);
     this.recorder?.push({ k: 's', d: s });
@@ -183,6 +202,7 @@ export class MarketSession extends Emitter<Events> {
     });
     if (changes.length) this.emit('levels', { ts: d.ts, changes, snapshot: false });
     this.dom.onInside(this.book.bestBid, this.book.bestAsk);
+    this.quoteFromBook(d.ts);
     this.stats.diffs++;
     if (this.stats.diffs % 500 === 0) this.book.prune(0.08);
     this.heat.maybeSample(this.book, d.ts, this.kind === 'replay' ? 'replay' : 'live');
@@ -194,6 +214,7 @@ export class MarketSession extends Emitter<Events> {
   ingest(e: RecEvent) {
     if (e.k === 't') this.ingestTrade(e.d);
     else if (e.k === 's') this.ingestSnapshot(e.d);
+    else if (e.k === 'q') this.ingestQuote(e.d);
     else this.ingestDiff(e.d);
   }
 
@@ -229,6 +250,7 @@ export class MarketSession extends Emitter<Events> {
         this.version++;
         this.emit('mbo', m);
       },
+      onQuote: (q) => this.ingestQuote(q),
       onSnapshot: (s) => this.ingestSnapshot(s),
       onDiff: (d) => this.ingestDiff(d),
       onMark: (m) => {
@@ -346,6 +368,7 @@ export class MarketSession extends Emitter<Events> {
     this.tape.clear();
     this.heat.clear();
     this.flow.reset();
+    this.quotes.clear();
     this.dayVwap.reset();
     this.vwapDay = -1;
     this.lastPrintCount = 0;

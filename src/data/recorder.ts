@@ -9,7 +9,8 @@
 import { every, type Cancel } from '../core/clock';
 import type { DepthDiff, DepthSnapshot, Trade } from '../core/types';
 
-export type RecEvent = { k: 't'; d: Trade & { id?: number | string } } | { k: 's'; d: DepthSnapshot } | { k: 'd'; d: DepthDiff };
+/** t trade · s book snapshot · d book change · q best bid/ask */
+export type RecEvent = { k: 't'; d: Trade & { id?: number | string } } | { k: 's'; d: DepthSnapshot } | { k: 'd'; d: DepthDiff } | { k: 'q'; d: { ts: number; bid: number; ask: number } };
 
 export interface RecSession {
   id: string;
@@ -97,7 +98,7 @@ export class Recorder {
     if (e.k === 't') {
       this.meta.trades++;
       this.meta.end = Math.max(this.meta.end, e.d.ts);
-    } else this.meta.hasBook = true;
+    } else if (e.k !== 'q') this.meta.hasBook = true;
     if (this.buf.length >= 5000) this.flush();
   }
 

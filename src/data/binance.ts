@@ -24,8 +24,8 @@ const PATH = { spot: '/api/v3', perp: '/fapi/v1' };
 
 const limiter = { spot: new RateLimiter(3000), perp: new RateLimiter(1200) };
 
-async function rest<T = any>(v: Venue, path: string, weight = 1): Promise<T> {
-  await limiter[v].take(weight);
+async function rest<T = any>(v: Venue, path: string, weight = 1, background = false): Promise<T> {
+  await limiter[v].take(weight, background);
   let err: any;
   for (const base of REST[v]) {
     try {
@@ -136,7 +136,7 @@ export async function backfillTrades(id: string, beforeId: number, sinceTs: numb
     if (signal?.aborted) break;
     let j: any[];
     try {
-      j = await rest<any[]>(v, `${PATH[v]}/aggTrades?symbol=${symbol}&fromId=${Math.max(0, from)}&limit=1000`, v === 'spot' ? 4 : 20);
+      j = await rest<any[]>(v, `${PATH[v]}/aggTrades?symbol=${symbol}&fromId=${Math.max(0, from)}&limit=1000`, v === 'spot' ? 4 : 20, true);
     } catch (e) {
       if (!chunks.length) throw e;
       console.warn('[binance] trade history cut short', e);
@@ -156,7 +156,7 @@ export async function backfillTrades(id: string, beforeId: number, sinceTs: numb
 }
 
 export async function ticker24h(v: Venue): Promise<any[]> {
-  return rest<any[]>(v, `${PATH[v]}/ticker/24hr`, 80);
+  return rest<any[]>(v, `${PATH[v]}/ticker/24hr`, v === 'spot' ? 80 : 40);
 }
 
 // ─────────────────────────── futures analytics ───────────────────────────
@@ -202,6 +202,9 @@ export class BinanceFeed implements MarketFeed {
   private symbol: string;
   private resyncing = false;
   private stopped = false;
+  /** local clock − exchange clock incl. network delay, smallest seen recently (spot quotes carry no time) */
+  private lag = Infinity;
+  private quote = { bid: 0, ask: 0, at: 0 };
   readonly keys: { trades: string; depth: string; mark: string; liq: string };
 
   constructor(public id: string, private h: FeedHandlers) {
@@ -222,7 +225,7 @@ export class BinanceFeed implements MarketFeed {
   start() {
     this.stopped = false;
     const s = this.symbol.toLowerCase();
-    const depthStreams = [`${s}@depth@100ms`];
+    const depthStreams = [`${s}@depth@100ms`, `${s}@bookTicker`];
     const marketStreams = this.v === 'perp' ? [`${s}@aggTrade`, `${s}@markPrice@1s`, `${s}@forceOrder`] : [`${s}@aggTrade`];
     const onStatus = (st: string) => {
       if (this.stopped) return; // a deliberately stopped feed is idle, not down
@@ -299,6 +302,18 @@ export class BinanceFeed implements MarketFeed {
   private onMessage(m: any, recv: number) {
     const d = m.data;
     if (!d) return;
+    if (d.u !== undefined && typeof d.b === 'string' && typeof d.a === 'string') {
+      // bookTicker: hundreds a second, nearly all of them only a size
+      const bid = +d.b,
+        ask = +d.a;
+      const ts = d.T ?? (isFinite(this.lag) ? recv - this.lag : 0);
+      if (ts && (bid !== this.quote.bid || ask !== this.quote.ask || ts - this.quote.at > 1000)) {
+        this.quote = { bid, ask, at: ts };
+        this.h.onQuote?.({ ts, bid, ask });
+      }
+      return;
+    }
+    if (d.E) this.lag = recv - d.E < this.lag ? recv - d.E : this.lag + Math.min(1, (recv - d.E - this.lag) * 0.002);
     switch (d.e) {
       case 'aggTrade':
         provenance.tick(this.keys.trades, recv);

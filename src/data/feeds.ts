@@ -26,6 +26,8 @@ export interface FeedHandlers {
   onMakerFill?: (e: Omit<FlowEvent, 'id'>) => void;
   /** Bookmap Trade Impact tape: all fills of one aggressive order (venues with taker/maker ids) */
   onTape?: (t: Tape) => void;
+  /** best bid and ask pushed on every change (venues with a ticker stream) */
+  onQuote?: (q: { ts: number; bid: number; ask: number }) => void;
   onStatus?: (s: string) => void;
 }
 
