@@ -1,0 +1,31 @@
+# Windows installer and its updates (npm run installer; released by .github/workflows/release.yml)
+appId: dev.martex.veltrix
+productName: Veltrix
+copyright: Copyright © 2026 martex-dev
+directories:
+  output: release/installer
+  buildResources: electron
+files:
+  - dist/**/*
+  - electron/**/*
+  - config/**/*
+electronLanguages: [en-US]
+win:
+  target: nsis
+  icon: electron/icon.ico
+nsis:
+  # one click, for the current user only: no administrator rights, so updates install unattended
+  oneClick: true
+  perMachine: false
+  # the same name in every version, so that …/releases/latest/download/Veltrix-Setup.exe always works
+  artifactName: Veltrix-Setup.${ext}
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Veltrix
+  uninstallDisplayName: Veltrix
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: martex-dev
+  repo: veltrix
+  releaseType: release

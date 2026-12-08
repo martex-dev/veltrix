@@ -12,8 +12,7 @@
  * `--zip` additionally writes release/Veltrix-<version>-<platform>-<arch>.zip (Windows: the built-in
  * tar.exe; elsewhere a .tar.gz) for sharing the build as one file.
  *
- * Not done (documented in KNOWN_LIMITATIONS): code signing, custom icon/version resources,
- * installer (MSI/NSIS/DMG), auto-update, asar archive.
+ * This folder neither installs nor updates itself; `npm run installer` makes the Windows installer that does.
  */
 import fs from 'node:fs';
 import path from 'node:path';
