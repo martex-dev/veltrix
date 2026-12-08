@@ -825,3 +825,17 @@ dialog.ask .row {
   gap: 8px;
   margin-top: 12px;
 }
+
+.sheet { outline: none; font: 11px "JetBrains Mono", Consolas, monospace; user-select: none; }
+.sheet-row { display: flex; height: 19px; content-visibility: auto; contain-intrinsic-height: 19px; }
+.sheet-head { position: sticky; top: 0; z-index: 3; content-visibility: visible; }
+.sheet-corner, .sheet-h, .sheet-n { flex: none; box-sizing: border-box; background: var(--bg2); color: var(--tx3); text-align: center; line-height: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); position: relative; }
+.sheet-corner, .sheet-n { width: 44px; position: sticky; left: 0; z-index: 2; }
+.sheet-h.on, .sheet-n.on { color: #fff; }
+.sheet-grip { position: absolute; right: -3px; top: 0; width: 6px; height: 100%; cursor: col-resize; z-index: 1; }
+.sheet-c { flex: none; box-sizing: border-box; padding: 0 4px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); cursor: cell; }
+.sheet-c.n { text-align: right; }
+.sheet-c.on { background: rgba(90, 150, 255, 0.14); }
+.sheet-c.cur { box-shadow: inset 0 0 0 1px #6aa5ff; }
+.sheet-c.spill { font-style: italic; }
+.sheet-edit { flex: none; box-sizing: border-box; height: 19px; position: relative; z-index: 2; }
