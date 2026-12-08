@@ -26,6 +26,9 @@ import { useAlerts } from '../../alerts/alerts';
 import type { AlertLine } from '../../alerts/rules';
 import { isGuestWindow } from '../../core/shared';
 import { TradeBar, TradeMenuItems, drawTradeLines, dropOrder, hitTradeLine, type TradeLine } from '../trade';
+import { enter } from '../trade';
+import { TOOLS, TOOL_BY_KIND, finishPts, renderTool, type Seg } from '../canvas/drawTools';
+import { magnet, riskReward, segDist, snapAngle } from '../../engines/drawMath';
 import { paper } from '../../paper/instance';
 
 interface StudyInst {
@@ -36,10 +39,11 @@ interface StudyInst {
   pane?: 'overlay' | 'sub';
   name?: string;
 }
-type Drawing = { /** instrument it was drawn on (older drawings: any) */ sym?: string; kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap'; t1: number; p1: number; t2?: number; p2?: number; color?: string; text?: string; /** ids of line-cross alerts attached to this drawing (comma-separated: channels have two) */ alertId?: string; /** channel: edge offsets (price) frozen when its alert was created */ edge?: { up: number; dn: number } };
+type Drawing = { /** instrument it was drawn on (older drawings: any) */ sym?: string; kind: 'hline' | 'trend' | 'rect' | 'fib' | 'fibext' | 'channel' | 'gann' | 'note' | 'avwap' | (string & {}); t1: number; p1: number; t2?: number; p2?: number; /** tools placed point by point (canvas/drawTools.ts) */ pts?: { t: number; p: number }[]; color?: string; w?: number; dash?: boolean; hidden?: boolean; locked?: boolean; text?: string; /** ids of line-cross alerts attached to this drawing (comma-separated: channels have two) */ alertId?: string; /** channel: edge offsets (price) frozen when its alert was created */ edge?: { up: number; dn: number } };
 type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pnf' | 'kagi' | 'linebreak';
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
+const OLD_TOOLS: Record<string, string> = { hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Channel', fib: 'Fib retracement', fibext: 'Fib extension', gann: 'Gann fan', note: 'Note', avwap: 'Anchored VWAP' };
 const AXIS_W = 70;
 const MAX_BARS = 20_000;
 /** height of each study pane: together at most 55 % of the panel, so price stays visible */
@@ -78,6 +82,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [tool, setTool] = useState<'none' | Drawing['kind']>('none');
   // drawing editing: selected index; geometry of the last frame for hit-testing
   const [sel, setSel] = useState<number | null>(null);
+  const [magnetOn, setMagnetOn] = useSetting(st, update, 'magnet', true);
+  const [objOpen, setObjOpen] = useState(false);
+  const [rrPct, setRrPct] = useSetting(st, update, 'rrPct', 1);
+  const toolSegs = useRef(new Map<number, Seg[]>());
   const geo = useRef<{ X: (i: number) => number; Y: (p: number) => number; idxOfT: (t: number) => number; plotW: number; mainH: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [find, setFind] = useState('');
@@ -106,7 +114,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [err, setErr] = useState('');
   const data = useRef<Candle[]>([]);
   const ver = useRef(0);
-  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null, move: null as null | { idx: number; t: number; p: number; orig: Drawing; draft: Drawing; part: 'all' | 'p1' | 'p2' } });
+  const view = useRef({ barW: 7, offset: 0, follow: true, yAuto: true, yLo: 0, yHi: 1, drag: null as any, pending: null as Drawing | null, move: null as null | { idx: number; t: number; p: number; orig: Drawing; draft: Drawing; part: 'all' | 'p1' | 'p2' | number }, /** where the first point of a tool was pressed, and whether it is drawn freehand */ press: null as { x: number; y: number; free: boolean } | null });
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
@@ -715,23 +723,31 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const placed = V.move ? drawings.map((d, i) => (i === V.move!.idx ? V.move!.draft : d)) : drawings;
     const all = [...placed, ...(V.pending ? [V.pending] : [])];
     // selection handles
-    const shown = (d: Drawing) => !d.sym || d.sym === chosen;
+    const shown = (d: Drawing) => !d.hidden && (!d.sym || d.sym === chosen);
+    toolSegs.current.clear();
     if (sel !== null && placed[sel] && shown(placed[sel])) {
       const d = placed[sel];
       ctx.fillStyle = '#fff';
-      for (const [t, pp] of [[d.t1, d.p1], ...(d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
+      for (const [t, pp] of [[d.t1, d.p1], ...(d.pts ? d.pts.slice(d.kind === 'brush' ? d.pts.length : 1).map((q) => [q.t, q.p]) : d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
       if (d.alertId) {
         ctx.font = `11px ${SANS}`;
         ctx.fillText('🔔', X(idxOfT(d.t1)) + 6, Y(d.p1) + 14);
       }
     }
-    for (const d of all) {
+    const riskMoney = (Math.max(0, paper.equity()) * rrPct) / 100;
+    for (const [di, d] of all.entries()) {
       if (!shown(d)) continue;
+      if (d.pts) {
+        toolSegs.current.set(di, renderTool(ctx, { kind: d.kind, pts: d.pts, color: d.color, w: d.w, dash: d.dash }, { X, Y, idx: idxOfT, plotW, mainH, bars, ivl: INTERVAL_MS[interval] ?? 60000, risk: riskMoney, lot: tradeSes?.inst.lotSize ?? 0 }));
+        continue;
+      }
       const x1 = X(idxOfT(d.t1)),
         y1 = Y(d.p1);
       ctx.strokeStyle = d.color ?? C.acc2;
       if (d.kind === 'hline') {
-        hline(ctx, y1, 0, plotW, d.color ?? C.acc2);
+        ctx.lineWidth = d.w ?? 1;
+        hline(ctx, y1, 0, plotW, d.color ?? C.acc2, d.dash ? [6, 4] : []);
+        ctx.lineWidth = 1;
         continue;
       }
       if (d.kind === 'note') {
@@ -787,10 +803,14 @@ export default function ChartPanel({ p, update }: PanelProps) {
       const x2 = X(idxOfT(d.t2)),
         y2 = Y(d.p2);
       if (d.kind === 'trend') {
+        ctx.lineWidth = d.w ?? 1;
+        ctx.setLineDash(d.dash ? [6, 4] : []);
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
         ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.setLineDash([]);
       } else if (d.kind === 'rect') {
         ctx.fillStyle = 'rgba(245,181,68,0.08)';
         ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
@@ -1049,7 +1069,11 @@ export default function ChartPanel({ p, update }: PanelProps) {
     };
     for (let i = drawings.length - 1; i >= 0; i--) {
       const d = drawings[i];
-      if (d.sym && d.sym !== chosen) continue;
+      if (d.hidden || (d.sym && d.sym !== chosen)) continue;
+      if (d.pts) {
+        if (toolSegs.current.get(i)?.some((q) => segDist({ x, y }, q) <= 6)) return i;
+        continue;
+      }
       const x1 = g.X(g.idxOfT(d.t1)),
         y1 = g.Y(d.p1);
       if (d.kind === 'hline' && Math.abs(y - y1) <= 6) return i;
@@ -1069,6 +1093,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   /** the alert lines a drawing defines: a horizontal line, a trend ray, or a channel's two edges */
   const alertLinesOf = (d: Drawing): { line: AlertLine; note: string }[] => {
     if (d.kind === 'hline') return [{ line: { kind: 'hline', t1: d.t1, p1: d.p1 }, note: `line at ${fmtPx(d.p1)}` }];
+    if ((d.kind === 'ray' || d.kind === 'xline') && d.pts) return [{ line: { kind: 'ray', t1: d.pts[0].t, p1: d.pts[0].p, t2: d.pts[1].t, p2: d.pts[1].p }, note: 'trend line' }];
     if (d.kind === 'trend') return [{ line: { kind: 'ray', t1: d.t1, p1: d.p1, t2: d.t2, p2: d.p2 }, note: 'trend line' }];
     if (d.kind === 'channel' && d.t2 !== undefined && d.p2 !== undefined) {
       const e = d.edge ?? channelEdges(d);
@@ -1114,6 +1139,48 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const ids = useAlerts.getState().rules.filter((r) => !before.has(r.id)).map((r) => r.id);
     if (ids.length) setDrawings(drawings.map((x, k) => (k === i ? { ...d, alertId: ids.join(',') } : x)));
   };
+  /** the point under the pointer: Shift keeps to 45° steps, otherwise it snaps to a bar's open, high, low or close (Alt: free) */
+  const pointAt = (e: React.MouseEvent) => {
+    let x = e.nativeEvent.offsetX,
+      y = e.nativeEvent.offsetY;
+    const g = geo.current;
+    const pd = view.current.pending;
+    const prev = pd?.pts ? pd.pts[pd.pts.length - 2] : pd ? { t: pd.t1, p: pd.p1 } : undefined;
+    if (e.shiftKey && prev && g) ({ x, y } = snapAngle({ x: g.X(g.idxOfT(prev.t)), y: g.Y(prev.p) }, { x, y }));
+    const d = toData(x, y);
+    if (d && g && magnetOn && !e.altKey && !e.shiftKey) {
+      const b = derived.current.bars[Math.round(g.idxOfT(d.t))];
+      const q = b && magnet([b.o, b.h, b.l, b.c], g.Y, y);
+      if (q !== null && q !== undefined) return { t: b.t, p: q };
+    }
+    return d;
+  };
+  const placed = useRef(0); // the second click of a tool is not a double click
+  const commitTool = (kind: string, pts: { t: number; p: number }[]) => {
+    view.current.pending = null;
+    view.current.press = null;
+    placed.current = performance.now();
+    setDrawings([...drawings, { sym: chosen, kind, t1: pts[0].t, p1: pts[0].p, pts: finishPts(kind, pts) }]);
+    setSel(drawings.length);
+    setTool('none');
+  };
+  const cancelTool = () => {
+    view.current.pending = null;
+    view.current.press = null;
+    setTool('none');
+    poke();
+  };
+  /** place a trade plan on the simulated account */
+  const placePlan = (d: Drawing) => {
+    if (!d.pts || !tradeSes) return;
+    const [en, tg, sl] = d.pts;
+    const r = riskReward(en.p, tg.p, sl.p, (Math.max(0, paper.equity()) * rrPct) / 100, tradeSes.inst.lotSize);
+    const last = paper.last(tradeSes.id);
+    const rnd = (v: number) => +(Math.round(v / tradeSes.inst.tickSize) * tradeSes.inst.tickSize).toFixed(10);
+    if (!r.valid) return;
+    const limit = r.side === 'buy' ? en.p < last : en.p > last;
+    enter(tradeSes, r.qty, { side: r.side, ...(limit ? { type: 'limit', price: rnd(en.p) } : { type: 'stop', stopPx: rnd(en.p) }), bracket: { tp: rnd(tg.p), sl: rnd(sl.p) } });
+  };
   const onDown = (e: React.MouseEvent) => {
     const V = view.current;
     const x = e.nativeEvent.offsetX,
@@ -1130,7 +1197,15 @@ export default function ChartPanel({ p, update }: PanelProps) {
       // endpoint handles of the selected drawing take priority (reshape instead of move)
       const g = geo.current;
       const sd = sel !== null ? drawings[sel] : undefined;
-      if (g && sd && sd.t2 !== undefined && sd.p2 !== undefined) {
+      if (g && sd?.pts && !sd.locked && sd.kind !== 'brush') {
+        const k = sd.pts.findIndex((q) => Math.hypot(g.X(g.idxOfT(q.t)) - x, g.Y(q.p) - y) <= 7);
+        const d = toData(x, y);
+        if (k >= 0 && d) {
+          V.move = { idx: sel!, t: d.t, p: d.p, orig: sd, draft: sd, part: k };
+          return;
+        }
+      }
+      if (g && sd && !sd.locked && sd.t2 !== undefined && sd.p2 !== undefined) {
         const near = (t: number, pp: number) => Math.hypot(g.X(g.idxOfT(t)) - x, g.Y(pp) - y) <= 7;
         const part = near(sd.t1, sd.p1) ? 'p1' : near(sd.t2, sd.p2) ? 'p2' : null;
         const d = toData(x, y);
@@ -1143,15 +1218,23 @@ export default function ChartPanel({ p, update }: PanelProps) {
       if (hi !== null) {
         const d = toData(x, y);
         setSel(hi);
-        if (d) V.move = { idx: hi, t: d.t, p: d.p, orig: drawings[hi], draft: drawings[hi], part: 'all' };
+        if (d && !drawings[hi].locked) V.move = { idx: hi, t: d.t, p: d.p, orig: drawings[hi], draft: drawings[hi], part: 'all' };
         poke();
         return;
       }
       if (sel !== null) setSel(null);
     }
     if (tool !== 'none') {
-      const d = toData(x, y);
+      const d = pointAt(e);
       if (!d || y > (geo.current?.mainH ?? Infinity)) return; // drawings live in the price pane
+      const def = TOOL_BY_KIND.get(tool);
+      if (def) {
+        const pts = V.pending?.pts ? [...V.pending.pts.slice(0, -1), d] : [d];
+        if (def.n > 0 && pts.length >= def.n) return commitTool(tool, pts);
+        V.pending = { sym: chosen, kind: tool, t1: pts[0].t, p1: pts[0].p, pts: [...pts, d] };
+        V.press = { x, y, free: def.n === 0 };
+        return poke();
+      }
       if (tool === 'hline' || tool === 'avwap') {
         setDrawings([...drawings, { sym: chosen, kind: tool, t1: d.t, p1: d.p }]);
         setTool('none');
@@ -1181,17 +1264,28 @@ export default function ChartPanel({ p, update }: PanelProps) {
           dp = d.p - V.move.p;
         const o = V.move.orig;
         V.move.draft =
-          V.move.part === 'p1'
+          typeof V.move.part === 'number'
+            ? { ...o, pts: o.pts!.map((q, k) => (k === V.move!.part ? pointAt(e) ?? q : q)), ...(V.move.part === 0 ? { t1: d.t, p1: d.p } : {}) }
+            : V.move.part === 'p1'
             ? { ...o, t1: d.t, p1: d.p, edge: undefined }
             : V.move.part === 'p2'
               ? { ...o, t2: d.t, p2: d.p, edge: undefined }
-              : { ...o, t1: o.t1 + dt, p1: o.p1 + dp, ...(o.t2 !== undefined && o.p2 !== undefined ? { t2: o.t2 + dt, p2: o.p2 + dp } : {}) };
+              : { ...o, t1: o.t1 + dt, p1: o.p1 + dp, ...(o.pts ? { pts: o.pts.map((q) => ({ t: q.t + dt, p: q.p + dp })) } : {}), ...(o.t2 !== undefined && o.p2 !== undefined ? { t2: o.t2 + dt, p2: o.p2 + dp } : {}) };
       }
       poke();
       return;
     }
-    if (V.pending) {
-      const d = toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+    if (V.pending?.pts) {
+      const d = pointAt(e);
+      const pts = V.pending.pts;
+      if (d && V.press?.free) {
+        if (Math.hypot(e.nativeEvent.offsetX - V.press.x, e.nativeEvent.offsetY - V.press.y) >= 4 && pts.length < 2000) {
+          V.press = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY, free: true };
+          pts.push(toData(e.nativeEvent.offsetX, e.nativeEvent.offsetY) ?? d);
+        }
+      } else if (d) pts[pts.length - 1] = d;
+    } else if (V.pending) {
+      const d = pointAt(e);
       if (d) {
         V.pending.t2 = d.t;
         V.pending.p2 = d.p;
@@ -1243,7 +1337,15 @@ export default function ChartPanel({ p, update }: PanelProps) {
         }
       }
     }
-    if (V.pending) {
+    if (V.pending?.pts) {
+      const pts = V.pending.pts;
+      const m = mouse.current;
+      if (V.press?.free) {
+        if (pts.length > 2) commitTool(V.pending.kind, pts);
+        else cancelTool();
+      } else if (drop && V.press && m && TOOL_BY_KIND.get(V.pending.kind)?.n === 2 && Math.hypot(m.x - V.press.x, m.y - V.press.y) > 5) commitTool(V.pending.kind, pts); // pressed and dragged
+      V.press = null;
+    } else if (V.pending) {
       // a click without a drag draws nothing: keep the tool selected
       if (V.pending.t2 !== V.pending.t1 || V.pending.p2 !== V.pending.p1) {
         setDrawings([...drawings, V.pending]);
@@ -1314,14 +1416,43 @@ export default function ChartPanel({ p, update }: PanelProps) {
             className={tool === t ? 'on' : 'ghost'}
             aria-pressed={tool === t}
             aria-label={{ hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Parallel channel', fib: 'Fibonacci retracement', fibext: 'Fibonacci extension', gann: 'Gann fan', note: 'Text note', avwap: 'Anchored VWAP' }[t]}
-            onClick={() => setTool(tool === t ? 'none' : t)}
+            onClick={() => ((view.current.pending = null), setTool(tool === t ? 'none' : t))}
             title={{ hline: 'Horizontal line', trend: 'Trend line', rect: 'Rectangle', channel: 'Parallel channel: drag the axis; width fits the highs/lows between the points', fib: 'Fibonacci retracement', fibext: 'Fibonacci extension: drag A→B, levels projected beyond B', gann: 'Gann fan: drag sets the 1×1 angle', note: 'Text note', avwap: 'Anchored VWAP' }[t]}
           >
             {{ hline: '—', trend: '╱', rect: '▭', channel: '⫽', fib: 'Fib', fibext: 'FibX', gann: 'Gann', note: '✎', avwap: 'AVWAP' }[t]}
           </button>
         ))}
+        <select aria-label="More drawing tools" title="More drawing tools: click each point (two-point tools can also be dragged). Shift: 45° steps. Alt: no snapping. Escape: cancel." className={TOOL_BY_KIND.has(tool) ? 'on' : ''} value={TOOL_BY_KIND.has(tool) ? tool : ''} onChange={(e) => (cancelTool(), e.target.value && setTool(e.target.value), e.target.blur())}>
+          <option value="">more tools…</option>
+          {[...new Set(TOOLS.map((t) => t.group))].map((g) => (
+            <optgroup key={g} label={g}>
+              {TOOLS.filter((t) => t.group === g).map((t) => (
+                <option key={t.kind} value={t.kind} title={t.hint}>
+                  {t.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <Check v={magnetOn} set={setMagnetOn} label="snap" title="Points snap to a bar's open, high, low or close (hold Alt to place freely)" />
+        {tool !== 'none' && TOOL_BY_KIND.has(tool) && <span className="dim">{TOOL_BY_KIND.get(tool)!.n === 0 ? 'hold the mouse button and draw' : `click ${TOOL_BY_KIND.get(tool)!.n} point${TOOL_BY_KIND.get(tool)!.n > 1 ? 's' : ''}`}{TOOL_BY_KIND.get(tool)!.hint ? `: ${TOOL_BY_KIND.get(tool)!.hint}` : ''}</span>}
         {sel !== null && drawings[sel] && (
           <>
+            {drawings[sel].kind === 'rr' && (
+              <label title="Share of the simulated equity that the plan may lose at its stop">
+                risk % <Num value={rrPct} min={0.01} max={100} step={0.25} w={50} onChange={setRrPct} />
+              </label>
+            )}
+            {drawings[sel].kind === 'rr' && (tradeOn ? <button onClick={() => placePlan(drawings[sel])} disabled={!tradeSes}>place (SIM)</button> : <button onClick={() => setTradeOn(true)} title="Switch simulated trading on to place this plan">trade it…</button>)}
+            <select aria-label="Line width" value={drawings[sel].w ?? 1} onChange={(e) => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, w: +e.target.value } : d)))}>
+              {[1, 2, 3, 4].map((w) => (
+                <option key={w} value={w}>{w} px</option>
+              ))}
+            </select>
+            <Check v={!!drawings[sel].dash} set={(b) => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, dash: b } : d)))} label="dashed" />
+            <button className={drawings[sel].locked ? 'on' : 'ghost'} onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, locked: !d.locked } : d)))}>
+              {drawings[sel].locked ? 'locked' : 'lock'}
+            </button>
             {['#f5b544', '#5aa9ff', '#2fd6a0', '#ff5470', '#c792ea', '#e6edf3'].map((col) => (
               <button
                 key={col}
@@ -1332,7 +1463,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
                 onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, color: col } : d)))}
               />
             ))}
-            {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend' || drawings[sel].kind === 'channel') && !drawings[sel].alertId && !isGuestWindow() && (
+            {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend' || drawings[sel].kind === 'ray' || drawings[sel].kind === 'xline' || drawings[sel].kind === 'channel') && !drawings[sel].alertId && !isGuestWindow() && (
               <button className="ghost" onClick={() => alertOnDrawing(sel)} title="Alert when price crosses this line (trend lines are extended to the right)">
                 🔔 alert
               </button>
@@ -1341,6 +1472,11 @@ export default function ChartPanel({ p, update }: PanelProps) {
               🗑 delete
             </button>
           </>
+        )}
+        {drawings.some((d) => !d.sym || d.sym === chosen) && (
+          <button className={objOpen ? 'on' : 'ghost'} onClick={() => setObjOpen(!objOpen)} title="List of the drawings on this instrument">
+            objects
+          </button>
         )}
         {drawings.some((d) => !d.sym || d.sym === chosen) && (
           <button
@@ -1378,6 +1514,23 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ⟳
         </button>
       </div>
+      {objOpen && (
+        <div className="ptools" style={{ maxHeight: 130, overflow: 'auto' }}>
+          {drawings.map((d, i) =>
+            d.sym && d.sym !== chosen ? null : (
+              <span key={i} className={'badge' + (sel === i ? ' calculated' : '')} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', opacity: d.hidden ? 0.5 : 1 }}>
+                <span role="button" tabIndex={0} style={{ cursor: 'pointer', color: d.color }} onClick={() => setSel(i)} onKeyDown={(e) => e.key === 'Enter' && setSel(i)}>
+                  {(TOOL_BY_KIND.get(d.kind)?.name ?? OLD_TOOLS[d.kind] ?? d.kind) + (d.text ? `: ${d.text.slice(0, 20)}` : '')} {fmtPx(d.p1)}
+                </span>
+                <button className="ghost" onClick={() => setDrawings(drawings.map((x, k) => (k === i ? { ...x, hidden: !x.hidden } : x)))}>{d.hidden ? 'show' : 'hide'}</button>
+                <button className="ghost" onClick={() => setDrawings(drawings.map((x, k) => (k === i ? { ...x, locked: !x.locked } : x)))}>{d.locked ? 'unlock' : 'lock'}</button>
+                <button className="ghost" title="Copy" onClick={() => setDrawings([...drawings, { ...structuredClone(d), alertId: undefined, locked: false }])}>copy</button>
+                <button className="ghost" aria-label="Delete drawing" onClick={() => removeDrawing(i)}>✕</button>
+              </span>
+            ),
+          )}
+        </div>
+      )}
       {tradeOn && <TradeBar s={tradeSes} qty={tQty} setQty={setTQty} after={poke} />}
       {(() => {
         const s = studies.find((x) => x.id === editId);
@@ -1487,6 +1640,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         tabIndex={0}
         aria-label="Price chart. Click a drawing to select it, drag to move it, Delete to remove it, Escape to deselect."
         onKeyDown={(e) => {
+          if (e.key === 'Escape' && (tool !== 'none' || view.current.pending)) return cancelTool();
           if (sel === null) return;
           if (e.key === 'Delete' || e.key === 'Backspace') {
             e.preventDefault();
@@ -1508,7 +1662,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           setMenu({ x: e.clientX, y: e.clientY, price: d.p });
         }}
         onMouseLeave={() => ((mouse.current = null), onUp(false), linkG && setCross(linkG, null), poke())}
-        onDoubleClick={() => ((view.current.follow = true), (view.current.yAuto = true), poke())}
+        onDoubleClick={() => performance.now() - placed.current > 600 && ((view.current.follow = true), (view.current.yAuto = true), poke())}
       >
         <canvas ref={canvas.ref} style={{ cursor: tool !== 'none' ? 'copy' : 'crosshair' }} role="img" aria-label={`${ctype} chart of ${symbol} ${interval}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {err && <div className="overlay-msg err">{err}</div>}
