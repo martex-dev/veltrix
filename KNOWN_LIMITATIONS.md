@@ -12,7 +12,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Deribit chain is a current snapshot | No historical chains/flow; IV rank uses DVOL index only. | Permanent for free data |
 | Options open/close status unpublished | Options-flow "bull/bear" is an estimate from taker side × delta. | Permanent |
 | Dealer positioning unpublished | GEX/DEX/vanna/charm are assumption-dependent estimates. | Permanent |
-| No free CORS macro calendar | `ECO` not implemented. | Blocked |
+| Free economic calendar has no results | `ECO` shows this week's schedule with forecast and previous values, not the published figure; it needs the local proxy. | Permanent for free data |
 | RSS headlines only | News shows titles/summaries + links; requires the local proxy. | — |
 | Exchange timestamps are ms | No microsecond ordering between trade and depth streams. | Permanent |
 
@@ -27,7 +27,12 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Order-level fill tracking | Coinbase only; orders placed after the last level-3 snapshot are unknown until the next poll. |
 | Heatmap memory | 14,400 columns per session (~1–4 h depending on activity). Long sessions roll off. Stored as changes: about 2.2 KB per column for a deep book. |
 | Process memory | 710–780 MB (measured over 8 hours, level after about 80 minutes) for the four-session Multibook workspace, of which roughly 300 MB is Chromium's own heap (mostly pooled free pages). |
-| Chart history | Charts load 2,000–3,000 bars; no infinite scroll-back yet. |
+| Chart history | Older bars load while scrolling left; studies are computed over the loaded bars only. |
+| Levels and range profiles on charts | Built from candles (volume spread over each bar's range), so POC and value area are approximate. The footprint and VAP use trades. |
+| Patterns | Harmonic and Elliott tolerances and the confluence arithmetic are Veltrix's own; the vendors do not publish theirs. A pattern describes the past. |
+| Spreadsheet | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
+| Scripts | JavaScript only, book ten times a second with 20 levels, 500 past bars. The sandbox (worker, no network) guards against accidents; still run only code you understand. |
+| Heatmap events list | Book changes are net per sample, so an order placed and pulled between two samples is not seen. |
 | Footprint colouring | All 20 Sierra method names are available, but their formulas are Veltrix interpretations (Sierra documents names only); Sierra's multi-step gradients and per-method threshold inputs are reduced to one threshold. |
 | DeepCharts-style indicators | Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector are re-implementations from the public descriptions; exact vendor formulas are unpublished. Stop Spotter thresholds are fixed defaults in the UI. |
 | Bar backtester | Single instrument; no partial-fill/market-impact model beyond slippage bps (tick backtests use the paper engine's book-walking instead). |
@@ -45,7 +50,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Trade Impact | Coinbase only (order ids); large-order classes require DOM › MBO polling. |
 | MBO Lens | Coinbase only; snapshots every 20 s, so order ages and cancellations have that resolution; order-change and bot-remover filters (need streaming MBO) not implemented. |
 | Trading statistics | MAE/MFE only for positions whose whole life lies within the trades loaded in this session. |
-| Order automation | No payup (chasing a limit) or VWAP orders; resize-on-scale-out only shrinks exits (it never grows them when you add). Simulated account only. |
+| Order automation | No VWAP/TWAP orders; resize-on-scale-out only shrinks exits (it never grows them when you add). Simulated account only. |
 | Large Trades Alert | Tapes are observed (taker ids) only on Coinbase; elsewhere reconstructed from side + matching timestamp, so two takers matched in the same millisecond merge. |
 | Bookmap add-ons | Absorption/Sweeps automatic thresholds use the last 5 min before now for the whole view; Stops & Icebergs lines come from MBP heuristics; Liquidity Tracker covers the heatmap's ±3 % band without order-size filtering. |
 | Drawing tools | Alerts for horizontal lines, trend rays and channel edges only; channel alerts watch the width frozen at alert time. |

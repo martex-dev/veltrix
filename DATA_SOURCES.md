@@ -22,5 +22,7 @@ Full research with verification details: [research/DATA_SOURCE_RESEARCH.md](rese
 | Coinbase market-by-order | Coinbase REST `book?level=3` (polled, on demand) | live snapshots | ms | per poll | DOM #Ord / MaxOrd |
 | Multibook | Sum of Binance/Bybit/OKX perp books + merged trades | calculated | ms | from connect | AGG:<base> |
 | News | CoinDesk, Cointelegraph, Decrypt, The Block, Bitcoin Magazine RSS (via local allow-listed proxy) | delayed | s | latest items | N |
+| Economic calendar | Forex Factory weekly export (via local allow-listed proxy) | schedule | min | current week, no results | ECO, JRNL › Today |
+| Exchange volumes | Binance, Bybit, OKX, Coinbase, Kraken REST tickers | delayed (polled) | — | 24 h | EMI |
 | Calculated | Veltrix engines | calculated / estimated / reconstructed | — | — | badges on panels |
 | Simulated | Paper engine | simulated | ms | local | PAPER, DOM click-trading |

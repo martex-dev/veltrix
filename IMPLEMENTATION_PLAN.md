@@ -33,5 +33,8 @@ Derived from the research dossiers (`research/`) and technical dependencies. ✅
 ## Phase 5 — Execution & terminal ✅
 - ✅ Paper engine & panel; alerts; monitor/heat map/screener/news/DES; replay & recording; diagnostics; feature registry.
 
-## Phase 6 — Next
+## Phases 6+ — Sessions 2–18 ✅
+Everything built since is listed per session in ROADMAP.md; status per feature in FEATURE_REGISTRY.md.
+
+## Next
 See [ROADMAP.md](ROADMAP.md).

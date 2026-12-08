@@ -18,7 +18,7 @@
 │ connectors: binance (spot, USD-M), deribit (options), crossex (Bybit/OKX), news    │
 │ provenance registry · ReconnectingWS · getJSON (retry/429) · RateLimiter          │
 ├──────────────────────────── engines/ options/ quant/ paper/ (pure TS) ────────────┤
-│ footprint · profile/TPO/VWAP · indicators (35) · formula (VFL) · orderflow        │
+│ footprint · profile/TPO/VWAP · indicators (142) · formula (VFL) · orderflow        │
 │ black76/IV · chain analytics/GEX · stats/VaR · backtest · optimise/WF/MC · paper   │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -56,7 +56,10 @@
 | Exchange integrations | `data/binance.ts`, `data/deribit.ts`, `data/crossex.ts`, `data/news.ts` |
 | Options & derivatives analytics | `options/blackscholes.ts`, `options/analytics.ts` |
 | Quant research / backtesting / strategies | `quant/stats.ts`, `quant/backtest.ts`, `quant/optimize.ts`, `quant/strategies.ts` |
-| Paper trading | `paper/engine.ts`, `paper/instance.ts` |
+| Paper trading & journal | `paper/engine.ts`, `paper/instance.ts`, `paper/journal.ts`, `paper/day.ts` |
+| Studies, patterns, levels, scanner | `engines/studies.ts` (all), `engines/studyLib.ts`, `engines/patterns.ts`, `engines/levels.ts`, `engines/scan.ts` |
+| Spreadsheet | `quant/sheet.ts` (pure), `ui/sheetData.ts` (market functions) |
+| Scripts | `engines/script.ts` (runtime), `engines/scriptWorker.ts` (sandbox), `ui/scriptHost.ts` (feeds, drawing, SIM orders) |
 | Multibooks | `data/aggregate.ts` (`AGG:` USDT perps, `AGGS:` spot with USDT→USD conversion) |
 | Desktop | `electron/main.cjs`, `scripts/package-desktop.mjs` |
 | Alerting | `alerts/alerts.ts` |
@@ -68,5 +71,5 @@
 ## Extension points
 - **New exchange**: implement a feed with `onTrade/onSnapshot/onDiff` (see `BinanceFeed`) and register provenance; `MarketSession` is exchange-agnostic.
 - **New panel**: add to `ui/panels/registry.tsx` — it becomes available in the palette, command line, tab menus and presets.
-- **New study**: add a `StudyDef` to `STUDIES` (or write VFL in the Study Editor).
+- **New study**: add a `StudyDef` to `EXTRA_STUDIES` in `engines/studyLib.ts`, write VFL in the Study Editor, or a script in `SCRIPT`.
 - **New strategy**: add to `quant/strategies.ts` or use formula strategies.

@@ -94,19 +94,23 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Soak run 3 recorded: 71 undisturbed minutes of 480.
 - ✅ Desktop: workspace renaming and chart notes work (Electron has no `prompt`).
 
-## Next (v1.8)
-- ✅ Uninterrupted 8-hour soak (run 4, 2026-12-08): memory level after 80 minutes, see TESTING.md.
+## Done in session 18
+- ✅ Uninterrupted 8-hour soak (run 4): memory level after 80 minutes, see TESTING.md.
+- ✅ 142 studies, harmonic and Elliott patterns, market scanner, 29 more drawing tools, important levels.
+- ✅ Footprint statistics, more bar types, heatmap tools, gauges, market statistics.
+- ✅ OVME, CONE, PAIR, VOLF, ALLOC, EVNT; HP, SEAG, BTMM, EMI, FXC, MOV, ECO.
+- ✅ Trading from chart, heatmap and ladder; exit strategies; journal; alerts that place simulated orders.
+- ✅ Spreadsheet with live formulas (SHEET) and JavaScript scripts (SCRIPT).
 
-1. "Planned" and "Researched" registry entries: pick those that free data allows.
-2. **Installer** and exe resources only if a route without downloads appears.
+## Next
+No feature from the dossiers that free data allows is knowingly missing. What would add value now:
+1. Use in daily work: corrections to defaults and layouts.
+2. **Installer** and code signing (needs a download and a certificate).
 
-## Later (v0.3+)
-- Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.
-- Summary tape, stop-run detector, DOM power meters, market-replay of options flow.
-- Elliott-wave/harmonic scanners (zig-zag based heuristics), study-condition scanner across symbols.
-- Historical options analytics where free data appears; macro calendar if a CORS-friendly source is found.
-- Playwright E2E suite, component tests, accessibility pass.
-- Optional real-money execution adapters (isolated module, off by default).
+## Out of reach
+- Unpublished vendor logic: Deep Wall, V-Tracker, Deep-M Effort.
+- Paid or licensed data: DeepGamma, historical L2 and option chains, Bloomberg news and fundamentals.
+- Real-money execution: left out by decision.
 
 ## Research backlog
 See [research/RESEARCH_GAPS.md](research/RESEARCH_GAPS.md).

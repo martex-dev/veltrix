@@ -163,6 +163,21 @@ Annualised funding assumed 8 hours. Binance reports 466 listed symbols at 4 h an
 ## D54 — Symbols are checked before a link group moves (session 17)
 Any word was accepted as a symbol: a mistyped command pointed a whole link group at an instrument that does not exist. Once the Binance lists are loaded (on focusing the command line) unlisted symbols are refused. Explicit ids (`BYBIT:…`) are taken as given.
 
+## D55 — Patterns, levels and confluence are labelled heuristics (session 18)
+The ratios are the published ones; the tolerances are ours because no vendor publishes theirs. The interface and registry say so.
+
+## D56 — Exits live in the paper engine (session 18)
+Exit strategies, trailing and chasing run where fills happen, not in the panel that created them, so they keep working when the panel is closed. The same holds for alerts that place orders: simulated account only.
+
+## D57 — Economic calendar from a public weekly export (session 18)
+Read through the local allow-listed proxy. It has no results, so ECO is a schedule and never shows an "actual" column. Reminders are off until switched on.
+
+## D58 — The spreadsheet answers from a cache (session 18)
+Formulas never wait for the network: a market function returns what is cached and asks for the rest, and the sheet recalculates when it arrives. A block that would cover filled cells is an error, not an overwrite.
+
+## D59 — Scripts run in a worker and start by hand (session 18)
+No network, no imports, no code built from text; a script that stops answering is ended. Scripts never start by themselves after a restart, and simulated orders need a separate tick.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

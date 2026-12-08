@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 325 tests (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 12 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 610 tests in 51 files (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 15 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -68,6 +68,11 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Session 18 (2026-12-08)
+610 unit tests in 51 files; end-to-end **15/15 on both the dev Electron and the packaged build**. New checks: every panel type opens (50), the spreadsheet reads live prices, a script runs in its worker.
+
+New suites: session18, markets, journal, gauge, fpStats, heatTools, levels, marketStats, lab, exits, drawMath, sheet, day, script. Every study not marked "repaints" is checked for look-ahead, and all for short, flat and volume-free data.
 
 ## 8-hour soak, run 4 (2026-12-08): completed
 `node scripts/soak.mjs 480 --app <copy of the packaged build> --heavy`, session-17 build, Multibook workspace (4 live sessions), 01:03–09:03. The window ignored input; all 94 samples show the same workspace and no reload.
@@ -194,4 +199,4 @@ Conclusion: no unbounded growth observed in 30 min; memory rises until the ring 
 | Heatmap sample, 2,000-level book | ≈32 µs/column | < 1 ms |
 
 ## Not yet covered
-Component tests for panels (rendering), performance benchmarks under synthetic 10k msg/s load, end-to-end browser tests (Playwright).
+Pixel comparison of what panels draw (the end-to-end suite checks that they render without errors), and other operating systems than Windows.
