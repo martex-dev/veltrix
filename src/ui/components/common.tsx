@@ -122,8 +122,8 @@ export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onC
   const sym = value.split(':')[1] ?? value;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <span className="sym" onClick={() => setOpen(!open)} title={`${VENUE_LABEL[v] ?? v} — change instrument`}>
-        {sym}
+      <span className="sym" onClick={() => setOpen(!open)} title={value ? `${VENUE_LABEL[v] ?? v} — change instrument` : 'Choose an instrument'}>
+        {sym || 'choose…'}
         <span className="dim" style={{ marginLeft: 5, fontSize: 9.5 }}>
           {VENUE_SHORT[v] ?? v}
         </span>

@@ -2,6 +2,8 @@ import { Suspense, useRef, useState, Component, type ReactNode } from 'react';
 import { useWS, LINK_COLORS, type LayoutNode, type PanelState, type LinkGroup } from '../../workspace/store';
 import { PANEL_BY_TYPE, PANELS } from '../panels/registry';
 import { PanelCtx } from '../renderStats';
+import { grabPanel, grabTables } from '../grab';
+import { useToasts } from '../components/common';
 
 class Boundary extends Component<{ children: ReactNode; name: string }, { err: string | null }> {
   state = { err: null as string | null };
@@ -174,6 +176,27 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
                 >
                   Pop out (new window) <span className="dim">multi-monitor</span>
                 </div>
+                {(['png', 'csv'] as const).map((kind) => (
+                  <div
+                    key={kind}
+                    className="mi"
+                    onClick={async () => {
+                      const pid = menu.pid!;
+                      setMenu(null);
+                      if (pid !== active) {
+                        activateTab(node.id, pid); // only the tab in front is drawn
+                        await new Promise((r) => setTimeout(r, 1500));
+                      }
+                      const body = ref.current?.querySelector<HTMLElement>('.panelbody');
+                      const p = panels[pid];
+                      const cap = [(p.link ? links[p.link] : p.symbol) ?? '', PANEL_BY_TYPE[p.type]?.title].filter(Boolean).join(' ');
+                      const got = body && (kind === 'png' ? await grabPanel(body, cap) : grabTables(body, cap));
+                      useToasts.getState().push(!got ? 'Nothing to save: this panel shows no chart or table' : kind === 'png' && got === 'csv' ? 'This panel has no chart: its table was saved as CSV' : `Saved ${cap} (${kind.toUpperCase()})`);
+                    }}
+                  >
+                    {kind === 'png' ? 'Save image (PNG)' : 'Save tables (CSV)'} <span className="dim">{kind === 'png' ? 'GRAB' : ''}</span>
+                  </div>
+                ))}
                 <div className="mi" onClick={() => (closePanel(menu.pid!), setMenu(null))}>
                   Close panel
                 </div>
