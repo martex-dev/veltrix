@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, nid, onPopoutSymbol, useSymbol, type LinkGroup, type PanelState, type Workspace } from '../../workspace/store';
 import { COMMANDS, runCommandLine, resolveSymbol, searchCommands } from '../../workspace/commands';
 import { Node, PanelHost } from './Layout';
+import { UpdateStatus } from './UpdateStatus';
 import { Toasts, useToasts, allInstruments, SymbolPicker } from '../components/common';
 import { askText } from '../components/askText';
 import { loadInstruments } from '../../data/binance';
@@ -184,6 +185,7 @@ function StatusBar() {
       <span style={{ color: '#ff6fa8' }} title="Simulated paper account">SIM equity {fmtUsd(eq)}</span>
       <span className="grow" />
       <span>free public data · no exchange keys</span>
+      <UpdateStatus />
       <span>
         {clock.toLocaleTimeString()} · UTC {clock.toISOString().slice(11, 19)}
       </span>
