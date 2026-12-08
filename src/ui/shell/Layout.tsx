@@ -169,7 +169,7 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
                   onClick={() => {
                     const p = panels[menu.pid!];
                     const sym = p.link ? useWS.getState().links[p.link] : p.symbol;
-                    const q = new URLSearchParams({ popout: p.type, symbol: sym ?? '', settings: btoa(unescape(encodeURIComponent(JSON.stringify(p.settings)))) });
+                    const q = new URLSearchParams({ popout: p.type, symbol: sym ?? '', link: String(p.link), settings: btoa(unescape(encodeURIComponent(JSON.stringify(p.settings)))) });
                     window.open(`${location.pathname}?${q}`, '_blank', 'width=1100,height=760');
                     setMenu(null);
                   }}

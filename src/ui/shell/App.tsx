@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, onPopoutSymbol, type Workspace } from '../../workspace/store';
+import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, nid, onPopoutSymbol, useSymbol, type LinkGroup, type PanelState, type Workspace } from '../../workspace/store';
 import { COMMANDS, runCommandLine, resolveSymbol, searchCommands } from '../../workspace/commands';
 import { Node, PanelHost } from './Layout';
 import { Toasts, useToasts, allInstruments, SymbolPicker } from '../components/common';
@@ -334,13 +334,19 @@ export default function App() {
   );
 }
 
-/** stand-alone panel window (multi-monitor pop-out); settings edits stay local to the window */
-export function PopoutApp({ type, symbol, settings, shared }: { type: string; symbol: string; settings: any; shared?: boolean }) {
-  const [p, setP] = useState(() => ({ id: 'popout', type, link: 0 as const, symbol: resolveSymbol(symbol) ?? symbol, settings }));
+/** stand-alone panel window (multi-monitor pop-out); it stays in its link group, settings edits stay local to the window */
+export function PopoutApp({ type, symbol, settings, shared, link = 0 }: { type: string; symbol: string; settings: any; shared?: boolean; link?: LinkGroup }) {
+  const [p, setP] = useState<PanelState>(() => {
+    const sym = resolveSymbol(symbol) ?? symbol;
+    // the group's symbol as the main window has it now (what is saved may be older)
+    if (link) useWS.setState((s) => ({ links: { ...s.links, [link]: sym } }));
+    return { id: nid('popout'), type, link, symbol: sym, settings };
+  });
+  const sym = useSymbol(p);
   useEffect(() => onPopoutSymbol((id) => setP((x) => ({ ...x, symbol: id }))), []);
   useEffect(() => {
-    document.title = `VELTRIX · ${type.toUpperCase()} · ${p.symbol}${shared ? '' : ' · own connection'}`;
-  }, [type, p.symbol, shared]);
+    document.title = `VELTRIX · ${type.toUpperCase()} · ${sym}${shared ? '' : ' · own connection'}`;
+  }, [type, sym, shared]);
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div className="tabs" style={{ borderRadius: 0 }}>
@@ -349,6 +355,13 @@ export function PopoutApp({ type, symbol, settings, shared }: { type: string; sy
         </div>
       </div>
       <div className="popout-conn" title={shared ? "This window uses the main window's data connections, paper account and provenance registry" : 'Main window not available: this window opened its own data connections'}>
+        <button
+          className="linkdot"
+          style={{ background: LINK_COLORS[p.link], opacity: p.link ? 1 : 0.5 }}
+          aria-label="Link group"
+          title={p.link ? `Link group ${p.link}: symbol, crosshair and synced bar size follow the other windows (click to cycle)` : 'Unlinked (click to link with the other windows)'}
+          onClick={() => setP((x) => ({ ...x, link: ((x.link + 1) % 5) as LinkGroup, symbol: sym }))}
+        />
         {shared ? '⇄ shared feed' : '● own feed'}
       </div>
       <Toasts />

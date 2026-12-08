@@ -48,6 +48,8 @@ interface WSState {
   active: string;
   links: Record<number, string>;
   crosshair: Record<number, Crosshair | null>;
+  /** bar size shared by the panels of a link group that sync it */
+  frames: Record<number, string>;
   recent: string[];
   favorites: string[];
   paletteOpen: boolean;
@@ -65,6 +67,7 @@ interface WSState {
   resize: (splitId: string, sizes: number[]) => void;
   setLink: (g: number, symbol: string) => void;
   setCrosshair: (g: number, c: Crosshair | null) => void;
+  setFrame: (g: number, frame: string) => void;
   pushRecent: (cmd: string) => void;
   toggleFavorite: (cmd: string) => void;
   setPalette: (o: boolean) => void;
@@ -93,7 +96,7 @@ export function preset(name: string): Workspace {
         'row',
         [0.22, 0.6, 0.18],
         split('col', [0.5, 0.5], tabs(mk('chart', 1, { interval: '15m' })), tabs(mk('profile', 1), mk('ofstats', 1))),
-        split('col', [0.58, 0.42], tabs(mk('footprint', 1)), tabs(mk('heatmap', 1))),
+        split('col', [0.58, 0.42], tabs(mk('footprint', 1)), tabs(mk('heatmap', 1), mk('tick', 1))),
         split('col', [0.5, 0.5], tabs(mk('tape', 1), mk('dom', 1)), tabs(mk('paper', 1), mk('alerts', 0))),
       );
       break;
@@ -239,6 +242,7 @@ export const useWS = create<WSState>((set, get) => {
     active: initial?.active ?? defaults[0].id,
     links: (initial?.links as any) ?? { 1: 'BINANCEF:BTCUSDT', 2: 'BINANCE:ETHUSDT', 3: 'BINANCEF:SOLUSDT', 4: 'BINANCE:BTCUSDT' },
     crosshair: {},
+    frames: {},
     recent: (initial?.recent as string[]) ?? [],
     favorites: (initial?.favorites as string[]) ?? ['FP', 'HM', 'DOM', 'OMON', 'BT'],
     paletteOpen: false,
@@ -311,6 +315,7 @@ export const useWS = create<WSState>((set, get) => {
       if (o === c || (!o && !c) || (o && c && o.t === c.t && o.price === c.price && o.src === c.src)) return;
       set((s) => ({ crosshair: { ...s.crosshair, [g]: c } }));
     },
+    setFrame: (g, frame) => get().frames[g] !== frame && set((s) => ({ frames: { ...s.frames, [g]: frame } })),
     pushRecent: (cmd) => set((s) => ({ recent: [cmd, ...s.recent.filter((x) => x !== cmd)].slice(0, 20) })),
     toggleFavorite: (cmd) => set((s) => ({ favorites: s.favorites.includes(cmd) ? s.favorites.filter((x) => x !== cmd) : [...s.favorites, cmd] })),
     setPalette: (o) => set({ paletteOpen: o }),
@@ -346,6 +351,59 @@ if (!POPOUT) {
   if (typeof window !== 'undefined') window.addEventListener('pagehide', () => saveT !== null && (clearTimeout(saveT), save()));
 }
 
+/**
+ * Link groups reach across windows (pop-outs on other monitors, a second browser window): symbol,
+ * bar size and crosshair of each group are passed on to every open Veltrix window.
+ */
+export interface LinkMessage {
+  links?: Record<number, string>;
+  frames?: Record<number, string>;
+  crosshair?: Record<number, Crosshair | null>;
+}
+const changed = <T,>(a: Record<number, T>, b: Record<number, T>): Record<number, T> | undefined => {
+  const d = Object.entries(a).filter(([k, v]) => b[+k] !== v);
+  return d.length ? (Object.fromEntries(d) as Record<number, T>) : undefined;
+};
+/** what another window needs to hear after a change of this one */
+export function linkMessage(s: Pick<WSState, 'links' | 'frames' | 'crosshair'>, o: Pick<WSState, 'links' | 'frames' | 'crosshair'>): LinkMessage | null {
+  const m: LinkMessage = {};
+  const l = s.links !== o.links ? changed(s.links, o.links) : undefined,
+    f = s.frames !== o.frames ? changed(s.frames, o.frames) : undefined,
+    c = s.crosshair !== o.crosshair ? changed(s.crosshair, o.crosshair) : undefined;
+  if (l) m.links = l;
+  if (f) m.frames = f;
+  if (c) m.crosshair = c;
+  return l || f || c ? m : null;
+}
+/** `shared`: this window borrows the sender's sessions, so it can also show a replay */
+export function applyLinkMessage(s: Pick<WSState, 'links' | 'frames' | 'crosshair'>, m: LinkMessage, shared: boolean): Partial<WSState> {
+  const out: Partial<WSState> = {};
+  if (m.links) {
+    const l = Object.fromEntries(Object.entries(m.links).filter(([, v]) => typeof v === 'string' && (shared || !v.startsWith('REPLAY:'))));
+    if (Object.keys(l).length) out.links = { ...s.links, ...l };
+  }
+  if (m.frames) out.frames = { ...s.frames, ...m.frames };
+  if (m.crosshair) out.crosshair = { ...s.crosshair, ...m.crosshair };
+  return out;
+}
+if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+  const ch = new BroadcastChannel('veltrix.link');
+  let hearing = false;
+  useWS.subscribe((s, o) => {
+    if (hearing) return;
+    const m = linkMessage(s, o);
+    if (m) ch.postMessage(m);
+  });
+  ch.onmessage = (e) => {
+    hearing = true;
+    try {
+      useWS.setState(applyLinkMessage(useWS.getState(), e.data ?? {}, POPOUT));
+    } finally {
+      hearing = false;
+    }
+  };
+}
+
 export function activeWorkspace() {
   const s = useWS.getState();
   return s.workspaces.find((w) => w.id === s.active)!;
@@ -359,7 +417,7 @@ export function useSymbol(p: PanelState): string {
 
 export function setPanelSymbol(p: PanelState, symbol: string) {
   const s = useWS.getState();
-  if (POPOUT && popoutSymbol) popoutSymbol(symbol);
-  else if (p.link) s.setLink(p.link, symbol);
+  if (p.link) s.setLink(p.link, symbol);
+  else if (POPOUT && popoutSymbol) popoutSymbol(symbol);
   else s.updatePanel(p.id, { symbol });
 }
