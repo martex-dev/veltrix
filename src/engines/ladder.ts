@@ -29,3 +29,17 @@ export function ordersInRow<T extends { price?: number; stopPx?: number }>(order
     return pi >= row && pi < row + group;
   });
 }
+
+const COLUMN_RANK = ['price', 'bid', 'ask', 'orders', 'curBid', 'curAsk', 'profile'];
+/** the columns that fit into `width`, in their order: prices and book first, then recent trades, then the rest */
+export function fitColumns(cols: string[], widthOf: (k: string) => number, width: number): string[] {
+  const rank = (k: string) => (COLUMN_RANK.includes(k) ? COLUMN_RANK.indexOf(k) : 100);
+  let left = width;
+  const keep = new Set<number>();
+  for (const i of cols.map((_, n) => n).sort((a, b) => rank(cols[a]) - rank(cols[b]) || a - b)) {
+    left -= widthOf(cols[i]);
+    if (left < 0 && rank(cols[i]) > 2) break;
+    keep.add(i);
+  }
+  return cols.filter((_, n) => keep.has(n));
+}

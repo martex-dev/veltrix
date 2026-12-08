@@ -1,13 +1,13 @@
 import { isAggregate } from '../../data/instruments';
 import { useEffect, useRef, useState } from 'react';
 import { RangeProfile } from '../../engines/dom';
-import { ladderOrder, ordersInRow } from '../../engines/ladder';
+import { fitColumns, ladderOrder, ordersInRow } from '../../engines/ladder';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { useCanvas, useLinkedCrosshair, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, clear } from '../canvas/draw';
 import { fmtPrice } from '../../core/format';
-import { Badge, Check, Num, SymbolPicker, DataTable } from '../components/common';
-import { setPanelSymbol, useSymbol } from '../../workspace/store';
+import { Badge, Check, Num, SymbolPicker, DataTable, Tools } from '../components/common';
+import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { paper } from '../../paper/instance';
 import { TradeBar } from '../trade';
 import { orderBookImbalance } from '../../engines/orderflow';
@@ -115,6 +115,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     },
     24,
   );
+  useLinkedCrosshair(p.link, p.id, poke);
 
   function rowOf(pi: number) {
     return Math.floor(pi / group) * group;
@@ -143,10 +144,12 @@ export default function DomPanel({ p, update }: PanelProps) {
     if (!isFinite(V.center) || Math.abs(mid - V.center) / group > nRows * 0.35) V.center = mid;
     const topRow = V.center + Math.floor(nRows / 2) * group + V.scroll * group;
     // column layout scaled to width
-    const want = cols.reduce((a, k) => a + (DOM_COLUMNS[k]?.w ?? 40), 0);
+    // a narrow panel leaves out the least important columns rather than printing numbers over each other
+    const shown = fitColumns(cols, (k) => DOM_COLUMNS[k]?.w ?? 40, w / (st.cols ? 0.6 : 0.85));
+    const want = shown.reduce((a, k) => a + (DOM_COLUMNS[k]?.w ?? 40), 0);
     const sc = w / want;
     let x = 0;
-    layout.current = cols.map((k) => {
+    layout.current = shown.map((k) => {
       const cw = (DOM_COLUMNS[k]?.w ?? 40) * sc;
       const o = { key: k, x, w: cw };
       x += cw;
@@ -244,10 +247,10 @@ export default function DomPanel({ p, update }: PanelProps) {
       const isBid = r <= bestBidR,
         isAsk = r >= bestAskR;
       if (r === bestBidR || r === bestAskR) {
-        ctx.fillStyle = r === bestBidR ? 'rgba(47,214,160,0.07)' : 'rgba(255,84,112,0.07)';
+        ctx.fillStyle = r === bestBidR ? 'rgba(60,185,142,0.07)' : 'rgba(224,102,122,0.07)';
         ctx.fillRect(0, y, w, rowH);
       }
-      ctx.strokeStyle = '#121820';
+      ctx.strokeStyle = '#16191e';
       ctx.beginPath();
       ctx.moveTo(0, y + rowH - 0.5);
       ctx.lineTo(w, y + rowH - 0.5);
@@ -264,7 +267,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         };
         switch (c.key) {
           case 'price': {
-            ctx.fillStyle = r === lastR ? 'rgba(245,181,68,0.18)' : C.bg2;
+            ctx.fillStyle = r === lastR ? 'rgba(217,171,88,0.18)' : C.bg2;
             ctx.fillRect(cx, y, cw, rowH - 1);
             const col = r === lastR ? C.acc2 : r === hiR ? C.buy : r === loR ? C.sell : isBid ? '#bfeedd' : isAsk ? '#f6c9d1' : C.tx2;
             txt(fmtPrice(r * tick, tick), col);
@@ -310,7 +313,7 @@ export default function DomPanel({ p, update }: PanelProps) {
             const v = (c.key === 'psBid' ? psB : psA).get(r) ?? 0;
             if (Math.abs(v) > 1e-9) {
               const fr = maxPs ? Math.abs(v) / maxPs : 0;
-              ctx.fillStyle = v > 0 ? 'rgba(90,169,255,0.25)' : 'rgba(245,181,68,0.25)';
+              ctx.fillStyle = v > 0 ? 'rgba(122,167,217,0.25)' : 'rgba(217,171,88,0.25)';
               ctx.fillRect(cx + 1, y + 1, fr * (cw - 2), rowH - 2);
               txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.info : C.acc2);
             }
@@ -327,7 +330,7 @@ export default function DomPanel({ p, update }: PanelProps) {
             let v = 0;
             for (let k = 0; k < group; k++) v += d.snapshotAt(r + k, sd);
             if (Math.abs(v) > 1e-9 && Math.abs(v) >= snapMin) {
-              ctx.fillStyle = v > 0 ? 'rgba(90,169,255,0.18)' : 'rgba(245,181,68,0.18)';
+              ctx.fillStyle = v > 0 ? 'rgba(122,167,217,0.18)' : 'rgba(217,171,88,0.18)';
               ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
               txt((v > 0 ? '+' : '') + fq(v), v > 0 ? C.info : C.acc2);
             }
@@ -371,7 +374,7 @@ export default function DomPanel({ p, update }: PanelProps) {
             if (v) {
               const tot = (bid.get(r) ?? 0) + (ask.get(r) ?? 0);
               const share = tot > 0 ? v / tot : 0;
-              ctx.fillStyle = share > 0.5 ? 'rgba(245,181,68,0.3)' : 'rgba(245,181,68,0.1)';
+              ctx.fillStyle = share > 0.5 ? 'rgba(217,171,88,0.3)' : 'rgba(217,171,88,0.1)';
               ctx.fillRect(cx + 1, y + 1, (cw - 2) * Math.min(1, share), rowH - 2);
               txt(fq(v), share > 0.5 ? C.acc2 : C.tx2);
             }
@@ -435,6 +438,18 @@ export default function DomPanel({ p, update }: PanelProps) {
       const i = Math.floor((m.y - headH) / rowH);
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.strokeRect(0.5, headH + i * rowH + 0.5, w - 1, rowH - 1);
+      if (p.link) useWS.getState().setCrosshair(p.link, { t: 0, price: (topRow - i * group + (group - 1) / 2) * tick, src: p.id });
+    } else {
+      const xc = p.link ? useWS.getState().crosshair[p.link] : null;
+      if (xc && xc.src !== p.id && xc.price > 0) {
+        const i = Math.round((topRow - rowOf(Math.round(xc.price / tick))) / group);
+        if (i >= 0 && i < nRows) {
+          ctx.fillStyle = 'rgba(217,171,88,0.14)';
+          ctx.fillRect(0, headH + i * rowH, w, rowH);
+          ctx.strokeStyle = 'rgba(217,171,88,0.7)';
+          ctx.strokeRect(0.5, headH + i * rowH + 0.5, w - 1, rowH - 1);
+        }
+      }
     }
     // footer stats
     const fy = h - footH;
@@ -476,9 +491,9 @@ export default function DomPanel({ p, update }: PanelProps) {
         ctx.fillStyle = C.tx3;
         ctx.textAlign = 'left';
         ctx.fillText(lab, 6, yy + 5);
-        ctx.fillStyle = 'rgba(255,84,112,0.55)';
+        ctx.fillStyle = 'rgba(224,102,122,0.55)';
         ctx.fillRect(62, yy, bw, 9);
-        ctx.fillStyle = 'rgba(90,169,255,0.75)';
+        ctx.fillStyle = 'rgba(122,167,217,0.75)';
         ctx.fillRect(62, yy, tot > 0 ? (bull / tot) * bw : bw / 2, 9);
         ctx.fillStyle = C.tx2;
         ctx.fillText(`${fq(bull)} / ${fq(bear)}`, 68 + bw, yy + 5);
@@ -551,7 +566,7 @@ export default function DomPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={s?.kind === 'replay' ? 'replay' : 'live'} />
         <label title="Ladder compression: ticks per row">
@@ -610,7 +625,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         <button onClick={() => ((view.current.center = NaN), (view.current.scroll = 0), poke())} title="Recenter (space)">
           ⊙
         </button>
-      </div>
+      </Tools>
       {bar && <TradeBar s={s} qty={qty} setQty={setQty} after={poke} />}
       {showCfg && (
         <div className="ptools">
@@ -652,7 +667,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         onKeyDown={(e) => e.key === ' ' && ((view.current.center = NaN), (view.current.scroll = 0), poke())}
         onWheel={(e) => ((view.current.scroll += e.deltaY > 0 ? -3 : 3), poke())}
         onMouseMove={(e) => ((mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY }), poke())}
-        onMouseLeave={() => ((mouse.current = null), poke())}
+        onMouseLeave={() => ((mouse.current = null), p.link && useWS.getState().setCrosshair(p.link, null), poke())}
         onClick={onClick}
       >
         <canvas ref={canvas.ref} role="img" aria-label="Depth-of-market ladder — enable 'table' for a text version" style={{ cursor: 'pointer' }} />
