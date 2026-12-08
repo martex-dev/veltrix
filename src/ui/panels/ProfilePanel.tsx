@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { useCandles, useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { klineSymbol } from '../../data/instruments';
+import { profileFromCandles, sessionProfiles, sessionSpans, slice, tpoFromCandles, SCOPE_LABEL, type Scope } from '../../engines/sessionProfiles';
+import type { Candle } from '../../core/types';
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
 import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd, peaksValleys, volumeSegments, swingStart } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
@@ -15,7 +18,15 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const [kind, setKind] = useSetting<'volume' | 'bid' | 'ask' | 'delta' | 'tpo'>(st, update, 'kind', 'volume');
   const [sdBands, setSdBands] = useSetting(st, update, 'sdBands', false);
   const [tpoExtras, setTpoExtras] = useSetting(st, update, 'tpoExtras', true);
-  const [period, setPeriod] = useSetting<'session' | 'hours' | 'anchor' | 'split' | 'swing'>(st, update, 'period', 'hours');
+  const [period, setPeriod] = useSetting<'session' | 'rth' | 'eth' | 'comp' | 'sessions' | 'hours' | 'anchor' | 'split' | 'swing'>(st, update, 'period', 'hours');
+  const [compDays, setCompDays] = useSetting(st, update, 'compDays', 5);
+  // several sessions side by side
+  const [sesScope, setSesScope] = useSetting<Scope>(st, update, 'sesScope', 'day');
+  const [sesN, setSesN] = useSetting(st, update, 'sesN', 5);
+  const [tpoStyle, setTpoStyle] = useSetting<'auto' | 'letters' | 'blocks'>(st, update, 'tpoStyle', 'auto');
+  /** TPO period of whole sessions, in minutes */
+  const [tpoSes, setTpoSes] = useSetting(st, update, 'tpoSes', 30);
+  const long = period === 'session' || period === 'rth' || period === 'eth' || period === 'comp' || period === 'sessions';
   const [swingPct, setSwingPct] = useSetting(st, update, 'swingPct', 0.3); // zig-zag reversal % for swing profiles
   const [splitBy, setSplitBy] = useSetting<'time' | 'volume'>(st, update, 'splitBy', 'time');
   const [splitVol, setSplitVol] = useSetting(st, update, 'splitVol', 500); // base units per profile (Sierra "Specified Volume")
@@ -31,6 +42,11 @@ export default function ProfilePanel({ p, update }: PanelProps) {
   const [va, setVa] = useSetting(st, update, 'va', 70);
   const [tpoMin, setTpoMin] = useSetting(st, update, 'tpoMin', 5);
   const [showTable, setShowTable] = useSetting(st, update, 'table', false);
+  // trades reach back about twenty minutes; whatever starts earlier comes from candles
+  const days = period === 'session' ? 1 : period === 'rth' || period === 'eth' ? 5 : period === 'comp' ? Math.max(1, compDays) : period === 'sessions' ? sesN * (sesScope === 'week' ? 7 : sesScope === 'day' ? 1 : 1.5) + (sesScope === 'week' ? 7 : 4) : period === 'anchor' ? Math.min(60, Math.ceil((Date.now() - new Date(anchor).getTime()) / 86_400_000) || 1) : period === 'hours' ? 1 : 0;
+  const cLen = days <= 2 ? '1m' : days <= 14 ? '5m' : '15m';
+  const ks = klineSymbol(symbol);
+  const candles = useCandles(days > 0 && !symbol.startsWith('REPLAY:') ? ks.id : null, cLen, Math.ceil(days + 1) * (cLen === '1m' ? 1440 : cLen === '5m' ? 288 : 96), () => poke());
   const lastVp = useRef<{ vp: ReturnType<typeof profileFromTrades>; tick: number } | null>(null);
   // refresh the toolbar's trade count about once a second
   useVersion(() => Math.floor((s?.store.length ?? 0) / 500), 1000);
@@ -83,6 +99,11 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     if (!ci) return;
     const { ctx, w, h } = ci;
     clear(ctx, w, h);
+    if (s && period === 'sessions') {
+      geo.current = null;
+      drawSessions(ctx, w, h, s.inst.tickSize, s.now());
+      return;
+    }
     if (!s || !s.store.length) {
       ctx.fillStyle = C.tx3;
       ctx.font = `12px Inter`;
@@ -92,18 +113,24 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     const tick = s.inst.tickSize;
     const now = s.now();
     const sw = period === 'swing' ? swingStart(s.store, s.store.firstTs(), swingPct / 100) : null;
-    const t0 = period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : period === 'swing' ? (sw ? sw.t : s.store.firstTs()) : now - hours * 3600_000;
+    const span = period === 'rth' || period === 'eth' ? sessionSpans(now - 5 * 86_400_000, now, period).pop() : undefined;
+    const t1 = span ? Math.min(now, span.to) : now;
+    const t0 = span ? span.from : period === 'comp' ? Math.floor(now / 86_400_000 - Math.max(1, compDays) + 1) * 86_400_000 : period === 'session' ? Math.floor(now / 86400000) * 86400000 : period === 'anchor' ? new Date(anchor).getTime() : period === 'swing' ? (sw ? sw.t : s.store.firstTs()) : now - hours * 3600_000;
     // honesty: the profile only covers trades loaded in this session
-    const loadedFrom = s.store.firstTs();
-    const partial = t0 < loadedFrom;
+    const older = t0 < s.store.firstTs() - 1000 && days > 0 && candles.current.c.length > 0;
+    const cs: Candle[] | null = older ? slice(candles.current.c, t0, t1) : null;
+    const loadedFrom = cs ? (candles.current.c[0]?.t ?? Infinity) : s.store.firstTs();
+    const partial = t0 < loadedFrom - 1000;
     // price range → step so that the profile has ~`rows` rows
     let lo = Infinity,
       hi = -Infinity;
-    for (let k = s.store.lowerBound(t0); k < s.store.length; k++) {
-      const pr = s.store.price[s.store.idx(k)];
-      lo = Math.min(lo, pr);
-      hi = Math.max(hi, pr);
-    }
+    if (cs) for (const c of cs) ((lo = Math.min(lo, c.l)), (hi = Math.max(hi, c.h)));
+    else
+      for (let k = s.store.lowerBound(t0); k < s.store.length; k++) {
+        const pr = s.store.price[s.store.idx(k)];
+        lo = Math.min(lo, pr);
+        hi = Math.max(hi, pr);
+      }
     if (!isFinite(lo)) return;
     const step = Math.max(1, Math.round((hi - lo) / tick / rows));
     const axW = 66;
@@ -122,14 +149,18 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       return;
     }
     if (kind === 'tpo') {
-      const t = tpoFromTrades(s.store, t0, now, tick, step, tpoMin * 60_000, 2, va / 100);
-      const cw = Math.max(5, Math.min(11, plotW / Math.max(1, Math.max(...[...t.rows.values()].map((a) => a.length)) + 2)));
+      const perMin = long ? tpoSes : tpoMin;
+      const ibN = Math.max(1, Math.round(60 / perMin)); // the first hour, or the first period if that is longer
+      const t = cs ? tpoFromCandles(cs, t0, tick, step, perMin * 60_000, long ? ibN : 2, va / 100) : tpoFromTrades(s.store, t0, t1, tick, step, perMin * 60_000, long ? ibN : 2, va / 100);
+      const letters = tpoStyle === 'letters' || (tpoStyle === 'auto' && rh >= 9);
+      const cw = Math.max(letters ? 5 : 2, Math.min(11, plotW / Math.max(1, Math.max(...[...t.rows.values()].map((a) => a.length)) + 2)));
       for (const [r, arr] of t.rows) {
         const y = Y(r);
         const inVa = r <= t.vah && r >= t.val;
         arr.forEach((per, k) => {
-          ctx.fillStyle = r === t.poc ? C.acc2 : inVa ? `hsl(${170 + (per / Math.max(1, t.periods)) * 90},60%,${inVa ? 55 : 35}%)` : '#3c4757';
-          if (rh >= 9) {
+          ctx.fillStyle = r === t.poc ? C.acc2 : inVa ? `hsl(${170 + (per / Math.max(1, t.periods)) * 90},60%,${inVa ? 55 : 35}%)` : '#66738a';
+          if (letters) {
+            if (rh < 9) ctx.font = `${Math.max(5, rh + 1)}px ${MONO}`;
             ctx.textBaseline = 'middle';
             ctx.textAlign = 'left';
             ctx.fillText(TPO_LETTERS[per % TPO_LETTERS.length], 6 + k * cw, y + rh / 2);
@@ -180,10 +211,12 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       }
       ctx.fillStyle = C.tx3;
       ctx.textAlign = 'left';
-      ctx.fillText(`${t.periods} periods × ${tpoMin}m · IB=${TPO_LETTERS[0]}${TPO_LETTERS[1]} · single prints ${t.singlePrints.length}`, 6, h - 8);
+      ctx.font = `10px ${MONO}`;
+      ctx.fillText(`${t.periods} periods × ${perMin}m · initial balance ${TPO_LETTERS.slice(0, long ? ibN : 2)} · single prints ${t.singlePrints.length}${cs ? ` · from ${cLen} candles` : ''}`, 6, h - 8);
+      if (span) ctx.fillText(sessionName(span), 6, 12);
       return;
     }
-    const vp = profileFromTrades(s.store, t0, now, tick, step, va / 100);
+    const vp = cs ? profileFromCandles(cs, tick, step, va / 100) : profileFromTrades(s.store, t0, t1, tick, step, va / 100);
     lastVp.current = { vp, tick };
     let maxD = 0,
       sideMax = 0;
@@ -227,6 +260,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
           [-1, 'rgba(255,214,102,0.55)'],
           [2, 'rgba(255,214,102,0.3)'],
           [-2, 'rgba(255,214,102,0.3)'],
+          [3, 'rgba(255,214,102,0.2)'],
+          [-3, 'rgba(255,214,102,0.2)'],
         ] as const) {
           const lv = ms.mean + k * ms.sd; // price-index units
           const y = top + ((hiR + step - lv) / step) * rh;
@@ -250,15 +285,129 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#000', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
-    ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · ${pvSens > 0 ? `peaks ${pv.peaks.length} / valleys ${pv.valleys.length} (±${pvSens} rows)` : `HVN ${pv.peaks.length} (violet) · LVN ${pv.valleys.length} (pink)`}`, 6, h - 8);
+    ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · ${pvSens > 0 ? `peaks ${pv.peaks.length} / valleys ${pv.valleys.length} (±${pvSens} rows)` : `HVN ${pv.peaks.length} (violet) · LVN ${pv.valleys.length} (pink)`}${cs ? ` · estimated from ${cLen} candles${ks.substituted ? ` of ${ks.id}` : ''}` : ''}`, 6, h - 8);
+    if (span) ctx.fillText(sessionName(span), 6, 12);
     if (period === 'swing') {
       ctx.fillStyle = C.vio;
       ctx.fillText(sw ? `swing profile since ${new Date(sw.t).toLocaleTimeString()} (${sw.dir > 0 ? 'up-leg from low' : 'down-leg from high'} ${fmtPrice(sw.price, tick)}, ${swingPct}% zig-zag)` : `no ${swingPct}% swing confirmed in the loaded trades — profile of everything loaded`, 6, h - 20);
     }
     if (partial) {
       ctx.fillStyle = C.acc2;
-      ctx.fillText(`⚠ anchor precedes loaded trades — profile starts ${new Date(loadedFrom).toLocaleTimeString()}`, 6, 14);
+      ctx.fillText(candles.current.err || (days > 0 && !candles.current.c.length && !symbol.startsWith('REPLAY:')) ? `${candles.current.err ? 'candles unavailable' : 'loading candles'}: for now from ${new Date(loadedFrom).toLocaleTimeString()}` : `⚠ data begin at ${new Date(loadedFrom).toLocaleString()}, later than the start`, 6, span ? 26 : 14);
     }
+  }
+
+  const sessionName = (x: { from: number; to: number }) => {
+    const f = (t: number) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return `${period === 'rth' ? 'US cash hours' : 'overnight'} ${f(x.from)} – ${f(x.to)}`;
+  };
+
+  /** sessions side by side, volume or TPO, on one price axis; points of control run on until price returns to them */
+  function drawSessions(ctx: CanvasRenderingContext2D, w: number, h: number, tick: number, now: number) {
+    const src = candles.current.c;
+    const list = src.length ? sessionProfiles(src, sessionSpans(src[0].t, now, sesScope).slice(-Math.max(1, sesN)), now, 60, va / 100) : [];
+    ctx.font = `10px ${MONO}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    if (!list.length) {
+      ctx.fillStyle = C.tx3;
+      ctx.fillText(symbol.startsWith('REPLAY:') ? 'Session profiles need candles, which a replay does not have' : candles.current.err || 'Loading candles…', 16, 26);
+      return;
+    }
+    const lo = Math.min(...list.map((q) => q.lo)),
+      hi = Math.max(...list.map((q) => q.hi));
+    const step = Math.max(1, Math.round((hi - lo) / tick / Math.max(20, rows)));
+    const k = tick * step,
+      loR = Math.floor(lo / k) * step,
+      hiR = Math.floor(hi / k) * step,
+      nR = (hiR - loR) / step + 1;
+    const axW = 66,
+      head = 18,
+      plotW = w - axW,
+      rh = Math.max(1, (h - head - 22) / nR),
+      cw = plotW / list.length;
+    const Y = (r: number) => head + ((hiR - r) / step) * rh;
+    const YP = (p: number) => head + ((hiR + step) * tick - p) / k * rh;
+    const gap = rh > 3 ? 1 : 0;
+    // every fifth of the range on the axis
+    for (let i = 0; i <= 5; i++) {
+      const p = lo + ((hi - lo) * i) / 5;
+      hline(ctx, YP(p), 0, plotW, C.grid);
+      ctx.fillStyle = C.tx3;
+      ctx.fillText(fmtPrice(p, tick), plotW + 5, YP(p));
+    }
+    list.forEach((q, n) => {
+      const x = n * cw,
+        cs = slice(src, q.from, q.to);
+      if (n) {
+        ctx.fillStyle = C.grid2;
+        ctx.fillRect(Math.round(x), 0, 1, h);
+      }
+      ctx.fillStyle = C.tx2;
+      ctx.font = `10px ${MONO}`;
+      ctx.fillText(new Date(q.from).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: sesScope === 'rth' ? 'America/New_York' : 'UTC' }) + (q.done ? '' : ' ·'), x + 4, 9);
+      if (kind === 'tpo') {
+        const perMs = Math.max(sesScope === 'week' ? 120 : 1, tpoSes) * 60_000;
+        const t = tpoFromCandles(cs, q.from, tick, step, perMs, Math.max(1, Math.round(3_600_000 / perMs)), va / 100);
+        const max = Math.max(...[...t.rows.values()].map((a) => a.length));
+        const lw = Math.min(10, (cw - 12) / max);
+        const letters = tpoStyle === 'letters' || (tpoStyle === 'auto' && rh >= 8 && lw >= 5);
+        if (letters) ctx.font = `${Math.max(5, Math.min(10, rh + 1, lw * 1.7))}px ${MONO}`;
+        const single = new Set(t.singlePrints);
+        for (const [r, a] of t.rows) {
+          const y = Y(r);
+          ctx.fillStyle = r === t.poc ? C.acc2 : single.has(r) ? C.vio : r >= t.val && r <= t.vah ? 'rgba(122,167,217,0.85)' : 'rgba(122,167,217,0.4)';
+          a.forEach((per, i) => {
+            if (letters) ctx.fillText(TPO_LETTERS[per % TPO_LETTERS.length], x + 8 + i * lw, y + rh / 2);
+            else ctx.fillRect(x + 8 + i * lw, y, Math.max(0.6, lw - (lw > 3 ? 1 : 0)), Math.max(1, rh - gap));
+          });
+        }
+        // initial balance: a bar along the session's left edge
+        if (isFinite(t.ibHigh)) {
+          ctx.fillStyle = C.info;
+          ctx.fillRect(x + 3, Y(t.ibHigh), 2, Y(t.ibLow) - Y(t.ibHigh) + rh);
+        }
+        if (tpoExtras) {
+          const pe = poorExtremes(t);
+          ctx.font = `9px ${MONO}`;
+          for (const [r, lab] of [[pe.poorHigh, 'poor high'], [pe.poorLow, 'poor low']] as const) {
+            if (r === null || !q.done) continue;
+            hline(ctx, Y(r) + rh / 2, x + 8, x + cw, C.sell, [6, 2]);
+            ctx.fillStyle = C.sell;
+            if (cw > 90) ctx.fillText(lab, x + cw - 54, Y(r) + (lab === 'poor high' ? -5 : rh + 6));
+          }
+        }
+        hline(ctx, Y(t.poc) + rh / 2, x + 8, x + cw, C.acc2, [2, 2]);
+        return;
+      }
+      const vp = profileFromCandles(cs, tick, step, va / 100);
+      const val = (row: { vol: number; buy: number; sell: number }) => (kind === 'bid' ? row.sell : kind === 'ask' ? row.buy : kind === 'delta' ? Math.abs(row.buy - row.sell) : row.vol);
+      const max = Math.max(...[...vp.rows.values()].map(val)) || 1;
+      for (const [r, row] of vp.rows) {
+        const inVa = r >= vp.val && r <= vp.vah,
+          a = inVa ? 0.6 : 0.3;
+        ctx.fillStyle = kind === 'bid' ? C.sellA(a) : kind === 'ask' ? C.buyA(a) : kind === 'delta' ? (row.buy >= row.sell ? C.buyA(a) : C.sellA(a)) : r === vp.poc ? 'rgba(217,171,88,0.85)' : inVa ? 'rgba(122,167,217,0.55)' : 'rgba(122,167,217,0.25)';
+        ctx.fillRect(x + 4, Y(r), (val(row) / max) * (cw - 10), Math.max(1, rh - gap));
+      }
+      for (const p of [q.vah, q.val]) hline(ctx, YP(p), x + 4, x + cw, 'rgba(122,167,217,0.6)', [4, 3]);
+    });
+    // where price came back to a point of control, or the right edge while it is naked
+    ctx.font = `9px ${MONO}`;
+    ctx.textAlign = 'right';
+    list.forEach((q, n) => {
+      if (!q.done) return hline(ctx, YP(q.poc), n * cw, (n + 1) * cw, C.acc2);
+      const naked = q.touched === Infinity;
+      const at = naked ? plotW : Math.max((n + 1) * cw, (list.findIndex((z) => q.touched >= z.from && q.touched < z.to) + 0.5) * cw);
+      hline(ctx, YP(q.poc), n * cw, at, naked ? C.acc2 : 'rgba(217,171,88,0.4)', naked ? [] : [3, 3]);
+      if (!naked) return;
+      ctx.fillStyle = C.acc2;
+      ctx.fillText(kind === 'tpo' ? 'naked volume POC' : 'naked POC', plotW - 4, YP(q.poc) - 6);
+    });
+    const px = src[src.length - 1].c;
+    axisLabel(ctx, plotW + 1, YP(px), fmtPrice(px, tick), C.acc, '#000', axW - 2);
+    ctx.fillStyle = C.tx3;
+    ctx.textAlign = 'left';
+    ctx.fillText(`${SCOPE_LABEL[sesScope]} × ${list.length} · ${kind === 'tpo' ? `TPO ${tpoSes}m` : 'volume estimated'} from ${cLen} candles${ks.substituted ? ` of ${ks.id}` : ''}`, 6, h - 8);
   }
 
   /** split mode: one profile per period (Sierra/MotiveWave split profiles); merged ranges form composites */
@@ -359,9 +508,36 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Seg value={kind} options={['volume', 'bid', 'ask', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', bid: 'Bid', ask: 'Ask', delta: 'Delta', tpo: 'TPO' }} />
-        {kind !== 'tpo' && kind !== 'delta' && period !== 'split' && <Check v={sdBands} set={setSdBands} label="σ" title="Volume-weighted mean price with ±1σ / ±2σ bands (Sierra VbP)" />}
+        {kind !== 'tpo' && kind !== 'delta' && period !== 'split' && period !== 'sessions' && <Check v={sdBands} set={setSdBands} label="σ" title="Volume-weighted mean price with ±1σ / ±2σ bands (Sierra VbP)" />}
         {kind === 'tpo' && period !== 'split' && <Check v={tpoExtras} set={setTpoExtras} label="poor/IB ext" title="Poor high/low (≥ 2 TPOs at the extreme) and initial-balance extensions at 50/100/150/200%" />}
-        <Seg value={period} options={['hours', 'session', 'anchor', 'swing', 'split']} onChange={setPeriod} labels={{ hours: 'Last N h', session: 'UTC day', anchor: 'Anchored', swing: 'Swing', split: 'Split' }} />
+        <select aria-label="What the profile covers" value={period} onChange={(e) => (setPeriod(e.target.value as typeof period), poke())}>
+          <option value="hours">Last hours</option>
+          <option value="session">UTC day</option>
+          <option value="rth">US cash hours (RTH)</option>
+          <option value="eth">Overnight (ETH)</option>
+          <option value="comp">Several days together</option>
+          <option value="sessions">Sessions side by side</option>
+          <option value="anchor">From a time on</option>
+          <option value="swing">Current swing</option>
+          <option value="split">Split, from trades</option>
+        </select>
+        {period === 'comp' && (
+          <label title="Days in the composite, today included (UTC)">
+            <Num value={compDays} min={1} max={45} w={42} onChange={setCompDays} /> d
+          </label>
+        )}
+        {period === 'sessions' && (
+          <>
+            <select aria-label="Session" value={sesScope} onChange={(e) => setSesScope(e.target.value as Scope)}>
+              {(Object.keys(SCOPE_LABEL) as Scope[]).map((x) => (
+                <option key={x} value={x}>{SCOPE_LABEL[x]}</option>
+              ))}
+            </select>
+            <label title="How many sessions">
+              × <Num value={sesN} min={1} max={20} w={38} onChange={setSesN} />
+            </label>
+          </>
+        )}
         {period === 'swing' && (
           <label title="Zig-zag reversal: the profile starts at the last confirmed swing high/low (Sierra VbP 'Based on Zig Zag', DeepCharts Deep Swing Profile)">
             zz <Num value={swingPct} step={0.05} min={0.05} max={10} w={44} onChange={setSwingPct} />%
@@ -382,7 +558,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
             {splitBy === 'time' && merges.length > 0 && <button onClick={() => setMerges([])}>unmerge all</button>}
           </>
         )}
-        {period !== 'split' && kind !== 'tpo' && kind !== 'delta' && (
+        {period !== 'split' && period !== 'sessions' && kind !== 'tpo' && kind !== 'delta' && (
           <label title="Peaks & valleys sensitivity in rows (Sierra VbP); 0 = smoothed HVN/LVN">
             P/V± <Num value={pvSens} min={0} max={20} w={36} onChange={setPvSens} />
           </label>
@@ -396,9 +572,12 @@ export default function ProfilePanel({ p, update }: PanelProps) {
           VA <Num value={va} min={10} max={99} w={42} onChange={setVa} />%
         </label>
         {kind === 'tpo' && (
-          <label>
-            period <Num value={tpoMin} min={1} max={60} w={42} onChange={setTpoMin} />m
-          </label>
+          <>
+            <label>
+              period <Num value={long ? tpoSes : tpoMin} min={1} max={long ? 240 : 60} w={42} onChange={long ? setTpoSes : setTpoMin} />m
+            </label>
+            <Seg value={tpoStyle} options={['auto', 'letters', 'blocks']} labels={{ auto: 'Auto', letters: 'Letters', blocks: 'Blocks' }} onChange={(v) => (setTpoStyle(v), poke())} />
+          </>
         )}
         <Check v={showTable} set={setShowTable} label="table" title="Show the profile as an accessible data table" />
         <span className="dim" title="Profiles are computed from trades loaded in this session (live + backfill)">
