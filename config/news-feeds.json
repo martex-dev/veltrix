@@ -3,5 +3,6 @@
   "cointelegraph": "https://cointelegraph.com/rss",
   "decrypt": "https://decrypt.co/feed",
   "theblock": "https://www.theblock.co/rss.xml",
-  "bitcoinmagazine": "https://bitcoinmagazine.com/.rss/full/"
+  "bitcoinmagazine": "https://bitcoinmagazine.com/.rss/full/",
+  "ecocal": "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
 }

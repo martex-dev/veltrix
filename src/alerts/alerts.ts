@@ -113,11 +113,22 @@ function fire(r: AlertRule, text: string, ts = Date.now()) {
     hits: [...st.hits.slice(-299), hit],
     rules: st.rules.map((x) => (x.id === r.id ? { ...x, lastFired: ts, enabled: r.repeat ? x.enabled : false } : x)),
   });
-  useToasts.getState().push(`🔔 ${r.symbol.split(':')[1] ?? r.symbol} — ${text}`, '#f5b544');
-  if (r.sound) beep(r.kind.startsWith('price') ? 990 : 660);
+  announce(r.symbol, text, r.sound ? (r.kind.startsWith('price') ? 990 : 660) : 0);
+}
+
+/** log, toast, beep (0 Hz = silent) and desktop notification for something that is not a saved rule (e.g. a scan hit) */
+export function notify(symbol: string, text: string, freq = 0) {
+  const st = useAlerts.getState();
+  useAlerts.setState({ hits: [...st.hits.slice(-299), { id: Math.random().toString(36).slice(2), rule: '', ts: Date.now(), symbol, text }] });
+  announce(symbol, text, freq);
+}
+
+function announce(symbol: string, text: string, freq: number) {
+  useToasts.getState().push(`🔔 ${symbol.split(':')[1] ?? symbol} — ${text}`, '#f5b544');
+  if (freq) beep(freq);
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
-      new Notification('Veltrix alert', { body: `${r.symbol}: ${text}` });
+      new Notification('Veltrix alert', { body: `${symbol}: ${text}` });
     } catch {
       /* ignore */
     }

@@ -97,7 +97,7 @@ export const INTERVAL_MS: Record<string, number> = { '1m': 60e3, '3m': 180e3, '5
 export async function klines(id: string, interval: string, limit = 1000, endTime?: number): Promise<Candle[]> {
   const { v, symbol } = parseId(id);
   const q = `${PATH[v]}/klines?symbol=${symbol}&interval=${interval}&limit=${Math.min(limit, v === 'spot' ? 1000 : 1500)}${endTime ? `&endTime=${endTime}` : ''}`;
-  const j = await rest<any[]>(v, q, limit > 1000 ? 10 : 5);
+  const j = await rest<any[]>(v, q, v === 'spot' ? 2 : limit > 1000 ? 10 : limit >= 500 ? 5 : limit >= 100 ? 2 : 1);
   return j.map((k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], tc: k[6], trades: k[8], vb: +k[9] }));
 }
 
