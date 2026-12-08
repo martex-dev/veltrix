@@ -21,7 +21,7 @@ import type { Candle } from '../../core/types';
 import { fmtPrice, fmtPx, fmtSize, fmtDateTime } from '../../core/format';
 import { askText } from '../components/askText';
 import { drawScripts } from '../scriptHost';
-import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common';
+import { Badge, Check, DataTable, Num, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
 import type { AlertLine } from '../../alerts/rules';
@@ -673,7 +673,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         lvCache.current = { key, levels, zones: lv.includes('conf') ? confluence(levels, (bars[n - 1].c * confPct) / 100, confMin) : [] };
       }
       const { levels, zones } = lvCache.current;
-      const COL: Record<string, string> = { day: '#4fc3f7', week: '#f5b544', month: '#ff8fb1', ib: '#9ccc65', swing: '#a78bfa' };
+      const COL: Record<string, string> = { day: '#4fc3f7', week: '#d9ab58', month: '#ff8fb1', ib: '#9ccc65', swing: '#a78bfa' };
       ctx.font = `9px ${SANS}`;
       ctx.textBaseline = 'middle';
       for (const z of zones) {
@@ -813,7 +813,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ctx.lineWidth = 1;
         ctx.setLineDash([]);
       } else if (d.kind === 'rect') {
-        ctx.fillStyle = 'rgba(245,181,68,0.08)';
+        ctx.fillStyle = 'rgba(217,171,88,0.08)';
         ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
         ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
       } else if (d.kind === 'fibext') {
@@ -826,7 +826,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ctx.setLineDash([]);
         for (const lv of [1, 1.272, 1.414, 1.618, 2, 2.618]) {
           const pv = d.p1 + (d.p2 - d.p1) * lv;
-          hline(ctx, Y(pv), Math.max(x1, x2), plotW, lv === 1.618 ? C.acc2 : 'rgba(143,123,255,0.6)', [3, 3]);
+          hline(ctx, Y(pv), Math.max(x1, x2), plotW, lv === 1.618 ? C.acc2 : 'rgba(157,143,224,0.6)', [3, 3]);
           ctx.fillStyle = C.vio;
           ctx.font = `9.5px ${MONO}`;
           ctx.textAlign = 'left';
@@ -853,7 +853,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.stroke();
         }
         ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(245,181,68,0.05)';
+        ctx.fillStyle = 'rgba(217,171,88,0.05)';
         ctx.beginPath();
         ctx.moveTo(x1, Y(d.p1 + up));
         ctx.lineTo(xEnd, Y(at(tEnd) + up));
@@ -867,7 +867,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const xEnd = X(idxOfT(tEnd));
         for (const [lab, r] of [['8×1', 8], ['4×1', 4], ['3×1', 3], ['2×1', 2], ['1×1', 1], ['1×2', 1 / 2], ['1×3', 1 / 3], ['1×4', 1 / 4], ['1×8', 1 / 8]] as const) {
           const pe = d.p1 + slope * r * (tEnd - d.t1);
-          ctx.strokeStyle = r === 1 ? C.acc2 : 'rgba(90,169,255,0.55)';
+          ctx.strokeStyle = r === 1 ? C.acc2 : 'rgba(122,167,217,0.55)';
           ctx.lineWidth = r === 1 ? 1.4 : 1;
           ctx.beginPath();
           ctx.moveTo(x1, y1);
@@ -882,7 +882,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       } else if (d.kind === 'fib') {
         for (const lv of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]) {
           const pv = d.p2 + (d.p1 - d.p2) * lv;
-          hline(ctx, Y(pv), Math.min(x1, x2), plotW, lv === 0.5 || lv === 0.618 ? C.acc2 : 'rgba(245,181,68,0.5)', [3, 3]);
+          hline(ctx, Y(pv), Math.min(x1, x2), plotW, lv === 0.5 || lv === 0.618 ? C.acc2 : 'rgba(217,171,88,0.5)', [3, 3]);
           ctx.fillStyle = C.acc2;
           ctx.font = `9.5px ${MONO}`;
           ctx.textAlign = 'left';
@@ -936,7 +936,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           for (let i = firstIdx; i <= lastIdx; i++) {
             const v = s[i];
             if (!isFinite(v)) continue;
-            ctx.fillStyle = key === 'vol' ? 'rgba(90,169,255,0.4)' : v >= 0 ? C.buyA(0.7) : C.sellA(0.7);
+            ctx.fillStyle = key === 'vol' ? 'rgba(122,167,217,0.4)' : v >= 0 ? C.buyA(0.7) : C.sellA(0.7);
             const a = SY(key === 'vol' ? lo : 0),
               b = SY(v);
             ctx.fillRect(X(i) - V.barW * 0.35, Math.min(a, b), Math.max(1, V.barW * 0.7), Math.abs(b - a));
@@ -1003,14 +1003,19 @@ export default function ChartPanel({ p, update }: PanelProps) {
       vline(ctx, X(li), 0, h - timeH, 'rgba(255,255,255,0.3)', [3, 3]);
       if (m.y < mainH) {
         hline(ctx, m.y, 0, plotW, 'rgba(255,255,255,0.3)', [3, 3]);
-        axisLabel(ctx, plotW + 1, m.y, fmtV(PY(m.y)), '#3a4556', '#fff', AXIS_W - 2);
+        axisLabel(ctx, plotW + 1, m.y, fmtV(PY(m.y)), '#3a424e', '#fff', AXIS_W - 2);
       }
-      if (linkG) setCross(linkG, { t: bars[li].t, price: PY(m.y), src: p.id });
+      if (linkG) setCross(linkG, { t: bars[li].t, price: m.y < mainH ? PY(m.y) : 0, src: p.id });
     } else {
       const xc = linkG ? useWS.getState().crosshair[linkG] : null;
       if (xc && xc.src !== p.id) {
         const i = barAt(bars, xc.t); // the bar that contains that moment
-        if (xc.t >= bars[0].t && i >= firstIdx && i <= lastIdx) vline(ctx, X(i), 0, h - timeH, 'rgba(245,181,68,0.5)', [2, 3]);
+        if (xc.t >= bars[0].t && i >= firstIdx && i <= lastIdx) vline(ctx, X(i), 0, h - timeH, 'rgba(217,171,88,0.5)', [2, 3]);
+        const cy = xc.price > 0 ? Y(xc.price) : NaN;
+        if (cy > 0 && cy < mainH) {
+          hline(ctx, cy, 0, plotW, 'rgba(217,171,88,0.55)', [3, 3]);
+          axisLabel(ctx, plotW + 1, cy, fmtV(xc.price), '#6b5731', '#fff', AXIS_W - 2);
+        }
       }
     }
     const b = bars[li];
@@ -1366,7 +1371,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={chosen} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="live" />
         {ks.substituted && <span className="warn-t" title="Candles with taker-buy volume come from Binance">candles: {symbol}</span>}
@@ -1455,7 +1460,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <button className={drawings[sel].locked ? 'on' : 'ghost'} onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, locked: !d.locked } : d)))}>
               {drawings[sel].locked ? 'locked' : 'lock'}
             </button>
-            {['#f5b544', '#5aa9ff', '#2fd6a0', '#ff5470', '#c792ea', '#e6edf3'].map((col) => (
+            {['#d9ab58', '#7aa7d9', '#3cb98e', '#e0667a', '#c792ea', '#e6edf3'].map((col) => (
               <button
                 key={col}
                 className="ghost"
@@ -1515,7 +1520,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         <button className={view.current.follow ? 'on' : 'ghost'} onClick={() => ((view.current.follow = true), poke())}>
           ⟳
         </button>
-      </div>
+      </Tools>
       {objOpen && (
         <div className="ptools" style={{ maxHeight: 130, overflow: 'auto' }}>
           {drawings.map((d, i) =>

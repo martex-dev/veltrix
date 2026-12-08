@@ -1,11 +1,11 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, clear, hline, axisLabel } from '../canvas/draw';
 import { profileFromTrades, tpoFromTrades, TPO_LETTERS, splitSegments, poorExtremes, ibExtensions, profileMeanSd, peaksValleys, volumeSegments, swingStart } from '../../engines/profile';
 import { fmtPrice, fmtSize } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker, DataTable } from '../components/common';
-import { setPanelSymbol, useSymbol } from '../../workspace/store';
+import { Badge, Check, Num, Seg, SymbolPicker, DataTable, Tools } from '../components/common';
+import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 
 export default function ProfilePanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
@@ -48,6 +48,36 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     2,
   );
 
+  // the price under the pointer here or in a linked panel: a line over the canvas, so the profile need not be redrawn
+  const geo = useRef<{ top: number; hiR: number; step: number; rh: number; nR: number; tick: number } | null>(null);
+  const cross = useRef<HTMLDivElement>(null);
+  const showCross = (price: number, own: boolean) => {
+    const g = geo.current,
+      el = cross.current;
+    if (!el) return;
+    const i = g && price > 0 ? Math.round((g.hiR - Math.floor(price / g.tick / g.step) * g.step) / g.step) : -1;
+    if (!g || i < 0 || i >= g.nR) return void (el.style.display = 'none');
+    const row = lastVp.current?.vp.rows.get(g.hiR - i * g.step);
+    el.style.cssText = `display:block;top:${g.top + i * g.rh}px;height:${Math.max(2, g.rh)}px`;
+    el.className = own ? 'rowcross own' : 'rowcross';
+    el.firstElementChild!.textContent = `${fmtPrice(price, g.tick)}${row ? `  volume ${fmtSize(row.vol)}  delta ${fmtSize(row.buy - row.sell)}` : ''}`;
+  };
+  useEffect(() => {
+    if (!p.link) return;
+    return useWS.subscribe((x, o) => {
+      const c = x.crosshair[p.link];
+      if (c !== o.crosshair[p.link] && c?.src !== p.id) showCross(c?.price ?? 0, false);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.link, p.id]);
+  const onHover = (y: number | null) => {
+    const g = geo.current;
+    const i = g && y !== null ? Math.floor((y - g.top) / g.rh) : -1;
+    const price = g && i >= 0 && i < g.nR ? (g.hiR - i * g.step + (g.step - 1) / 2) * g.tick : 0;
+    showCross(price, true);
+    if (p.link) useWS.getState().setCrosshair(p.link, price ? { t: 0, price, src: p.id } : null);
+  };
+
   function draw() {
     const ci = canvas.get();
     if (!ci) return;
@@ -84,8 +114,10 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     const rh = Math.max(2, Math.min(18, (h - 30) / nR));
     const top = (h - nR * rh) / 2;
     const Y = (r: number) => top + ((hiR - r) / step) * rh;
+    geo.current = { top, hiR, step, rh, nR, tick };
     ctx.font = `10px ${MONO}`;
     if (period === 'split') {
+      geo.current = null; // several profiles with rows of their own
       drawSplit(ctx, w, h, tick);
       return;
     }
@@ -138,7 +170,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
           ] as const) {
             const y = Y(lv - step / 2) + rh / 2; // level is a price index; Y() expects a row bottom
             if (y < 0 || y > h) continue;
-            hline(ctx, y, plotW * 0.6, plotW - 6, 'rgba(90,169,255,0.45)', [2, 3]);
+            hline(ctx, y, plotW * 0.6, plotW - 6, 'rgba(122,167,217,0.45)', [2, 3]);
             ctx.fillStyle = C.info;
             ctx.textAlign = 'right';
             ctx.fillText(`IB ${sgn}${x.pct}%`, plotW * 0.6 - 2, y + 3);
@@ -165,7 +197,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       if (kind !== 'delta') {
         const val = kind === 'bid' ? row.sell : kind === 'ask' ? row.buy : row.vol;
         const wv = (val / (kind === 'volume' ? vp.maxVol : sideMax || 1)) * (plotW - 8);
-        ctx.fillStyle = kind === 'bid' ? C.sellA(inVa ? 0.6 : 0.3) : kind === 'ask' ? C.buyA(inVa ? 0.6 : 0.3) : r === vp.poc ? 'rgba(245,181,68,0.85)' : inVa ? 'rgba(90,169,255,0.55)' : 'rgba(90,169,255,0.25)';
+        ctx.fillStyle = kind === 'bid' ? C.sellA(inVa ? 0.6 : 0.3) : kind === 'ask' ? C.buyA(inVa ? 0.6 : 0.3) : r === vp.poc ? 'rgba(217,171,88,0.85)' : inVa ? 'rgba(122,167,217,0.55)' : 'rgba(122,167,217,0.25)';
         ctx.fillRect(4, y + 0.5, wv, rh - 1);
         if (kind === 'volume') {
           ctx.fillStyle = C.buyA(0.6);
@@ -208,7 +240,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         }
     }
     const pv = pvSens > 0 ? peaksValleys(vp, pvSens) : { peaks: vp.hvn, valleys: vp.lvn };
-    for (const r of pv.peaks) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(143,123,255,0.5)', [2, 2]);
+    for (const r of pv.peaks) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(157,143,224,0.5)', [2, 2]);
     for (const r of pv.valleys) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(255,111,168,0.4)', [1, 3]);
     for (const [lab, r, col] of [['POC', vp.poc, C.acc2], ['VAH', vp.vah, C.info], ['VAL', vp.val, C.info]] as const) {
       hline(ctx, Y(r) + rh / 2, 0, plotW, col, [4, 3]);
@@ -265,14 +297,14 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       const vp = profileFromTrades(s.store, sg.from, Math.min(sg.to, now + 1), tick, step, va / 100);
       const merged = sg.periods.length > 1;
       if (merged) {
-        ctx.fillStyle = 'rgba(143,123,255,0.06)';
+        ctx.fillStyle = 'rgba(157,143,224,0.06)';
         ctx.fillRect(x, 0, cw, h);
       }
       for (const [r, row] of vp.rows) {
         const y = Y(r);
         const inVa = r <= vp.vah && r >= vp.val;
         const wv = vp.maxVol ? (row.vol / vp.maxVol) * (cw - 6) : 0;
-        ctx.fillStyle = r === vp.poc ? 'rgba(245,181,68,0.85)' : inVa ? 'rgba(90,169,255,0.55)' : 'rgba(90,169,255,0.25)';
+        ctx.fillStyle = r === vp.poc ? 'rgba(217,171,88,0.85)' : inVa ? 'rgba(122,167,217,0.55)' : 'rgba(122,167,217,0.25)';
         ctx.fillRect(x + 2, y, wv, Math.max(1, rh - (rh > 3 ? 1 : 0)));
       }
       if (isFinite(vp.poc)) hline(ctx, Y(vp.poc) + rh / 2, x, x + cw, C.acc2, [2, 2]);
@@ -323,7 +355,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Seg value={kind} options={['volume', 'bid', 'ask', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', bid: 'Bid', ask: 'Ask', delta: 'Delta', tpo: 'TPO' }} />
@@ -372,9 +404,12 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         <span className="dim" title="Profiles are computed from trades loaded in this session (live + backfill)">
           {s ? `${s.store.length.toLocaleString()} trades` : ''}
         </span>
-      </div>
-      <div className="canvas-host" onClick={onSplitClick}>
+      </Tools>
+      <div className="canvas-host" onClick={onSplitClick} onMouseMove={(e) => onHover(e.nativeEvent.offsetY)} onMouseLeave={() => onHover(null)}>
         <canvas ref={canvas.ref} role="img" aria-label={`${kind} profile chart${showTable ? ' — data table below' : ' — enable "table" for a text version'}`} />
+        <div ref={cross} className="rowcross" style={{ display: 'none' }}>
+          <span />
+        </div>
         {err && <div className="overlay-msg err">{err}</div>}
       </div>
       {showTable && lastVp.current && (() => {
