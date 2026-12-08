@@ -1,8 +1,9 @@
 {
   "name": "veltrix",
+  "productName": "Veltrix",
   "version": "0.33.0",
   "private": true,
-  "description": "VELTRIX \u2014 professional crypto order-flow, derivatives and quantitative research workstation",
+  "description": "VELTRIX — professional crypto order-flow, derivatives and quantitative research workstation",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,28 +17,36 @@
     "desktop:only": "electron electron/main.cjs",
     "package": "npm run build && node scripts/package-desktop.mjs",
     "e2e": "npm run build && node scripts/e2e.mjs",
-    "package:zip": "npm run build && node scripts/package-desktop.mjs --zip"
+    "package:zip": "npm run build && node scripts/package-desktop.mjs --zip",
+    "icon": "node scripts/make-icon.mjs",
+    "installer": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {
-    "@fontsource/inter": "^5.1.0",
-    "@fontsource/jetbrains-mono": "^5.1.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "zustand": "^4.5.5"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@fontsource/inter": "~5.1.0",
+    "@fontsource/jetbrains-mono": "~5.1.1",
     "@testing-library/react": "^16.0.1",
-    "@types/react": "^18.3.11",
-    "@types/react-dom": "^18.3.1",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^4.3.3",
-    "electron": "^33.2.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.0.0",
     "jsdom": "^25.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "typescript": "^5.6.3",
     "vite": "^5.4.10",
-    "vitest": "^2.1.4"
+    "vitest": "^2.1.4",
+    "zustand": "^4.5.7"
   },
-  "allowScripts": {
-    "electron@33.2.1": true
+  "author": "martex-dev",
+  "main": "electron/main.cjs",
+  "homepage": "https://github.com/martex-dev/veltrix",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/martex-dev/veltrix.git"
   }
 }
