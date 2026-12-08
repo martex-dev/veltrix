@@ -41,7 +41,7 @@ export async function grabPanel(root: HTMLElement, caption: string): Promise<'pn
     out.height = Math.round((h + top) * k);
     const g = out.getContext('2d')!;
     g.scale(k, k);
-    g.fillStyle = getComputedStyle(document.body).backgroundColor || '#0b0e13';
+    g.fillStyle = getComputedStyle(document.body).backgroundColor || '#121417';
     g.fillRect(0, 0, w, h + top);
     g.fillStyle = '#c9d4e3';
     g.font = '12px sans-serif';

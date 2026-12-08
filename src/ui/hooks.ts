@@ -109,6 +109,9 @@ export function useCanvas(onResize?: () => void) {
       c.style.height = h + 'px';
       const ctx = c.getContext('2d', { alpha: false })!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // an opaque canvas is black until something is drawn
+      ctx.fillStyle = '#121417';
+      ctx.fillRect(0, 0, w, h);
       info.current = { ctx, w, h, dpr };
       cb.current?.();
     });

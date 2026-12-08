@@ -81,6 +81,94 @@ export function Check({ v, set, label, title }: { v: boolean; set: (b: boolean) 
   );
 }
 
+/**
+ * Panel toolbar that always takes one row. Controls that do not fit wrap out of sight; the button at
+ * the end opens the whole set over the panel (so the chart never changes size). `end` stays visible.
+ */
+export function Tools({ children, end, label }: { children: React.ReactNode; end?: React.ReactNode; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || open) return;
+    const check = () => setOver(el.scrollHeight > el.clientHeight + 6);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, subtree: true });
+    check();
+    return () => (ro.disconnect(), mo.disconnect());
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', out);
+    document.addEventListener('keydown', esc);
+    return () => (document.removeEventListener('mousedown', out), document.removeEventListener('keydown', esc));
+  }, [open]);
+  return (
+    <div className={`tools${open ? ' open' : ''}`} ref={box}>
+      <div
+        className="ptools"
+        ref={bar}
+        role="toolbar"
+        aria-label={label}
+        // a control of a hidden row that receives the keyboard focus opens the bar
+        onFocus={(e) => !open && bar.current && e.target.getBoundingClientRect().top > bar.current.getBoundingClientRect().top + 27 && setOpen(true)}
+        onScroll={(e) => !open && (e.currentTarget.scrollTop = 0)}
+      >
+        {children}
+      </div>
+      {(over || open || end) && (
+        <div className="tools-end">
+          {end}
+          {(over || open) && (
+            <button className={open ? 'on' : 'ghost'} aria-expanded={open} title={open ? 'Close' : 'More controls'} aria-label="More controls" onClick={(e) => {
+                // the opened bar reaches over the whole width: keep its controls clear of these buttons
+                box.current?.style.setProperty('--end', `${e.currentTarget.parentElement!.offsetWidth}px`);
+                setOpen(!open);
+              }}
+            >
+              {open ? '✕' : '⋯'}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** grouped settings that open over a panel */
+export function SettingsSheet({ children, onClose, label }: { children: React.ReactNode; onClose: () => void; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    ref.current?.focus();
+    // the button that opens the sheet closes it itself
+    const out = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('[data-sheet], dialog, .menu') && close.current();
+    document.addEventListener('mousedown', out);
+    return () => document.removeEventListener('mousedown', out);
+  }, []);
+  return (
+    <div className="sheet-set" ref={ref} tabIndex={-1} role="dialog" aria-label={label} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      {children}
+    </div>
+  );
+}
+
+export function SetGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h5>{title}</h5>
+      <div className="g">{children}</div>
+    </section>
+  );
+}
+
 let instPromise: Promise<Instrument[]> | null = null;
 const VENUES: Venue[] = ['AGG', 'AGGS', 'BINANCEF', 'BINANCE', 'BYBIT', 'OKX', 'COINBASE'];
 /** all instruments across venues (failures of one venue do not block the others) */
@@ -118,6 +206,8 @@ export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onC
     else l = l.filter((i) => POPULAR.includes(i.base) && ['USDT', 'USD', 'USD*'].includes(i.quote));
     return l.slice(0, 80);
   }, [q, list, onlyPerp, venue]);
+  // the list is placed on the window: toolbars cut off what sticks out of them
+  const at = open ? ref.current?.getBoundingClientRect() : undefined;
   const v = venueOf(value);
   const sym = value.split(':')[1] ?? value;
   return (
@@ -129,7 +219,7 @@ export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onC
         </span>
       </span>
       {open && (
-        <div className="menu" style={{ position: 'absolute', top: 24, left: 0, width: 330, maxHeight: 400, overflow: 'auto' }}>
+        <div className="menu" style={{ position: 'fixed', top: Math.max(8, Math.min((at?.bottom ?? 0) + 4, window.innerHeight - 300)), left: Math.max(8, Math.min(at?.left ?? 0, window.innerWidth - 340)), width: 330, maxHeight: Math.min(400, window.innerHeight - 40), overflow: 'auto' }}>
           <input autoFocus placeholder="Search symbol (e.g. ETH, SOLUSDT, BTC-USD)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 4 }} onKeyDown={(e) => e.key === 'Enter' && res[0] && (onChange(res[0].id), setOpen(false))} />
           <div className="row wrap" style={{ gap: 2, marginBottom: 4 }}>
             {(['', ...VENUES] as const).map((x) => (
