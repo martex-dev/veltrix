@@ -7,9 +7,10 @@ import { journal, journalStatus } from '../../paper/journalInstance';
 import { DIMS, NO_RULES, dayKey, filterTrades, groupBy, journalStats, parseFills, tagsOf, whatIf, type Dim, type Filters, type JTrade, type Rules } from '../../paper/journal';
 import { fmtDateTime, fmtDuration, fmtPct, fmtPx, fmtUsd } from '../../core/format';
 import { download, tableCsv } from '../grab';
+import { JournalDay } from './JournalDay';
 import { Badge, Num, Seg, useToasts } from '../components/common';
 
-type View = 'dash' | 'trades' | 'cal' | 'book' | 'rules';
+type View = 'day' | 'dash' | 'trades' | 'cal' | 'book' | 'rules';
 const cls = (v: number) => (v > 0 ? 'buy-t' : v < 0 ? 'sell-t' : 'dim');
 const usd = (v: number) => (Number.isFinite(v) ? (v > 0 ? '+' : '') + fmtUsd(v) : '—');
 const DIM_LABEL: Record<Dim, string> = { symbol: 'Market', side: 'Side', result: 'Result', weekday: 'Weekday', hour: 'Hour of entry', held: 'Time held', tag: 'Tag', setup: 'Setup', source: 'Source', day: 'Day' };
@@ -64,7 +65,7 @@ export default function JournalPanel({ p, update }: PanelProps) {
   return (
     <>
       <div className="ptools">
-        <Seg value={view} options={['dash', 'trades', 'cal', 'book', 'rules']} onChange={setView} labels={{ dash: 'Dashboard', trades: queue ? `Trades (${queue} to write up)` : 'Trades', cal: 'Calendar', book: 'Playbook', rules: 'What if' }} />
+        <Seg value={view} options={['day', 'dash', 'trades', 'cal', 'book', 'rules']} onChange={setView} labels={{ day: 'Today', dash: 'Dashboard', trades: queue ? `Trades (${queue} to write up)` : 'Trades', cal: 'Calendar', book: 'Playbook', rules: 'What if' }} />
         <Badge kind="simulated" title="Trades of the simulated account, plus any fills file you imported" />
         <span className="grow" />
         <button className="ghost" onClick={() => file.current?.click()} title="A trade-history CSV from an exchange or platform: columns for time, symbol, side, price, quantity and (optionally) fee. It stays on this computer.">
@@ -91,7 +92,9 @@ export default function JournalPanel({ p, update }: PanelProps) {
         </div>
       )}
       {journalStatus.error && <div className="pad err">{journalStatus.error}</div>}
-      {!all.length && view !== 'book' && view !== 'cal' ? (
+      {view === 'day' ? (
+        <JournalDay write={() => setView('trades')} />
+      ) : !all.length && view !== 'book' && view !== 'cal' ? (
         <div className="empty">No closed trades yet. Trades of the simulated account appear here when the position is flat again; you can also import a fills file.</div>
       ) : view === 'dash' ? (
         <Dashboard trades={trades} filters={filters} toggle={toggle} dims={dims} setDims={setDims} />
