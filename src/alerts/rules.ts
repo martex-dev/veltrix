@@ -6,6 +6,27 @@
  *  - message templates with ${…} keywords and ${multi} aggregation (Bookmap alert syntax)
  */
 
+/** "08:00-17:30" → minutes of the day [from, to]; a window may pass midnight ("22:00-02:00") */
+export function parseHours(s: string): [number, number] | null {
+  const m = /^\s*(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})\s*$/.exec(s);
+  if (!m) return null;
+  const [a, b, c, d] = m.slice(1).map(Number);
+  if (a > 24 || c > 24 || b > 59 || d > 59) return null;
+  const from = a * 60 + b,
+    to = c * 60 + d;
+  return from === to || from > 1440 || to > 1440 ? null : [from, to];
+}
+export const fmtHours = ([a, b]: [number, number]) => [a, b].map((m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`).join('–');
+/** is a rule active at time t? (hours in local time, the end not included) */
+export function activeAt(r: { hours?: [number, number]; until?: number }, t: number): boolean {
+  if (r.until !== undefined && t >= r.until) return false;
+  if (!r.hours) return true;
+  const d = new Date(t);
+  const m = d.getHours() * 60 + d.getMinutes();
+  const [a, b] = r.hours;
+  return a < b ? m >= a && m < b : m >= a || m < b;
+}
+
 export interface AlertLine {
   /** 'hline': price p1 at all times; 'ray': through (t1,p1)-(t2,p2), extended beyond t2, inactive before t1 */
   kind: 'hline' | 'ray';

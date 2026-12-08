@@ -6,7 +6,8 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 
 const hooks = vi.hoisted(() => ({ trade: new Set<any>(), mark: new Set<any>(), flow: new Set<any>(), tape: new Set<any>() }));
-vi.mock('../src/data/session', () => ({ sessionHooks: hooks, sessions: { acquire: async () => ({}), release: () => {} } }));
+const live = vi.hoisted(() => new Map<string, any>());
+vi.mock('../src/data/session', () => ({ sessionHooks: hooks, sessions: { get: (id: string) => live.get(id), acquire: async () => ({}), release: () => {} } }));
 vi.mock('../src/data/binance', () => ({ klines: async () => [] }));
 vi.mock('../src/ui/components/common', () => ({ useToasts: { getState: () => ({ push: () => {} }) } }));
 
@@ -25,6 +26,43 @@ const add = (r: any) => {
 const hitsOf = (id: string) => A.useAlerts.getState().hits.filter((h) => h.rule === id).map((h) => h.text);
 
 beforeEach(() => A.useAlerts.setState({ rules: [], hits: [] }));
+
+describe('alert orders and active hours', () => {
+  it('places the simulated order when it fires, and says so in the log', async () => {
+    const { paper } = await import('../src/paper/instance');
+    const { OrderBook } = await import('../src/engines/orderbook');
+    const book = new OrderBook(1);
+    book.loadSnapshot({ ts: 0, bids: [[99, 10]], asks: [[100, 10]] });
+    live.set('B:T', { id: 'B:T', book, now: () => 5, inst: { lotSize: 0.1, tickSize: 1 } });
+    const up = add({ symbol: 'B:T', kind: 'price-above', value: 100, trade: { side: 'buy', qty: 2 } });
+    trade('B:T', 1, 99, 1, 'buy');
+    trade('B:T', 2, 100, 1, 'buy');
+    expect(hitsOf(up)).toEqual(['price crossed above 100 (last 100) · SIM buy 2 filled @ 100']);
+    expect(paper.positions.get('B:T')!.qty).toBe(2);
+    const dn = add({ symbol: 'B:T', kind: 'price-below', value: 98, trade: { side: 'flat', qty: 0 } });
+    trade('B:T', 3, 98, 1, 'sell');
+    expect(hitsOf(dn)[0]).toContain('SIM position 2 closed');
+    expect(paper.positions.get('B:T')!.qty).toBe(0);
+    const off = add({ symbol: 'B:Q', kind: 'price-above', value: 100, trade: { side: 'buy', qty: 2 } });
+    trade('B:Q', 1, 99, 1, 'buy');
+    trade('B:Q', 2, 100, 1, 'buy');
+    expect(hitsOf(off)[0]).toContain('not placed');
+  });
+  it('stays quiet outside its hours and switches itself off at its end time', async () => {
+    const { activeAt, fmtHours, parseHours } = await import('../src/alerts/rules');
+    expect(parseHours('08:00-17:30')).toEqual([480, 1050]);
+    expect(fmtHours([480, 1050])).toBe('08:00–17:30');
+    for (const bad of ['', '8', '25:00-26:00', '10:00-10:00', '10:75-11:00']) expect(parseHours(bad)).toBeNull();
+    const at = (h: number, m = 0) => new Date(2026, 0, 5, h, m).getTime();
+    expect([at(7, 59), at(8), at(17, 29), at(17, 30)].map((t) => activeAt({ hours: [480, 1050] }, t))).toEqual([false, true, true, false]);
+    expect([at(23), at(1), at(3)].map((t) => activeAt({ hours: [1320, 120] }, t))).toEqual([true, true, false]);
+    const id = add({ symbol: 'B:U', kind: 'price-above', value: 100, until: 10 });
+    trade('B:U', 11, 99, 1, 'buy');
+    trade('B:U', 12, 100, 1, 'buy');
+    expect(hitsOf(id)).toEqual([]);
+    expect(A.useAlerts.getState().rules[0].enabled).toBe(false);
+  });
+});
 
 describe('alerts engine wiring', () => {
   it('price-above fires on the crossing trade only, then disables a one-shot rule', () => {

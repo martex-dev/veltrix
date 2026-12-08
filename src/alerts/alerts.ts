@@ -10,14 +10,16 @@
  */
 import { every } from '../core/clock';
 import { create } from 'zustand';
-import { sessionHooks } from '../data/session';
+import { sessionHooks, sessions } from '../data/session';
+import { paper } from '../paper/instance';
+import { isAggregate } from '../data/instruments';
 import { compile } from '../engines/formula';
 import { klines } from '../data/binance';
 import { klineSymbol } from '../data/instruments';
 import { keepOpen } from '../data/keepOpen';
 import { useToasts } from '../ui/components/common';
 import type { FlowEventKind } from '../engines/orderflow';
-import { BurstTracker, LargeTradeTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
+import { activeAt, BurstTracker, LargeTradeTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
 
 export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst' | 'large';
 
@@ -45,6 +47,13 @@ export interface AlertRule {
   template?: string;
   /** large: alert on whole tapes (one aggressive order) or on individual trade events */
   unit?: 'tape' | 'trade';
+  /** read the message aloud */
+  voice?: boolean;
+  /** order on the SIMULATED account when the alert fires; 'flat' closes the position */
+  trade?: { side: 'buy' | 'sell' | 'flat'; qty: number };
+  /** minutes of the (local) day between which the rule is active, and the time it ends */
+  hours?: [number, number];
+  until?: number;
 }
 
 export interface AlertHit {
@@ -106,7 +115,28 @@ export function beep(freq = 880, ms = 140) {
   }
 }
 
+/** the rule's simulated order; returns what happened, for the log */
+function tradeOn(r: AlertRule): string {
+  if (!r.trade) return '';
+  const s = sessions.get(r.symbol);
+  if (!s || isAggregate(r.symbol) || !s.book.ready) return ' · SIM order not placed: no order book';
+  const now = s.now();
+  if (r.trade.side === 'flat') {
+    const q = paper.positions.get(r.symbol)?.qty ?? 0;
+    paper.flatten(r.symbol, s.book, now);
+    return q ? ` · SIM position ${q} closed` : ' · SIM: no position to close';
+  }
+  const o = paper.enter({ symbol: r.symbol, side: r.trade.side, type: 'market', qty: r.trade.qty, reduceOnly: false, postOnly: false, tif: 'IOC' }, s.book, now, s.inst.lotSize);
+  return ` · SIM ${o.side} ${o.qty} ${o.status}${o.reason ? `: ${o.reason}` : ` @ ${+o.avgPx.toFixed(6)}`}`;
+}
+
 function fire(r: AlertRule, text: string, ts = Date.now()) {
+  if (!activeAt(r, ts)) {
+    if (r.until !== undefined && ts >= r.until) useAlerts.setState((st) => ({ rules: st.rules.map((x) => (x.id === r.id ? { ...x, enabled: false } : x)) }));
+    return;
+  }
+  text += tradeOn(r);
+  if (r.voice) speak(`${(r.symbol.split(':')[1] ?? r.symbol).replace(/USD[TC]?$/, '')}. ${text}`);
   const st = useAlerts.getState();
   const hit: AlertHit = { id: Math.random().toString(36).slice(2), rule: r.id, ts, symbol: r.symbol, text };
   useAlerts.setState({
@@ -121,6 +151,22 @@ export function notify(symbol: string, text: string, freq = 0) {
   const st = useAlerts.getState();
   useAlerts.setState({ hits: [...st.hits.slice(-299), { id: Math.random().toString(36).slice(2), rule: '', ts: Date.now(), symbol, text }] });
   announce(symbol, text, freq);
+}
+
+/** read a message aloud with the system's voice; a backlog older than a few messages is dropped */
+let spoken = 0;
+export function speak(text: string) {
+  try {
+    if (typeof speechSynthesis === 'undefined') return;
+    if (spoken > 3) (speechSynthesis.cancel(), (spoken = 0));
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en';
+    spoken++;
+    u.onend = u.onerror = () => (spoken = Math.max(0, spoken - 1));
+    speechSynthesis.speak(u);
+  } catch {
+    /* no voices */
+  }
 }
 
 function announce(symbol: string, text: string, freq: number) {
