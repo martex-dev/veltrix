@@ -7,6 +7,7 @@ import { useAlerts } from '../alerts/alerts';
 import { C, MONO, hline } from './canvas/draw';
 import { fmtPrice, fmtPx } from '../core/format';
 import { Badge, Num, useToasts } from './components/common';
+import { LADDER_BRACKET, ladderBracket } from '../paper/exits';
 import { useVersion } from './hooks';
 
 const toast = (text: string, bad = false) => useToasts.getState().push(text, bad ? 'var(--sell)' : 'var(--acc)');
@@ -17,7 +18,7 @@ const spec = (s: MarketSession, qty: number, o: Partial<OrderSpec>): OrderSpec =
 function tradable(s: MarketSession | null): s is MarketSession {
   if (!s) return false;
   if (isAggregate(s.id)) toast('Multibook is an aggregate of several venues: pick a single venue to trade.', true);
-  else if (!s.book.ready) toast('No order book yet: the order was not placed.', true);
+  else if (!s.book.ready && !(s.kind === 'replay' && isFinite(paper.last(s.id)))) toast('No order book yet: the order was not placed.', true);
   else return true;
   return false;
 }
@@ -81,6 +82,67 @@ export function TradeBar({ s, qty, setQty, after }: { s: MarketSession | null; q
       <button title="Close the position and open the same size the other way" onClick={go((x) => paper.reverse(x.id, x.book, x.now()))}>Reverse</button>
       <button title="Move the position's stops to its average price" onClick={go(breakEven)}>Breakeven</button>
       <button onClick={go((x) => paper.cancelAll(x.now(), x.id))}>Cancel all</button>
+    </div>
+  );
+}
+
+/** what trading from the ladder needs, small enough for a narrow DOM: market orders, position buttons and an OCO bracket in ticks */
+export function LadderTrade({ s, qty, setQty, after }: { s: MarketSession | null; qty: number; setQty: (q: number) => void; after?: () => void }) {
+  useVersion(() => paper.version, 400);
+  const go = (f: (s: MarketSession) => void) => () => {
+    if (s) f(s);
+    after?.();
+  };
+  const own = paper.strategies.find((x) => x.name === LADDER_BRACKET)?.steps[0];
+  // first time: 0.1 % of price for the stop, twice that for the target
+  const px = s && (s.book.ready ? s.book.mid() : paper.last(s.id));
+  const auto = s && px && isFinite(px) ? Math.max(5, Math.round((px * 0.001) / s.inst.tickSize)) : 50;
+  const stop = own?.stop ?? auto,
+    target = own?.target ?? auto * 2;
+  const on = paper.exitOn === LADDER_BRACKET;
+  const set = (st: number, tg: number, name = LADDER_BRACKET) => {
+    paper.strategies = ladderBracket(paper.strategies, st, tg);
+    paper.exitOn = name;
+    paper.configChanged();
+    after?.();
+  };
+  const pos = s ? (paper.positions.get(s.id)?.qty ?? 0) : 0;
+  const money = (ticks: number) => (s ? fmtPrice(ticks * s.inst.tickSize, s.inst.tickSize) : '');
+  return (
+    <div className="ladder-trade" role="group" aria-label="Simulated trading">
+      <button className="buy" onClick={go((x) => enter(x, qty, { side: 'buy', tif: 'IOC' }))}>Buy mkt</button>
+      <button className="sell" onClick={go((x) => enter(x, qty, { side: 'sell', tif: 'IOC' }))}>Sell mkt</button>
+      <button title="Move the position's stops to its average price" disabled={!pos} onClick={go(breakEven)}>Breakeven</button>
+      <button title="Close the position at the market and cancel every order of this market" disabled={!pos && !(s && liveOrders(s.id).length)} onClick={go((x) => paper.flatten(x.id, x.book, x.now()))}>Flatten</button>
+      <button title="Close the position and open the same size the other way" disabled={!pos} onClick={go((x) => paper.reverse(x.id, x.book, x.now()))}>Reverse</button>
+      <button title="Cancel every order of this market" onClick={go((x) => paper.cancelAll(x.now(), x.id))}>Cancel</button>
+      <label>
+        qty <Num value={qty} min={0} step={0.001} w={58} onChange={setQty} title="Quantity of each order" />
+      </label>
+      <label title="Added to every new entry: a stop and a target, each cancels the other (OCO)">
+        OCO{' '}
+        <select value={paper.exitOn} onChange={(e) => (e.target.value === LADDER_BRACKET ? set(stop, target) : ((paper.exitOn = e.target.value), paper.configChanged(), after?.()))}>
+          <option value="">none</option>
+          <option value={LADDER_BRACKET}>bracket, ticks</option>
+          {paper.strategies.filter((x) => x.name !== LADDER_BRACKET).map((x) => (
+            <option key={x.name}>{x.name}</option>
+          ))}
+        </select>
+      </label>
+      {on && (
+        <>
+          <label title={`Stop ${stop} ticks from the entry (${money(stop)})`}>
+            stop <Num value={stop} min={0} w={52} onChange={(v) => set(v, target)} />
+          </label>
+          <label title={`Target ${target} ticks from the entry (${money(target)})`}>
+            target <Num value={target} min={0} w={52} onChange={(v) => set(stop, v)} />
+          </label>
+        </>
+      )}
+      {pos !== 0 && paper.exitOn && (
+        <button title="Add the chosen stop and target to the position held now" onClick={go((x) => { const st = paper.activeExit(); if (st) paper.attach(x.id, st, 'entry', x.inst.tickSize, x.now()); })}>Attach</button>
+      )}
+      <Badge kind="simulated" title="Orders go to the simulated account only" />
     </div>
   );
 }

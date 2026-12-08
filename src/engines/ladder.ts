@@ -30,7 +30,16 @@ export function ordersInRow<T extends { price?: number; stopPx?: number }>(order
   });
 }
 
-const COLUMN_RANK = ['price', 'bid', 'ask', 'orders', 'curBid', 'curAsk', 'profile'];
+/** resting size on the first levels of each side, and the bids' share of it */
+export function bookBalance(bids: [number, number][], asks: [number, number][]): { bid: number; ask: number; share: number } {
+  let bid = 0,
+    ask = 0;
+  for (const [, q] of bids) bid += q;
+  for (const [, q] of asks) ask += q;
+  return { bid, ask, share: bid + ask > 0 ? bid / (bid + ask) : 0.5 };
+}
+
+const COLUMN_RANK = ['price', 'bid', 'ask', 'orders', 'curBid', 'curAsk', 'psBid', 'psAsk', 'profile'];
 /** the columns that fit into `width`, in their order: prices and book first, then recent trades, then the rest */
 export function fitColumns(cols: string[], widthOf: (k: string) => number, width: number): string[] {
   const rank = (k: string) => (COLUMN_RANK.includes(k) ? COLUMN_RANK.indexOf(k) : 100);

@@ -6,10 +6,11 @@ import type { PanelProps } from './registry';
 import { useCanvas, useLinkedCrosshair, useRaf, useSession, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, clear } from '../canvas/draw';
 import { fmtPrice } from '../../core/format';
-import { Badge, Check, Num, SymbolPicker, DataTable, Tools } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, DataTable, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { paper } from '../../paper/instance';
-import { TradeBar } from '../trade';
+import { LadderTrade } from '../trade';
+import { bookBalance } from '../../engines/ladder';
 import { orderBookImbalance } from '../../engines/orderflow';
 
 /** DOM column catalogue (Sierra Chart Trading DOM / Jigsaw Depth & Sales / MotiveWave DOM) */
@@ -39,7 +40,7 @@ export const DOM_COLUMNS: Record<string, { label: string; title: string; w: numb
   vpd: { label: 'VPD', title: 'DOM Pro split profile delta (VPB − VPS) since the last range reset', w: 50 },
   piq: { label: 'PIQ', title: 'Position in queue of your simulated limit orders: displayed size still ahead of them (MBP queue model)', w: 50 },
 };
-const DEFAULT_COLS = ['orders', 'snapBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'snapAsk', 'ltq', 'profile'];
+const DEFAULT_COLS = ['orders', 'psBid', 'curBid', 'bid', 'price', 'ask', 'curAsk', 'psAsk', 'profile'];
 
 function fq(v: number) {
   const a = Math.abs(v);
@@ -68,7 +69,10 @@ export default function DomPanel({ p, update }: PanelProps) {
   const [rangeTicks, setRangeTicks] = useSetting(st, update, 'rangeTicks', 0); // DOM Pro split profile range reset (0 = session)
   const [showTable, setShowTable] = useSetting(st, update, 'table', false);
   // DOM Pro execution helpers (simulated): limit orders N ticks further from the market than the click; one order per side/type
-  const [bar, setBar] = useSetting(st, update, 'bar', false);
+  const [bar, setBar] = useSetting(st, update, 'bar', true);
+  const [balN, setBalN] = useSetting(st, update, 'balN', 10); // levels per side in the balance bar, 0 = off
+  const balH = balN > 0 ? 20 : 0;
+  const footH = (meters: boolean) => (meters ? 66 : 30) + balH;
   const [clickOff, setClickOff] = useSetting(st, update, 'clickOff', 0);
   const [oneClickMove, setOneClickMove] = useSetting(st, update, 'oneClickMove', false);
   useVersion(() => (showTable ? Math.floor(Date.now() / 1000) : 0), 1000);
@@ -134,8 +138,8 @@ export default function DomPanel({ p, update }: PanelProps) {
     }
     const tick = s.inst.tickSize;
     const headH = 18,
-      footH = meters ? 66 : 30;
-    const bodyH = h - headH - footH;
+      footAll = footH(meters);
+    const bodyH = h - headH - footAll;
     const nRows = Math.floor(bodyH / rowH);
     const b = s.book,
       d = s.dom;
@@ -452,9 +456,34 @@ export default function DomPanel({ p, update }: PanelProps) {
       }
     }
     // footer stats
-    const fy = h - footH;
+    const fy = h - footAll + balH;
     ctx.fillStyle = C.bg2;
-    ctx.fillRect(0, fy, w, footH);
+    ctx.fillRect(0, h - footAll, w, footAll);
+    if (balH) {
+      // all that rests on the first N price levels: bids from the left, asks from the right
+      const q = bookBalance(b.top(1, balN), b.top(-1, balN));
+      const y = h - footAll + 2,
+        x1 = q.share * w;
+      ctx.fillStyle = C.buyA(0.5);
+      ctx.fillRect(0, y, x1, balH - 4);
+      ctx.fillStyle = C.sellA(0.5);
+      ctx.fillRect(x1, y, w - x1, balH - 4);
+      ctx.fillStyle = '#d6dbe3';
+      ctx.fillRect(w / 2, y, 1, balH - 4);
+      ctx.font = `600 10px ${MONO}`;
+      ctx.textBaseline = 'middle';
+      const ty = y + (balH - 4) / 2 + 0.5,
+        tell = w > 190;
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${tell ? 'Bid ' : ''}${fq(q.bid)}  ${Math.round(q.share * 100)}%`, 6, ty);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round((1 - q.share) * 100)}%  ${fq(q.ask)}${tell ? ' Ask' : ''}`, w - 6, ty);
+      if (w > 300) {
+        ctx.textAlign = 'center';
+        ctx.fillText(`top ${balN}`, w / 2, ty);
+      }
+    }
     const bd = b.depthWithin(1, 20 * group),
       ad = b.depthWithin(-1, 20 * group);
     const obi = orderBookImbalance(b, 25, 10);
@@ -527,7 +556,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     const ci = canvas.get();
     if (!ci || !s) return null;
     const headH = 18;
-    const nRows = Math.floor((ci.h - headH - (meters ? 66 : 30)) / rowH);
+    const nRows = Math.floor((ci.h - headH - footH(meters)) / rowH);
     const i = Math.floor((y - headH) / rowH);
     if (i < 0 || i >= nRows) return null;
     const topRow = view.current.center + Math.floor(nRows / 2) * group + view.current.scroll * group;
@@ -541,7 +570,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     const r = rowAt(e.nativeEvent.offsetY);
     const c = colAt(e.nativeEvent.offsetX);
     if (r === null || !c) return;
-    const now = Date.now();
+    const now = s.now();
     const best = s.book;
     const base = { symbol: s.id, qty, reduceOnly: false, postOnly: false, tif: 'GTC' as const };
     const px = (pi: number) => +(pi * s.inst.tickSize).toFixed(10);
@@ -569,8 +598,9 @@ export default function DomPanel({ p, update }: PanelProps) {
       <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={s?.kind === 'replay' ? 'replay' : 'live'} />
+        <Seg value={group} options={[1, 2, 5, 10]} labels={{ 1: '1×', 2: '2×', 5: '5×', 10: '10×' }} onChange={(v) => ((view.current.center = NaN), setGroup(v))} label="Ticks per row" />
         <label title="Ladder compression: ticks per row">
-          ×tick <Num value={group} min={1} w={46} onChange={(v) => setGroup(Math.max(1, Math.round(v)))} />
+          ticks <Num value={group} min={1} w={46} onChange={(v) => setGroup(Math.max(1, Math.round(v)))} />
         </label>
         <label title="Pulling/stacking window (s)">
           P/S <Num value={psWin} min={1} w={44} onChange={setPsWin} />s
@@ -594,11 +624,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         </label>
         <Check v={oneClickMove} set={setOneClickMove} label="1-click move" title="DOM Pro single-click move: at most one working order per side and type — a new click moves it (cancel + replace)" />
         <span className="sep" />
-        <label title="Order quantity for click-trading (SIMULATED)">
-          qty <Num value={qty} min={0} step={0.001} w={60} onChange={setQty} />
-        </label>
-        <Badge kind="simulated" title="Click-trading routes to the PAPER engine only" />
-        <Check v={bar} set={setBar} label="trade bar" title="Exit strategy and one-click buttons" />
+        <Check v={bar} set={setBar} label="trade buttons" title="Market orders, breakeven, flatten, quantity and OCO bracket above the ladder. Clicking the bids or asks of the ladder places an order there. All simulated." />
         {s?.feed?.setMbo && (
           <button className={mboOn ? 'on' : ''} onClick={() => (s.feed!.setMbo!(!mboOn), setMboOn(!mboOn))} title="Poll the Coinbase market-by-order book (every resting order) every 20 s for the #Ord and MaxOrd columns. About 6 MB per poll for BTC-USD.">
             MBO {mboOn ? 'on' : 'off'}
@@ -626,7 +652,7 @@ export default function DomPanel({ p, update }: PanelProps) {
           ⊙
         </button>
       </Tools>
-      {bar && <TradeBar s={s} qty={qty} setQty={setQty} after={poke} />}
+      {bar && !isAggregate(symbol) && <LadderTrade s={s} qty={qty} setQty={setQty} after={poke} />}
       {showCfg && (
         <div className="ptools">
           {Object.entries(DOM_COLUMNS).map(([k, c]) => (
@@ -654,6 +680,9 @@ export default function DomPanel({ p, update }: PanelProps) {
           <label title="Jigsaw Clear Trades Timer: a price that returns within this time keeps its current trades">
             clear <Num value={clearMs} min={0} step={500} w={58} onChange={setClearMs} />
             ms
+          </label>
+          <label title="Bar under the ladder: resting size on this many price levels of each side (0 = off)">
+            balance, top <Num value={balN} min={0} max={500} w={46} onChange={(v) => setBalN(Math.max(0, Math.round(v)))} />
           </label>
           <Check v={meters} set={setMeters} label="power meters" />
           <label title="Levels used by the depth and snapshot meters">

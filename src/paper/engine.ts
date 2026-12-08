@@ -393,6 +393,13 @@ export class PaperEngine {
   }
 
   private execMarket(o: PaperOrder, book: OrderBook | null, now: number, limitPx?: number) {
+    const seen = this.lastPx.get(o.symbol);
+    if ((!book || !book.ready) && o.symbol.startsWith('REPLAY:') && seen !== undefined && (limitPx === undefined || (o.side === 'buy' ? seen <= limitPx : seen >= limitPx))) {
+      // a replay of historical trades has no order book: the whole order fills at the last trade
+      this.note(now, 'info', `#${o.id} filled at the last trade (this replay has no order book)`);
+      this.fill(o, o.qty - o.filled, seen, 'taker', now);
+      return;
+    }
     if (!book || !book.ready) {
       o.status = 'rejected';
       o.reason = 'no order book (cannot simulate fill)';

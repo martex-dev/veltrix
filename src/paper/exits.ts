@@ -47,6 +47,13 @@ export const DEFAULT_EXITS: ExitStrategy[] = [
   { name: 'Bracket 3', unit: 'percent', steps: [step(34, 0.5, 0.5), step(33, 0.5, 1), step(33, 0.5, 2)], breakeven: 0, breakevenPlus: 0, breakevenOnTarget: true, risk: none },
 ];
 
+/** the bracket set on the DOM ladder: one stop and one target, each cancels the other */
+export const LADDER_BRACKET = 'Ladder bracket';
+export function ladderBracket(list: ExitStrategy[], stop: number, target: number): ExitStrategy[] {
+  const x: ExitStrategy = { name: LADDER_BRACKET, unit: 'ticks', steps: [step(100, Math.max(0, Math.round(stop)), Math.max(0, Math.round(target)))], breakeven: 0, breakevenPlus: 0, breakevenOnTarget: false, risk: none };
+  return list.some((s) => s.name === LADDER_BRACKET) ? list.map((s) => (s.name === LADDER_BRACKET ? x : s)) : [...list, x];
+}
+
 /** a distance in price units, rounded to whole ticks (at least one) */
 export function distance(unit: ExitStrategy['unit'], v: number, base: number, tick: number): number {
   if (!(v > 0)) return 0;
