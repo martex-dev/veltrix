@@ -187,6 +187,15 @@ Resting sizes span four orders of magnitude; the old power curve up to the 97th 
 ## D62 — New default workspace for existing users (session 19)
 The saved state carries a revision. Below 2, the Flow Desk is added once in front of the user's workspaces, whose layouts stay; heatmap settings that only repeat the former defaults are dropped so that the new look applies. Closing the Flow Desk keeps it closed.
 
+## D63 — Long profiles come from candles and say so (session 20)
+Trades are loaded for about twenty minutes. Profiles and VWAPs reaching further back are built from candles, each candle's volume spread evenly over its range, and the panel names that source. TPO needs only highs and lows, so it is exact to the candle. "RTH" means the US cash session (09:30–16:00 New York, following daylight saving); crypto itself never closes.
+
+## D64 — Sharing the bar size is opt-in per panel (session 20)
+Symbol and crosshair follow the link group in every window. The bar size follows only where "sync" is on, because the Flow Desk deliberately shows different bar sizes side by side.
+
+## D65 — Exchange requests are served in order, history last (session 20)
+Binance allows a weight per minute. Light requests used to overtake heavy ones, so with many panels open the 24-hour tickers could wait for minutes behind trade history. The limiter is now a queue, and loading history yields to everything else.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

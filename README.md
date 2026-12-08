@@ -13,7 +13,7 @@ npm run desktop    # build + open the Electron desktop app
 npm run package    # build + portable desktop folder: release/Veltrix-<os>-<arch>/ (run Veltrix.exe)
 npm run package:zip # … plus a single .zip of it for sharing
 npm run e2e        # 15 end-to-end checks on the real desktop app (add `-- --packaged` for the portable build)
-npm test           # 628 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
+npm test           # 668 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```
@@ -24,7 +24,7 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 
 | Area | Panels (command mnemonics) | Highlights |
 |---|---|---|
-| **Order flow** | `HM` heatmap · `FP` footprint · `DOM` ladder · `QR` time & sales · `OF` dashboard · `VAP` volume profile/TPO · `GAUGE` speed gauges · `MSTAT` market statistics · `DOMP` DOM power · `MBOL` MBO lens | L2 history heatmap with bubbles, anchored VWAPs, a second instrument and an events list; footprint with 11 bar types, 62 per-bar statistics, imbalances, auction gaps, unfinished auctions, naked POCs, absorption/exhaustion heuristics; DOM with pulling/stacking net of fills and click-trading (SIM); reconstructed tape & pace; iceberg/sweep/pulled-liquidity events |
+| **Order flow** | `HM` heatmap · `FP` footprint · `DOM` ladder · `QR` time & sales · `TICK` trades against the quote · `OF` dashboard · `VAP` volume profile/TPO · `GAUGE` speed gauges · `MSTAT` market statistics · `DOMP` DOM power · `MBOL` MBO lens | L2 history heatmap with bubbles, anchored VWAPs, a second instrument and an events list; footprint with 11 bar types, 62 per-bar statistics, imbalances, auction gaps, unfinished auctions, naked POCs, absorption/exhaustion heuristics; DOM with pulling/stacking net of fills and click-trading (SIM); reconstructed tape & pace; iceberg/sweep/pulled-liquidity events |
 | **Charts** | `GP` | Candles, OHLC, line, area, Heikin-Ashi, Renko, P&F, Kagi, line break; 142 studies and custom VFL formulas; nearly 40 drawing tools with snapping; harmonic and Elliott patterns; important levels and confluence zones; trading from the chart (SIM) |
 | **Options** | `OMON` `OVDV` `GEX` `OFLOW` `OSB` `HIVG` `SKEW` `OVME` `CONE` | Deribit chain with Black-76 Greeks (incl. vanna/charm), smile/term/surface/25Δ RR-BF, DVOL IV rank, GEX/DEX/vanna/charm with **explicit dealer assumptions**, live options flow with unusual scoring, multi-leg payoff & scenarios, max pain, P/C, option calculator, volatility cone and the distribution option prices imply |
 | **Derivatives** | `DERIV` `FUND` `LIQ` | Funding, OI, long/short, taker ratio, basis, liquidations (sampled), Binance/Bybit/OKX comparison |
@@ -40,7 +40,7 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 - **Palette**: `Ctrl+K` / `F1` — functions, instruments, workspaces, recents, favourites (★).
 - **Workspaces**: Flow Desk, Order Flow, Options, Quant, Terminal, Execution, Replay, Multibook presets; `Alt+1…9`; export/import JSON.
 - **Docking**: drag a tab to a panel edge (split) or centre (stack); drag gutters to resize; right-click a tab → **Pop out** (multi-monitor).
-- **Link groups**: the coloured square on a tab cycles its link group; linked panels share instrument and crosshair. Group 4 (pink) follows the replay.
+- **Link groups**: the coloured square on a tab cycles its link group; linked panels share instrument and crosshair, also across pop-out windows; panels with “sync” on share the bar size too. Group 4 (pink) follows the replay.
 
 ## Project documents
 [ARCHITECTURE](ARCHITECTURE.md) · [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) · [FEATURE_REGISTRY](FEATURE_REGISTRY.md) · [DATA_SOURCES](DATA_SOURCES.md) · [DECISIONS](DECISIONS.md) · [TESTING](TESTING.md) · [ROADMAP](ROADMAP.md) · [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) · [research/](research/)

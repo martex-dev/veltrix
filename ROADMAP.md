@@ -107,6 +107,12 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Footprint: semantic zoom, context behind the bars, order book on the price axis, row grouping, CVD pane, hover box.
 - ✅ Charcoal theme, one-row toolbars, price highlighted across panels, Flow Desk workspace.
 
+## Done in session 20
+- ✅ The user's order-flow checklist gone through item by item; what was missing was added:
+- ✅ Tick chart against bid and ask, trades outside the quote on the tape, best quotes recorded for replay.
+- ✅ Session, RTH/ETH, week and multi-day profiles with naked POCs, TPO side by side, VWAP to ±3σ, anchoring from swings and events.
+- ✅ Order buttons and balance bar on the ladder, CVD divergences with alerts, stacked-imbalance zones, linking across windows, script alerts and arrays.
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.

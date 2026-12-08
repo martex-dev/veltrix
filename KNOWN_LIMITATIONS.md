@@ -51,6 +51,8 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Swing profiles | Zig-zag runs on the trades loaded in the session; a swing older than the backfill cannot be found. |
 | Trade Impact | Coinbase only (order ids); large-order classes require DOM › MBO polling. |
 | MBO Lens | Coinbase only; snapshots every 20 s, so order ages and cancellations have that resolution; order-change and bot-remover filters (need streaming MBO) not implemented. |
+| Session profiles | Beyond the loaded trades (about 20 minutes) volume profiles and VWAP are estimated from candles. US holidays are not known to the RTH sessions. |
+| Chart events | The calendar covers the current week only; news only what the feeds still list. |
 | Trading statistics | MAE/MFE only for positions whose whole life lies within the trades loaded in this session. |
 | Order automation | No VWAP/TWAP orders; resize-on-scale-out only shrinks exits (it never grows them when you add). Simulated account only. |
 | Large Trades Alert | Tapes are observed (taker ids) only on Coinbase; elsewhere reconstructed from side + matching timestamp, so two takers matched in the same millisecond merge. |
