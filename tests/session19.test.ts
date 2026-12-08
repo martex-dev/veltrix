@@ -38,7 +38,7 @@ describe('price rows, magnet, label spacing', () => {
     expect(baseRow(47_700, 0.1) * 0.1).toBe(2);
     expect(baseRow(0.5, 0.001)).toBe(1);
     expect(baseRow(NaN, 0.1)).toBe(1);
-    expect(ROW_STEPS).toEqual([1, 2, 4, 10]);
+    expect(ROW_STEPS).toEqual([1, 2, 5, 10]);
   });
   it('the magnet takes the nearest level within reach', () => {
     const l = [{ y: 100, label: 'POC' }, { y: 104, label: 'VWAP' }];
@@ -163,7 +163,7 @@ describe('Flow Desk', () => {
     expect(PRESETS[0]).toBe('Flow Desk');
     const w = preset('Flow Desk');
     const cols = (w.root as any).children.map((c: any) => JSON.stringify(c).match(/p[^"]*/g) && c.children.flatMap((t: any) => t.panels.map((id: string) => w.panels[id].type)));
-    expect(cols).toEqual([['chart', 'profile', 'ofstats'], ['footprint', 'heatmap'], ['tape', 'dom', 'paper', 'alerts']]);
+    expect(cols).toEqual([['chart', 'profile', 'ofstats'], ['footprint', 'heatmap', 'tick'], ['tape', 'dom', 'paper', 'alerts']]);
     expect(Object.values(w.panels).filter((p) => p.link !== 1).map((p) => p.type)).toEqual(['alerts']);
   });
   it('existing workspaces get it once, in front, and keep everything else', () => {
