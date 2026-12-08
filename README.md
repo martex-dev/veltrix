@@ -13,7 +13,7 @@ npm run desktop    # build + open the Electron desktop app
 npm run package    # build + portable desktop folder: release/Veltrix-<os>-<arch>/ (run Veltrix.exe)
 npm run package:zip # … plus a single .zip of it for sharing
 npm run e2e        # 15 end-to-end checks on the real desktop app (add `-- --packaged` for the portable build)
-npm test           # 610 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
+npm test           # 628 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```
@@ -38,7 +38,7 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 ### Navigation
 - **Command line** (`/` to focus): `FP`, `ETHUSDT FP`, `OMON ETH`, `SOL` (sets link group 1), `HELP`.
 - **Palette**: `Ctrl+K` / `F1` — functions, instruments, workspaces, recents, favourites (★).
-- **Workspaces**: Order Flow, Options, Quant, Terminal, Execution, Replay, Multibook presets; `Alt+1…9`; export/import JSON.
+- **Workspaces**: Flow Desk, Order Flow, Options, Quant, Terminal, Execution, Replay, Multibook presets; `Alt+1…9`; export/import JSON.
 - **Docking**: drag a tab to a panel edge (split) or centre (stack); drag gutters to resize; right-click a tab → **Pop out** (multi-monitor).
 - **Link groups**: the coloured square on a tab cycles its link group; linked panels share instrument and crosshair. Group 4 (pink) follows the replay.
 

@@ -5,7 +5,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 ## Data limitations (external)
 | Limitation | Effect | Status |
 |---|---|---|
-| No free historical L2 order-book data | Heatmap/DOM history exists only from when Veltrix connected or from local recordings. The pre-connect region is hatched "NO ORDER-BOOK HISTORY". Historical replays from REST are **trades only**. | Permanent for free data |
+| No free historical L2 order-book data | Heatmap/DOM history exists only from when Veltrix connected or from local recordings. The time before that is left plain and marked "order book recorded from here". Historical replays from REST are **trades only**. | Permanent for free data |
 | Binance/Bybit/OKX publish MBP (L2), not MBO (L3) | No per-order queue positions or MBO iceberg detection on those venues; iceberg detection is an MBP heuristic. OKX does publish order counts per level. | Coinbase: public REST L3 snapshots polled (largest order & counts per level); its L3 WebSocket requires auth |
 | Binance `forceOrder` is sampled (≤ 1 per symbol per second) | Liquidation totals are a lower bound (labelled in UI). | Permanent |
 | Binance `futures/data` endpoints retain 30 days | OI, long/short and taker-ratio history limited to 30 d. | Permanent |
@@ -32,6 +32,8 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Patterns | Harmonic and Elliott tolerances and the confluence arithmetic are Veltrix's own; the vendors do not publish theirs. A pattern describes the past. |
 | Spreadsheet | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
 | Scripts | JavaScript only, book ten times a second with 20 levels, 500 past bars. The sandbox (worker, no network) guards against accidents; still run only code you understand. |
+| Footprint context | Session profile, VWAP and candles before the first loaded trade come from one-minute candles; the profile spreads each minute's volume over its range. |
+| Heatmap walls | A wall's age counts from when Veltrix first saw it. |
 | Heatmap events list | Book changes are net per sample, so an order placed and pulled between two samples is not seen. |
 | Footprint colouring | All 20 Sierra method names are available, but their formulas are Veltrix interpretations (Sierra documents names only); Sierra's multi-step gradients and per-method threshold inputs are reduced to one threshold. |
 | DeepCharts-style indicators | Dynamic POC, Divergence Detector, Stop Spotter and Imbalance Rejector are re-implementations from the public descriptions; exact vendor formulas are unpublished. Stop Spotter thresholds are fixed defaults in the UI. |

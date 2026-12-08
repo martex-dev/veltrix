@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 610 tests in 51 files (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 15 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 628 tests in 52 files (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 15 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -38,6 +38,7 @@
 | `session13.test.ts` (6) | Large-trade tracker (tape vs trade, idle flush), volatility regime percentile, block-trade auto threshold, workspace import normalisation | Hand calculations |
 | `tradeStats.test.ts` (2) | Flat-to-flat positions incl. scale-in/out and a flip (fee split), MAE/MFE and post-trade excursions, scratch counting, unknown excursions without price data | Hand calculations |
 | `mboLens.test.ts` (4) | Per-price order count/size/average, size-range and order-age filters before transforms, row grouping, cancelled-book window, size distribution | Hand calculations |
+| `session19.test.ts` (18) | Semantic zoom levels, price rows, magnet, label spacing, walls, log colours, mark decluttering, session context, narrow ladder, Flow Desk upgrade | Hand calculations |
 | `coverage.test.ts` (6) | Heatmap palettes, near/far liquidity sentiment, liquidity pulled vs added (executions excluded), REST rate limiter refill, perp funding signs, HVN/LVN on a two-hump profile | Hand calculations |
 | `commands.test.ts` (7) | Symbol resolution, `SYMBOL`, `SYMBOL FN`, `FN CUR`, errors, recents; docking move/close in the layout tree | — |
 
@@ -68,6 +69,12 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Session 19 (2026-12-08)
+628 unit tests in 52 files; end-to-end **15/15 on the packaged build** (the dev Electron run was not repeated).
+
+Live on BINANCEF:BTCUSDT in the browser pane: the three zoom levels; hover on the footprint and on the heatmap highlights the price in chart, footprint, ladder, profile and heatmap; a simulated buy limit placed by a click in the footprint's bid column appeared on chart, footprint and heatmap and was cancelled; heatmap settings, price zoom, panning and double-click reset; saved workspaces upgraded to the Flow Desk.
+Render cost after 60 s: Flow Desk 21 % busy (heatmap 50 ms/s, footprint 30 ms/s), Order Flow 21 %. Not measured after longer runs.
 
 ## Session 18 (2026-12-08)
 610 unit tests in 51 files; end-to-end **15/15 on both the dev Electron and the packaged build**. New checks: every panel type opens (50), the spreadsheet reads live prices, a script runs in its worker.

@@ -178,6 +178,15 @@ Formulas never wait for the network: a market function returns what is cached an
 ## D59 — Scripts run in a worker and start by hand (session 18)
 No network, no imports, no code built from text; a script that stops answering is ended. Scripts never start by themselves after a restart, and simulated orders need a separate tick.
 
+## D60 — The footprint chooses its detail by the pixels it has (session 19)
+One function (`lod`, ui/canvas/lod.ts) turns bar width and row height into the opacity of candles, histograms and numbers, so levels fade instead of switching. The 1×/2×/4×/10× buttons multiply an automatic base row of about 0.004 % of price ($2 for BTC), because one exchange tick ($0.10) would be unreadable. Context (session profile, VWAP, previous day) comes from one-minute candles: trades are loaded for about twenty minutes only.
+
+## D61 — Heatmap colours are logarithmic between two percentiles (session 19)
+Resting sizes span four orders of magnitude; the old power curve up to the 97th percentile painted everything mid-blue. Colours now run on a log scale from the 40th to the 99.2th percentile of what is on screen. The limits ease towards a new measurement so the picture does not flicker, and jump only when more than three times off. Saturated colours are kept for anomalies (imbalances, icebergs, absorption, outsized trades).
+
+## D62 — New default workspace for existing users (session 19)
+The saved state carries a revision. Below 2, the Flow Desk is added once in front of the user's workspaces, whose layouts stay; heatmap settings that only repeat the former defaults are dropped so that the new look applies. Closing the Flow Desk keeps it closed.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 

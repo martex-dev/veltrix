@@ -102,6 +102,11 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Trading from chart, heatmap and ladder; exit strategies; journal; alerts that place simulated orders.
 - ✅ Spreadsheet with live formulas (SHEET) and JavaScript scripts (SCRIPT).
 
+## Done in session 19
+- ✅ Heatmap redone: log colours, walls with age, calmer bubbles and marks, hover read-out, automatic time and price range, zoom at the pointer.
+- ✅ Footprint: semantic zoom, context behind the bars, order book on the price axis, row grouping, CVD pane, hover box.
+- ✅ Charcoal theme, one-row toolbars, price highlighted across panels, Flow Desk workspace.
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.
