@@ -113,10 +113,14 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Session, RTH/ETH, week and multi-day profiles with naked POCs, TPO side by side, VWAP to ±3σ, anchoring from swings and events.
 - ✅ Order buttons and balance bar on the ladder, CVD divergences with alerts, stacked-imbalance zones, linking across windows, script alerts and arrays.
 
+## Done in session 21
+- ✅ Windows installer with desktop icon and automatic updates, published on GitHub.
+- ✅ Layouts, simulated account and recordings survive a restart of the desktop app (it used a new address each time).
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.
-2. **Installer** and code signing (needs a download and a certificate).
+2. **Code signing** of the installer (needs a certificate).
 
 ## Out of reach
 - Unpublished vendor logic: Deep Wall, V-Tracker, Deep-M Effort.

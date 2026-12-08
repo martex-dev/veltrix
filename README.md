@@ -4,16 +4,27 @@ A professional crypto **order-flow, derivatives and quantitative-research workst
 
 > Everything runs locally, in the browser or as a Windows desktop app. No exchange API keys. No paid data. Every number on screen carries its provenance: live, historical, reconstructed, calculated, estimated, simulated, replay or unavailable.
 
-## Quick start
+![Veltrix: chart, footprint, heatmap, tape and simulated trading on live data](docs/screenshot.png)
+
+## Download
+
+**[Download Veltrix for Windows](https://github.com/martex-dev/veltrix/releases/latest/download/Veltrix-Setup.exe)** (64-bit, about 110 MB)
+
+Run the file: Veltrix installs for your user without administrator rights, puts an icon on the desktop and opens. It looks for new versions by itself, downloads them in the background and installs them when you close it.
+
+The installer is not code-signed, so Windows may show "Windows protected your PC" the first time: choose *More info*, then *Run anyway*. All trading in Veltrix is simulated. What changed in each version: [CHANGELOG](CHANGELOG.md).
+
+## Build it yourself
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 npm run desktop    # build + open the Electron desktop app
+npm run installer  # Windows installer: release/installer/Veltrix-Setup.exe
 npm run package    # build + portable desktop folder: release/Veltrix-<os>-<arch>/ (run Veltrix.exe)
 npm run package:zip # … plus a single .zip of it for sharing
 npm run e2e        # 15 end-to-end checks on the real desktop app (add `-- --packaged` for the portable build)
-npm test           # 668 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
+npm test           # 671 tests (engines, options, quant, replay determinism, venues, backtests, studies, spreadsheet, scripts, perf)
 npm run build      # typecheck + production bundle
 npm run registry   # regenerate FEATURE_REGISTRY.md + research/COMPETITIVE_FEATURE_MATRIX.md
 ```
@@ -43,6 +54,6 @@ Requires Node ≥ 23.6 (uses native TypeScript stripping for the registry script
 - **Link groups**: the coloured square on a tab cycles its link group; linked panels share instrument and crosshair, also across pop-out windows; panels with “sync” on share the bar size too. Group 4 (pink) follows the replay.
 
 ## Project documents
-[ARCHITECTURE](ARCHITECTURE.md) · [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) · [FEATURE_REGISTRY](FEATURE_REGISTRY.md) · [DATA_SOURCES](DATA_SOURCES.md) · [DECISIONS](DECISIONS.md) · [TESTING](TESTING.md) · [ROADMAP](ROADMAP.md) · [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) · [research/](research/)
+[CHANGELOG](CHANGELOG.md) · [ARCHITECTURE](ARCHITECTURE.md) · [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md) · [FEATURE_REGISTRY](FEATURE_REGISTRY.md) · [DATA_SOURCES](DATA_SOURCES.md) · [DECISIONS](DECISIONS.md) · [TESTING](TESTING.md) · [ROADMAP](ROADMAP.md) · [KNOWN_LIMITATIONS](KNOWN_LIMITATIONS.md) · [research/](research/)
 
 Veltrix is an independent implementation. It does not use, copy or redistribute any proprietary code, assets, data or branding of the platforms it was benchmarked against. Nothing in Veltrix is investment advice.

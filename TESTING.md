@@ -1,6 +1,6 @@
 # Testing
 
-`npm test` — Vitest, 668 tests in 53 files (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 15 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
+`npm test` — Vitest, 671 tests in 54 files (incl. `perf.test.ts` benchmarks), ~9 s. `npm run e2e` — 15 end-to-end checks on the real desktop app (below). `npm run build` additionally typechecks the whole project (`tsc --noEmit`).
 
 | Suite | What it proves | Reference / oracle |
 |---|---|---|
@@ -69,6 +69,9 @@
 
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
+
+## Session 21 (2026-12-08)
+671 unit tests in 54 files. End-to-end **15/15 on the installer's build** (Electron 45). `node scripts/persist.mjs`: saved data, workspace and window place survive a restart, and a second copy hands over to the first.
 
 ## Session 20 (2026-12-08)
 668 unit tests in 53 files. End-to-end **15/15 on the packaged build** (the dev Electron run was not repeated). The suite found that heavy requests (24-hour tickers) starved while trade history loaded; the request limiter now serves in order, history last.

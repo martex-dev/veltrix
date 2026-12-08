@@ -196,6 +196,12 @@ Symbol and crosshair follow the link group in every window. The bar size follows
 ## D65 — Exchange requests are served in order, history last (session 20)
 Binance allows a weight per minute. Light requests used to overtake heavy ones, so with many panels open the 24-hour tickers could wait for minutes behind trade history. The limiter is now a queue, and loading history yields to everything else.
 
+## D66 — The desktop app always uses the same local port (session 21)
+Browsers keep stored data per address, port included. The app used any free port, so every start began empty. It now uses port 47815 and warns if another program holds it; starting Veltrix twice brings the first window to the front. Tests use a free port with a throw-away profile.
+
+## D67 — Updates install on closing, never by themselves (session 21)
+A newer release is downloaded in the background. A trading screen must not disappear, so it is installed when the app is closed, or at once if the user clicks the notice in the status bar. The installer is per user, so no administrator prompt appears.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
