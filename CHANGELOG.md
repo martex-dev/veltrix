@@ -4,6 +4,16 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.27.0 (2026-12-08): Volatility and portfolio lab
+
+- Volatility cone and the distribution options imply
+- Pairs and cointegration
+- Volatility forecasts with GARCH
+- Portfolio weights
+- Event studies
+- Panels: pairs, forecasts, weights, event studies
+- Panels: option calculator and volatility cone
+
 ## 0.26.0 (2026-12-08): Important levels, market statistics
 
 - Important levels and where they meet
