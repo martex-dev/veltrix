@@ -12,6 +12,7 @@ import { AnchoredVwap, autoSpan, changeCorrelation, declutter, midSeries, pocOf,
 import { useAlerts } from '../../alerts/alerts';
 import { askText } from '../components/askText';
 import { drawScripts } from '../scriptHost';
+import { TradeCandles, candleLen } from '../../engines/tradeCandles';
 import { bigTrades } from '../../engines/tape';
 import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtDuration, fmtPrice, fmtSize, fmtTime } from '../../core/format';
@@ -61,6 +62,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [cut, setCut] = useSetting(st, update, 'cutoff', 0.992);
   const [gamma, setGamma] = useSetting(st, update, 'tone', 1);
   const [showTrades, setShowTrades] = useSetting(st, update, 'trades', true);
+  const [candlesOn, setCandlesOn] = useSetting(st, update, 'candles', false);
+  const tradeCandles = useRef(new TradeCandles());
   const [minTrade, setMinTrade] = useSetting(st, update, 'minTrade', 0);
   const [bubble, setBubble] = useSetting(st, update, 'bubble', 1);
   const [showCob, setShowCob] = useSetting(st, update, 'cob', true);
@@ -300,6 +303,31 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.stroke();
     }
     ctx.lineWidth = 1;
+
+    if (candlesOn) {
+      // candles from the trades, over the resting orders; the bar length follows the zoom
+      const ms = candleLen(span);
+      const bw = Math.max(2, (ms / span) * plotW * 0.62);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
+      for (const b of tradeCandles.current.update(s.store, ms)) {
+        if (b.t + ms < t0 || b.t > t1) continue;
+        const x = X(b.t + ms / 2),
+          up = b.c >= b.o,
+          y0 = Y(Math.max(b.o, b.c) / tick),
+          y1 = Y(Math.min(b.o, b.c) / tick);
+        ctx.fillStyle = up ? C.buyA(0.9) : C.sellA(0.9);
+        ctx.fillRect(Math.round(x) - 0.5, Y(b.h / tick), 1.4, Math.max(1, Y(b.l / tick) - Y(b.h / tick)));
+        // hollow when up, so that the side is also told by shape
+        ctx.fillStyle = up ? 'rgba(18,20,23,0.75)' : C.sellA(0.85);
+        ctx.fillRect(x - bw / 2, y0, bw, Math.max(1, y1 - y0));
+        ctx.strokeStyle = up ? C.buy : C.sell;
+        ctx.strokeRect(x - bw / 2, y0, bw, Math.max(1, y1 - y0));
+      }
+      ctx.restore();
+    }
 
     // ── trades: volume bubbles (Bookmap volume dots) + bottom volume bars ──
     const st0 = s.store;
@@ -912,9 +940,13 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       i0 = Math.max(0, i0 - 1);
       const step = Math.max(1, Math.floor((pts.length - i0) / (plotW * 1.5)));
       const col = AVW_COLORS[n % AVW_COLORS.length];
-      for (const k of avwSd > 0 ? [0, avwSd, -avwSd] : [0]) {
+      // every whole σ up to the one chosen
+      const sds = [0];
+      for (let q = 1; q < avwSd; q++) sds.push(q, -q);
+      if (avwSd > 0) sds.push(avwSd, -avwSd);
+      for (const k of sds) {
         ctx.strokeStyle = col;
-        ctx.globalAlpha = k ? 0.5 : 1;
+        ctx.globalAlpha = k ? Math.max(0.25, 0.65 - 0.15 * Math.abs(k)) : 1;
         ctx.setLineDash(k ? [3, 3] : []);
         ctx.lineWidth = k ? 1 : 1.5;
         ctx.beginPath();
@@ -1168,6 +1200,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         <label title="How sharply large resting orders stand out from ordinary ones">
           Contrast <input type="range" min={0.4} max={2.4} step={0.1} value={gamma} onChange={(e) => setGamma(+e.target.value)} style={{ width: 84 }} />
         </label>
+        <Check v={candlesOn} set={setCandlesOn} label="Candles" title="Candles over the resting orders, built from the trades; their length follows the zoom" />
         <Check v={showTrades} set={setShowTrades} label="Trades" title="Executed volume as bubbles: size = volume, colour = who was aggressive" />
         <Check v={wallsN > 0} set={(on) => setWallsN(on ? 6 : 0)} label="Walls" title="The largest resting orders in view, with their size and how long they have been there" />
         <Check v={showEvents} set={setShowEvents} label="Events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase), stop run » (heuristic)" />
@@ -1306,7 +1339,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           <SetGroup title="Lines">
             <button onClick={() => addAnchor('day', 'VWAP day')}>Add day VWAP</button>
             <button onClick={() => addAnchor(Date.now(), `VWAP ${fmtTime(Date.now())}`)}>Add VWAP from now</button>
-            <label title="Band around each anchored VWAP, in volume-weighted standard deviations (0 = none)">
+            <label title="Bands around each anchored VWAP at every whole standard deviation up to this one (0 = none, 3 = ±1, ±2 and ±3 σ)">
               ±σ <Num value={avwSd} step={0.5} min={0} max={5} w={44} onChange={setAvwSd} />
             </label>
           {anchors.filter((a) => a.sym === symbol).map((a, n) => (
