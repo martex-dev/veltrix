@@ -6,12 +6,12 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 154 |
-| Tested | 99 |
+| Verified | 163 |
+| Tested | 97 |
 | Implemented | 2 |
 | Researched | 1 |
 | Blocked by external limitation | 2 |
-| **Total** | **258** |
+| **Total** | **265** |
 
 ## Heatmap
 
@@ -42,6 +42,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F246 | Absolute and lower cut-off, smoothing, depth limit, aggregated depth | Tested | HM › settings | L2 | M | heatTools.test.ts |  |
 | F256 | Walls: the largest resting orders labelled with size and age | Verified | HM › Walls | L2 | M | session19.test.ts | Age counts from the recording, not from when the order was placed. |
 | F257 | Logarithmic colours with a size scale, decluttered event marks, hover read-out | Verified | HM | L2 | M | session19.test.ts |  |
+| F265 | Candles over the heatmap | Verified | HM › Candles | trades + L2 | S | session20.test.ts |  |
 
 ## Footprint
 
@@ -53,7 +54,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F017 | Price grouping (ticks per row, auto) | Tested | FP › rows×tick | trades | S |  |  |
 | F018 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) | Tested | FP › imb/diag/min | calculated | M | footprint.test.ts |  |
 | F019 | Stacked imbalance zones | Tested | FP › stack | calculated | S |  |  |
-| F020 | Unfinished auctions | Tested | FP "UA" | calculated | S |  |  |
+| F020 | Unfinished auctions | Tested | FP "UA" | calculated | S | session20.test.ts |  |
 | F021 | POC per bar & value area | Tested | FP | calculated | S |  |  |
 | F022 | Naked POC lines | Tested | FP › nPOC | calculated | S |  |  |
 | F023 | Absorption / exhaustion / delta-divergence signals | Tested | FP › signals | estimated | M |  | Heuristics, not observations. |
@@ -99,6 +100,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F202 | Position in queue (PIQ) for simulated limit orders | Tested | DOM › column piq | L2 + trades | S | engines.test.ts › paper limit queue model | MBP: cancellations ahead are not visible. |
 | F206 | Theo (breakeven) price of the simulated position | Tested | DOM footer · dashed line | paper | S | engines.test.ts › paper theo price |  |
 | F207 | Click offset and single-click move (simulated orders) | Verified | DOM › off N t · 1-click move | paper | S |  |  |
+| F261 | Order buttons on the ladder: market, breakeven, flatten, reverse, cancel, OCO bracket | Verified | DOM › trade bar | simulated | M | session20.test.ts | Simulated account only. |
+| F262 | Balance of resting bids and asks over the top N levels | Verified | DOM › balance bar | L2 | S | session20.test.ts |  |
 
 ## Tape
 
@@ -110,6 +113,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F042 | Pace of tape & market balance | Verified | QR header · OF panel | calculated | M |  |  |
 | F043 | Summary tape (one row per price move) | Verified | QR › Summary | trades | S | engines.test.ts › Summary tape | Rows by traded-price change (Jigsaw uses inside bid/ask area changes). |
 | F141 | Venue-tagged multi-venue tape | Verified | QR on AGG: | trades | S |  |  |
+| F264 | Trades above the ask or below the bid | Verified | QR › At | trades + best quotes | S | session20.test.ts |  |
 
 ## Order-flow analytics
 
@@ -138,6 +142,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F209 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | Verified | MBOL (Coinbase) | L3 snapshots (Coinbase) | M | mboLens.test.ts | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
 | F239 | Speed gauges | Verified | GAUGE | live | M | gauge.test.ts | Full scale is the 99th percentile of the last minutes. |
 | F240 | Market statistics by trade size | Verified | MSTAT | trades | M | marketStats.test.ts |  |
+| F263 | CVD divergences with alerts | Verified | FP › CVD · GP › patterns · ALRT | trades | M | session20.test.ts | Confirmed a few bars after the swing, never earlier. |
 
 ## Profiles
 
@@ -146,9 +151,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F052 | Volume profile with POC / VAH / VAL | Tested | VAP | trades | M | engines.test.ts |  |
 | F053 | Delta profile | Tested | VAP › Delta | trades | S | profileWindows.test.ts › delta per row |  |
 | F054 | HVN / LVN (peaks & valleys) | Tested | VAP | calculated | S | coverage.test.ts › HVN / LVN detection |  |
-| F055 | TPO market profile (letters, IB, single prints, VA by time) | Tested | VAP › TPO | trades | M |  |  |
-| F056 | Session VWAP with σ bands; daily VWAP study | Tested | OF · GP VWAP | calculated | S |  |  |
-| F057 | Anchored VWAP (click to anchor, ±1σ/±2σ) | Verified | GP › AVWAP tool | calculated | S |  |  |
+| F055 | TPO market profile (letters, IB, single prints, VA by time) | Verified | VAP › TPO | trades or candles | M | session20.test.ts |  |
+| F056 | VWAP by day, week, month or US session with ±1, ±2, ±3σ bands | Verified | OF · GP VWAP | calculated | S | session20.test.ts |  |
+| F057 | Anchored VWAP from a swing or an event, ±1σ/±2σ/±3σ | Verified | GP › AVWAP tool · GP › events | calculated | S |  | The calendar feed covers the current week; news only what the feeds still list. |
 | F058 | Anchored volume profile | Tested | VAP › Anchored | trades | S | profileWindows.test.ts › anchored window |  |
 | F059 | Split / merged (composite) profiles | Verified | VAP › Split · click + shift-click to merge, click ⊕ to split | trades | M | engines.test.ts › split / merged profile segments |  |
 | F172 | TPO poor high / poor low and initial-balance extensions | Verified | VAP › TPO › poor/IB ext | trades | S | engines.test.ts › Sierra TPO / VbP extras |  |
@@ -156,6 +161,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F174 | Peaks & valleys with sensitivity | Tested | VAP › P/V± rows | trades | S | engines.test.ts › Sierra VbP peaks/valleys |  |
 | F175 | Swing (zig-zag) profiles | Verified | VAP › Swing · zz % | trades | S | engines.test.ts › swing start |  |
 | F176 | Volume-based profile periods (specified volume per profile) | Tested | VAP › Split › by volume | trades | S | engines.test.ts › volume segments |  |
+| F260 | Chart profiles by visible range, UTC day, RTH, ETH, week or several days, with naked POCs | Verified | GP › profile | candles | L | session20.test.ts | Volume of each candle is spread over its range: an estimate. RTH is 09:30–16:00 New York, without US holidays. |
 
 ## Charts
 
@@ -183,6 +189,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F222 | Important levels: prior day, week and month, initial balance, swings | Tested | GP › levels | klines | M | levels.test.ts | Volume levels come from candles and are approximate. |
 | F223 | Confluence zones | Tested | GP › levels › confluence | klines | S | levels.test.ts | Arithmetic is Veltrix’s: DeepCharts does not publish its. |
 | F224 | Price gap detector | Tested | GP › levels › gaps | klines | S | levels.test.ts |  |
+| F259 | Tick chart: every trade against the best bid and ask | Verified | TICK | trades + best quotes | M | session20.test.ts | Quotes exist only from the moment the app connected or from a recording. |
 
 ## Options
 

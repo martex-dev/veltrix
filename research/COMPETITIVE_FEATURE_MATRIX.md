@@ -23,7 +23,7 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Price grouping (ticks per row, auto) |  | ● |  | ● |  |  | Tested | Row aggregation, automatic ≈0.01% of price. | trades |  |
 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) |  | ● |  | ● | ● |  | Tested | ask[p] vs bid[p−1]; bid[p] vs ask[p+1]. | calculated |  |
 | Stacked imbalance zones |  | ● |  | ● | ● |  | Tested | N consecutive same-side imbalances, extended right. | calculated |  |
-| Unfinished auctions |  | ● |  |  | ● |  | Tested | Both sides traded at the bar extreme. | calculated |  |
+| Unfinished auctions |  | ● |  |  | ● |  | Tested | Both sides traded at the exact high or low tick of the bar, whatever the row grouping. | calculated |  |
 | POC per bar & value area |  | ● |  | ● | ● |  | Tested | Max-volume row, 70% value area. | calculated |  |
 | Naked POC lines |  | ● |  | ● | ● |  | Tested | Bar POCs not revisited, extended until touched. | calculated |  |
 | Absorption / exhaustion / delta-divergence signals |  |  | ● | ● | ● |  | Tested | HEURISTIC labels from footprint structure. | estimated | Heuristics, not observations. |
@@ -58,9 +58,9 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Volume profile with POC / VAH / VAL | ● | ● |  | ● | ● | ● | Tested |  | trades |  |
 | Delta profile |  |  |  | ● | ● |  | Tested |  | trades |  |
 | HVN / LVN (peaks & valleys) |  |  |  |  | ● |  | Tested | Local extrema of smoothed profile. | calculated |  |
-| TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Tested |  | trades |  |
-| Session VWAP with σ bands; daily VWAP study |  | ● |  | ● | ● | ● | Tested | Exact trade-weighted & bar-typical-price variants. | calculated |  |
-| Anchored VWAP (click to anchor, ±1σ/±2σ) |  | ● |  | ● | ● |  | Verified |  | calculated |  |
+| TPO market profile (letters, IB, single prints, VA by time) |  | ● | ● | ● | ● |  | Verified | Letters or blocks; one session or several side by side (UTC day, US cash session, overnight). | trades or candles |  |
+| VWAP by day, week, month or US session with ±1, ±2, ±3σ bands |  | ● |  | ● | ● | ● | Verified | Exact trade-weighted & bar-typical-price variants. | calculated |  |
+| Anchored VWAP from a swing or an event, ±1σ/±2σ/±3σ |  | ● |  | ● | ● |  | Verified | A click snaps to the nearest swing high or low; news and US calendar flags on the chart offer “Anchor VWAP here”. | calculated | The calendar feed covers the current week; news only what the feeds still list. |
 | Anchored volume profile |  |  |  |  | ● |  | Tested | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
 | Split / merged (composite) profiles |  | ● |  | ● | ● |  | Verified | One profile per N-minute period (each scaled to its own max, own POC); merged ranges are drawn as one composite. | trades |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
@@ -68,7 +68,7 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Custom studies via VFL formula language |  | ● |  | ● |  |  | Tested | Safe vectorised expression language (no eval). | calculated |  |
 | Drawing tools: horizontal, trend, rectangle, Fibonacci | ● | ● |  | ● | ● |  | Verified | Persisted per panel and instrument. | — |  |
 | Log scale, auto/manual price scale, follow |  | ● |  | ● |  |  | Verified |  | — |  |
-| Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Verified | Colour link groups sync instrument and crosshair time. | — |  |
+| Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Verified | Colour link groups sync instrument and crosshair, also across windows and monitors; bar size too where “sync” is on. | — |  |
 | Point & figure, Kagi, three-line break |  | ● |  | ● |  |  | Verified | P&F on a fixed box grid (high/low method, N-box reversal, box rounded to 1/2/2.5/5×10ⁿ); Kagi on closes with yang/yin at shoulders/waists; N-line break on closes. | klines | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
 | Harmonic patterns, Elliott counts, fair value gaps, candlestick patterns |  |  |  | ● |  |  | Verified | Zig-zag swings; eleven harmonic shapes with published Carney ratios (finished and forming), impulse counts under the three hard Elliott rules, gaps with four ways of being filled. | klines | Tolerances are Veltrix’s own: MotiveWave does not publish its. A pattern is a description, not a forecast. |
 | Options chain (OMON) |  |  |  |  |  | ● | Verified | Deribit bid/ask/mark, IV, OI, volume per strike & expiry. | Deribit REST |  |
@@ -110,7 +110,7 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Saved runs / strategy versioning & comparison |  |  |  | ● |  |  | Verified |  | — |  |
 | Tick-level / order-book backtesting on recordings |  |  |  | ● | ● |  | Verified | Replay engine provides deterministic event stream to build on. | recordings |  |
 | Portfolio-level (multi-asset) backtests |  |  |  | ● |  |  | Verified | One strategy over weighted capital sleeves, optional periodic rebalancing, union timeline, P&L attribution excluding rebalancing transfers, sleeve-return correlation, buy-and-hold benchmark. | klines |  |
-| Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Verified |  | recorded |  |
+| Record live trades + order book (IndexedDB) | ● |  |  | ● | ● |  | Verified | Trades, best bid and ask, and book changes. | recorded |  |
 | Deterministic replay with speed, pause, step, seek | ● |  | ● | ● | ● |  | Verified | Drives every panel on link group 4. | replay |  |
 | Historical trade-window replay (REST) |  |  |  | ● |  |  | Verified | Flagged "trades only — no order-book history". | historical trades |  |
 | Simulated account, positions, P&L, fees |  | ● | ● | ● | ● |  | Verified |  | simulated |  |
@@ -235,7 +235,7 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Exchange volumes, cross rates, market movers (EMI, FXC, MOV) |  |  |  |  |  | ● | Verified | Volume per exchange, a matrix of cross rates, contributions to the market move. | REST |  |
 | Save any panel as a picture or table (GRAB) | ● |  |  |  |  | ● | Verified | Numbers leave as numbers; text that a spreadsheet would run as a formula is neutralised. | — |  |
 | Spreadsheet with live market formulas |  | ● |  |  |  | ● | Verified | BDP (current values), BDH/HIST (history), VFL (study values), DVOL, simulated position and account, about 50 ordinary functions; copy, paste, fill, undo, formats, templates, CSV. | live + REST | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
-| Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | ● | ● |  | ● |  |  | Verified | Handlers for trades, book, bars and timers; lines over price or in panes, marks, parameters, log, simulated orders (off by default); runs in a worker without network; endless loops are ended. Lines also appear on charts and heatmaps. | live | JavaScript only; book updates ten times a second, 20 levels. |
+| Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | ● | ● |  | ● |  |  | Verified | Handlers for trades, book, bars and timers; arrays of recent trades (ticks), bar deltas and book levels; alert(); lines over price or in panes, marks, parameters, log, simulated orders (off by default); runs in a worker without network; endless loops are ended. Lines also appear on charts and heatmaps. | live | JavaScript only; book updates ten times a second, 20 levels. |
 | Trading from the chart, heatmap and ladder | ● | ● | ● | ● |  |  | Verified | Buttons, right-click orders at a price, order lines that can be dragged, break-even, reverse, flatten. | simulated |  |
 | Exit strategies: up to three steps, ticks or percent, size from risk |  | ● |  | ● |  |  | Verified | Applied as the entry fills or attached to an open position; targets, stops, trailing, break-even, stop moves when a target fills. | simulated |  |
 | If-touched, trailing, step-trailing and chasing orders, expiry, OCO entry pairs |  | ● |  | ● |  |  | Tested | Breakout and fade pairs; a limit that follows price; day and hour expiry. | simulated |  |
@@ -262,16 +262,23 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Walls: the largest resting orders labelled with size and age | ● |  |  |  |  |  | Verified |  | L2 | Age counts from the recording, not from when the order was placed. |
 | Logarithmic colours with a size scale, decluttered event marks, hover read-out | ● |  |  |  |  |  | Verified |  | L2 |  |
 | Flow Desk: location → aggression → execution, price highlighted across all panels | ● | ● | ● |  |  |  | Verified |  |  |  |
+| Tick chart: every trade against the best bid and ask |  | ● | ● | ● |  |  | Verified | Each trade a dot sized by volume; trades outside the quote stand out. Time or trade-by-trade axis. | trades + best quotes | Quotes exist only from the moment the app connected or from a recording. |
+| Chart profiles by visible range, UTC day, RTH, ETH, week or several days, with naked POCs |  | ● |  | ● | ● |  | Verified | POC, value area, high- and low-volume nodes per session; POCs extended until price returns. | candles | Volume of each candle is spread over its range: an estimate. RTH is 09:30–16:00 New York, without US holidays. |
+| Order buttons on the ladder: market, breakeven, flatten, reverse, cancel, OCO bracket |  | ● | ● | ● |  |  | Verified |  | simulated | Simulated account only. |
+| Balance of resting bids and asks over the top N levels | ● | ● |  |  |  |  | Verified |  | L2 |  |
+| CVD divergences with alerts |  | ● |  | ● | ● |  | Verified | Price makes a higher high while CVD makes a lower one, and the reverse at lows. | trades | Confirmed a few bars after the swing, never earlier. |
+| Trades above the ask or below the bid |  | ● | ● |  |  |  | Verified | Coloured by where they traded against the quote; filter for outside only. | trades + best quotes |  |
+| Candles over the heatmap | ● | ● |  |  |  |  | Verified |  | trades + L2 |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 76 | 75 | 0 |
-| Sierra Chart | 83 | 82 | 0 |
-| Jigsaw | 42 | 41 | 0 |
-| MotiveWave | 102 | 101 | 0 |
-| DeepCharts | 75 | 73 | 1 |
+| Bookmap | 78 | 77 | 0 |
+| Sierra Chart | 90 | 89 | 0 |
+| Jigsaw | 45 | 44 | 0 |
+| MotiveWave | 106 | 105 | 0 |
+| DeepCharts | 77 | 75 | 1 |
 | Bloomberg | 54 | 52 | 2 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._
