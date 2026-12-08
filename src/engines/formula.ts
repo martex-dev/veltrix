@@ -13,6 +13,7 @@
  * Booleans are represented as 1 / 0.
  */
 import * as I from './indicators';
+import { STUDIES, STUDY_BY_ID } from './studies';
 
 type S = number[];
 type Node =
@@ -230,7 +231,29 @@ function ctxCall(name: string, args: S[], d: SeriesData, n: number): S | null {
       return r.vwap;
     }
   }
-  return null;
+  return studyCall(name, args, d);
+}
+
+/**
+ * Any chart study by id: tsi(25,13), pivot_r1(0,0). Arguments fill the study's parameters in order;
+ * `_output` picks one of several outputs (default: the first). FUNCS wins when names collide.
+ */
+function studyCall(name: string, args: S[], d: SeriesData): S | null {
+  if (FUNCS[name]) return null;
+  let def = STUDY_BY_ID.get(name),
+    out = '';
+  if (!def) {
+    const k = name.lastIndexOf('_');
+    if (k > 0) [def, out] = [STUDY_BY_ID.get(name.slice(0, k)), name.slice(k + 1)];
+    if (!def) return null;
+  }
+  if (args.length > def.params.length) throw new Error(`${def.id} takes at most ${def.params.length} arguments`);
+  const p = Object.fromEntries(def.params.map((q, i) => [q.key, args[i] ? args[i][args[i].length - 1] : q.def]));
+  for (const [k, v] of Object.entries(p)) if (!isFinite(v)) throw new Error(`${def.id}: ${k} must be a finite constant`);
+  const r = def.calc({ ...d, vb: d.vb ?? d.v.map(() => NaN) }, p);
+  const key = out ? Object.keys(r).find((x) => x.toLowerCase() === out) : Object.keys(r)[0];
+  if (!key) throw new Error(`${def.id} has no output '${out}' (it has ${Object.keys(r).join(', ')})`);
+  return r[key];
 }
 
 export const FORMULA_DOCS: { name: string; doc: string }[] = [
@@ -242,6 +265,7 @@ export const FORMULA_DOCS: { name: string; doc: string }[] = [
   { name: 'bbupper', doc: 'bbupper(x, n, k=2)' },
   { name: 'bblower', doc: 'bblower(x, n, k=2)' },
   { name: 'vwap', doc: 'vwap() daily VWAP' },
+  ...STUDIES.filter((s) => !FUNCS[s.id] && !['cci', 'stoch', 'adx', 'mfi', 'vwap', 'macd', 'atr'].includes(s.id)).map((s) => ({ name: s.id, doc: `${s.id}(${s.params.map((q) => `${q.key}=${q.def}`).join(', ')}) ${s.name}` })),
 ];
 
 export const FORMULA_VARS = ['open', 'high', 'low', 'close', 'volume', 'buyvol', 'sellvol', 'delta', 'time', 'hl2', 'hlc3', 'ohlc4', 'bar'];

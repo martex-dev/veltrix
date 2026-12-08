@@ -485,6 +485,16 @@ export interface StudyDef {
   /** returns named output series */
   calc: (d: { o: S; h: S; l: S; c: S; v: S; vb: S; t: S }, p: Record<string, number>) => Record<string, S>;
   category: string;
+  /** outputs drawn as bars from zero */
+  hist?: string[];
+  /** horizontal guide levels in a sub pane */
+  guides?: number[];
+  /** horizontal levels: do not connect a change of value with a slanted line */
+  step?: boolean;
+  /** outputs are event markers (1 / −1) instead of lines */
+  markers?: boolean;
+  /** outputs for formulas only, not drawn */
+  hide?: string[];
 }
 
 const P = (key: string, def: number, label?: string) => ({ key, def, label });
