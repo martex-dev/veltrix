@@ -4,6 +4,17 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.22.0 (2026-12-08): 140 studies, pattern scanner, market screens
+
+- More than 140 studies
+- Harmonic, Elliott and candlestick patterns
+- Chart: patterns and endless scrolling into the past
+- Panel: market scanner
+- Seasonality
+- Data for market screens and the economic calendar
+- Panels: seven market screens
+- Save any panel as an image or table
+
 ## 0.21.2 (2026-12-08): Eight-hour endurance test passed
 
 - Docs: the eight-hour test found no memory leak
