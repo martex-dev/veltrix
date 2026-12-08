@@ -99,7 +99,7 @@ export function diagDiff(b: FPBar, r: number, l: FPLevel, g: number) {
 
 const clamp = (x: number) => (x > 1 ? 1 : x < 0 ? 0 : x || 0);
 const side = (buy: boolean, a: number, k = 0.55) => (buy ? C.buyA(0.04 + clamp(a) * k) : C.sellA(0.04 + clamp(a) * k));
-const neutral = (a: number) => `rgba(90,169,255,${0.04 + clamp(a) * 0.32})`;
+const neutral = (a: number) => `rgba(122,167,217,${0.04 + clamp(a) * 0.32})`;
 const actual = (v: number, thr: number, auto: number) => (thr > 0 ? v / thr : auto > 0 ? v / auto : 0);
 
 export type CellFill = string | null | { bid: string | null; ask: string | null };
@@ -115,7 +115,7 @@ export function cellFill(by: ColorBy, l: FPLevel, r: number, b: FPBar, g: number
     case 'volume':
       return neutral(cx.maxLv ? tot / cx.maxLv : 0);
     case 'trades':
-      return `rgba(143,123,255,${0.04 + (cx.maxT ? (l.at + l.bt) / cx.maxT : 0) * 0.4})`;
+      return `rgba(157,143,224,${0.04 + (cx.maxT ? (l.at + l.bt) / cx.maxT : 0) * 0.4})`;
     case 'delta':
       return side(d >= 0, cx.maxD ? Math.abs(d) / cx.maxD : 0, 0.45);
     case 'askbidpct': {
@@ -154,7 +154,7 @@ export function cellFill(by: ColorBy, l: FPLevel, r: number, b: FPBar, g: number
     case 'volact':
       return neutral(actual(tot, cx.thr, cx.maxLv));
     case 'tradesact':
-      return `rgba(143,123,255,${0.04 + clamp(actual(l.at + l.bt, cx.thr, cx.maxT)) * 0.4})`;
+      return `rgba(157,143,224,${0.04 + clamp(actual(l.at + l.bt, cx.thr, cx.maxT)) * 0.4})`;
     case 'domact':
       return side(l.ask >= l.bid, actual(Math.max(l.ask, l.bid), cx.thr, cx.maxSide), 0.55);
     case 'diffact':
