@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { normalizeWorkspace } from './importWs';
 
 export type LinkGroup = 0 | 1 | 2 | 3 | 4;
-export const LINK_COLORS = ['#56606f', '#33e1c2', '#f5b544', '#8f7bff', '#ff6fa8'];
+export const LINK_COLORS = ['#626b79', '#62b8ab', '#d9ab58', '#9d8fe0', '#d98aae'];
 
 export interface PanelState {
   id: string;
@@ -87,6 +87,16 @@ export function preset(name: string): Workspace {
   let root: LayoutNode;
   if (name.toLowerCase().startsWith('blank')) return { id: nid('w'), name: 'Blank', root: { kind: 'tabs', id: nid('t'), panels: [], active: '' }, panels: {} };
   switch (name) {
+    case 'Flow Desk':
+      // read from left to right: where (context) → who is aggressive → execution
+      root = split(
+        'row',
+        [0.22, 0.6, 0.18],
+        split('col', [0.5, 0.5], tabs(mk('chart', 1, { interval: '15m' })), tabs(mk('profile', 1), mk('ofstats', 1))),
+        split('col', [0.58, 0.42], tabs(mk('footprint', 1)), tabs(mk('heatmap', 1))),
+        split('col', [0.5, 0.5], tabs(mk('tape', 1), mk('dom', 1)), tabs(mk('paper', 1), mk('alerts', 0))),
+      );
+      break;
     case 'Options':
       root = split('row', [0.55, 0.45], split('col', [0.5, 0.5], tabs(mk('omon', 0, {}, 'BTC')), tabs(mk('ovdv', 0, {}, 'BTC'), mk('osb', 0, {}, 'BTC'))), split('col', [0.5, 0.5], tabs(mk('gex', 0, {}, 'BTC')), tabs(mk('oflow', 0, {}, 'BTC'))));
       break;
@@ -126,7 +136,7 @@ export function preset(name: string): Workspace {
   return { id: nid('w'), name, root, panels: Object.fromEntries(panels.map((p) => [p.id, p])) };
 }
 
-export const PRESETS = ['Order Flow', 'Options', 'Quant', 'Terminal', 'Execution'];
+export const PRESETS = ['Flow Desk', 'Order Flow', 'Options', 'Quant', 'Terminal', 'Execution'];
 /** presets offered in the ＋ menu (Multibook and Replay also have their own WS: commands) */
 export const MENU_PRESETS = [...PRESETS, 'Multibook', 'Replay'];
 
@@ -174,10 +184,31 @@ const LS = 'veltrix.workspaces.v1';
 
 function load(): Partial<WSState> | null {
   try {
-    return restoreState(JSON.parse(localStorage.getItem(LS) ?? 'null'));
+    const j = JSON.parse(localStorage.getItem(LS) ?? 'null');
+    const s = restoreState(j);
+    return POPOUT ? s : upgradeState(s, j?.rev);
   } catch {
     return null;
   }
+}
+
+/** revision of the preset workspaces that the saved state has seen */
+export const WS_REV = 2;
+
+const OLD_HEATMAP: Record<string, unknown> = { palette: 'veltrix', span: 300_000, smooth: 0, cutoff: 0.97, cutLow: 0 };
+/** saved heatmap settings that only repeat the former defaults give way to the new ones */
+function freshHeatmap(w: Workspace): Workspace {
+  const panels = Object.fromEntries(Object.entries(w.panels).map(([id, p]) => [id, p.type !== 'heatmap' ? p : { ...p, settings: Object.fromEntries(Object.entries(p.settings ?? {}).filter(([k, v]) => !(k in OLD_HEATMAP) || OLD_HEATMAP[k] !== v)) }]));
+  return { ...w, panels };
+}
+
+/** people who already have workspaces get the Flow Desk once, in front of their own, whose layouts stay as they are */
+export function upgradeState(s: Partial<WSState> | null, rev: unknown): Partial<WSState> | null {
+  if (!s?.workspaces || (typeof rev === 'number' && rev >= 2)) return s;
+  const own = s.workspaces.map(freshHeatmap);
+  if (own.some((w) => w.name === 'Flow Desk')) return { ...s, workspaces: own };
+  const w = preset('Flow Desk');
+  return { ...s, workspaces: [w, ...own], active: w.id };
 }
 
 /** saved state → usable state: damaged workspaces are dropped, an unknown active workspace becomes the first one */
@@ -222,7 +253,7 @@ export const useWS = create<WSState>((set, get) => {
     removeWorkspace: (id) =>
       set((s) => {
         const ws = s.workspaces.filter((w) => w.id !== id);
-        if (!ws.length) ws.push(preset('Order Flow'));
+        if (!ws.length) ws.push(preset(PRESETS[0]));
         return { workspaces: ws, active: s.active === id ? ws[0].id : s.active };
       }),
     addPanel: (type, o = {}) => {
@@ -300,7 +331,7 @@ function save() {
   saveT = null;
   const s = useWS.getState();
   try {
-    localStorage.setItem(LS, JSON.stringify({ workspaces: s.workspaces, active: s.active, links: s.links, recent: s.recent, favorites: s.favorites }));
+    localStorage.setItem(LS, JSON.stringify({ rev: WS_REV, workspaces: s.workspaces, active: s.active, links: s.links, recent: s.recent, favorites: s.favorites }));
   } catch {
     /* storage full / unavailable */
   }

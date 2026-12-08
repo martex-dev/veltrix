@@ -94,7 +94,7 @@ describe('layout', () => {
     expect(activeWorkspace().name).toBe('Scalping');
     for (const w of [...S().workspaces]) S().removeWorkspace(w.id);
     expect(S().workspaces).toHaveLength(1);
-    expect(activeWorkspace().name).toBe('Order Flow');
+    expect(activeWorkspace().name).toBe('Flow Desk');
   });
 });
 
