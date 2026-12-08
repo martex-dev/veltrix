@@ -28,6 +28,7 @@ const freePort = () => new Promise((res) => {
 
 async function run(fn) {
   const port = await freePort();
+  const started = Date.now();
   const proc = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`], { env: { ...process.env, VELTRIX_NO_UPDATE: '1' }, stdio: 'ignore' });
   let page;
   for (let i = 0; i < 60 && !page; i++) {
@@ -48,7 +49,13 @@ async function run(fn) {
     ws.send(JSON.stringify({ id: me, method, params }));
   });
   const ev = async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value;
-  await sleep(4000);
+  const t0 = Date.now();
+  while (!(await ev(`document.querySelectorAll('.wstab').length > 1`))) {
+    if (Date.now() - t0 > 60_000) throw new Error('the page did not open');
+    await sleep(250);
+  }
+  console.log(`open after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  await sleep(1500);
   const out = await fn(ev, page.url);
   // close the window as a user does, so that it can save its place
   const gone = new Promise((r) => proc.once('exit', () => r('closed')));
