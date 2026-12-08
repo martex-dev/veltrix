@@ -4,6 +4,14 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.28.0 (2026-12-08): Trading from the chart, exit strategies
+
+- Trailing, chasing and if-touched orders
+- Exit strategies sized from risk
+- Simulated trading from chart, heatmap and ladder
+- Alerts that speak or place simulated orders
+- Forms for the new orders and alerts
+
 ## 0.27.0 (2026-12-08): Volatility and portfolio lab
 
 - Volatility cone and the distribution options imply
