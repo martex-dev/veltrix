@@ -6,12 +6,12 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 163 |
+| Verified | 164 |
 | Tested | 97 |
 | Implemented | 2 |
 | Researched | 1 |
 | Blocked by external limitation | 2 |
-| **Total** | **265** |
+| **Total** | **266** |
 
 ## Heatmap
 
@@ -341,6 +341,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F205 | Soak test (resource use over time) | Verified | node scripts/soak.mjs [min] [--packaged] | — | S |  |  |
 | F232 | Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | Verified | SCRIPT · engines/script.ts | live | XL | script.test.ts, e2e | JavaScript only; book updates ten times a second, 20 levels. |
 | F258 | Flow Desk: location → aggression → execution, price highlighted across all panels | Verified | WS:FLOWDESK |  | M | session19.test.ts |  |
+| F266 | Windows installer with desktop icon and automatic updates | Verified | npm run installer · status bar | — | M | desktop.test.ts, scripts/persist.mjs | Windows only; not code-signed. |
 
 ## Data
 

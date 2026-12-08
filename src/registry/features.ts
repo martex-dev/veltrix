@@ -320,4 +320,5 @@ export const FEATURES: Feature[] = [
   f('Order-flow analytics', 'CVD divergences with alerts', [S, M, D], 'Verified', 'FP › CVD · GP › patterns · ALRT', 'Price makes a higher high while CVD makes a lower one, and the reverse at lows.', 'trades', 'M', { tests: 'session20.test.ts', limits: 'Confirmed a few bars after the swing, never earlier.' }),
   f('Tape', 'Trades above the ask or below the bid', [S, J], 'Verified', 'QR › At', 'Coloured by where they traded against the quote; filter for outside only.', 'trades + best quotes', 'S', { tests: 'session20.test.ts' }),
   f('Heatmap', 'Candles over the heatmap', [B, S], 'Verified', 'HM › Candles', '', 'trades + L2', 'S', { tests: 'session20.test.ts' }),
+  f('Workspace', 'Windows installer with desktop icon and automatic updates', [M, S, B, J], 'Verified', 'npm run installer · status bar', 'Updates are downloaded in the background and installed when the app closes.', '—', 'M', { tests: 'desktop.test.ts, scripts/persist.mjs', limits: 'Windows only; not code-signed.' }),
 ];

@@ -269,15 +269,16 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | CVD divergences with alerts |  | ● |  | ● | ● |  | Verified | Price makes a higher high while CVD makes a lower one, and the reverse at lows. | trades | Confirmed a few bars after the swing, never earlier. |
 | Trades above the ask or below the bid |  | ● | ● |  |  |  | Verified | Coloured by where they traded against the quote; filter for outside only. | trades + best quotes |  |
 | Candles over the heatmap | ● | ● |  |  |  |  | Verified |  | trades + L2 |  |
+| Windows installer with desktop icon and automatic updates | ● | ● | ● | ● |  |  | Verified | Updates are downloaded in the background and installed when the app closes. | — | Windows only; not code-signed. |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 78 | 77 | 0 |
-| Sierra Chart | 90 | 89 | 0 |
-| Jigsaw | 45 | 44 | 0 |
-| MotiveWave | 106 | 105 | 0 |
+| Bookmap | 79 | 78 | 0 |
+| Sierra Chart | 91 | 90 | 0 |
+| Jigsaw | 46 | 45 | 0 |
+| MotiveWave | 107 | 106 | 0 |
 | DeepCharts | 77 | 75 | 1 |
 | Bloomberg | 54 | 52 | 2 |
 
