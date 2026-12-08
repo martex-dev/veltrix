@@ -298,13 +298,23 @@ export class HeatmapHistory {
 }
 
 /** colour palettes (256-entry LUT, packed ABGR for little-endian ImageData) */
-export type PaletteName = 'veltrix' | 'thermal' | 'greyscale' | 'ocean';
+export type PaletteName = 'veltrix' | 'thermal' | 'greyscale' | 'ocean' | 'ember';
 
 export function buildPalette(name: PaletteName): Uint32Array {
   const stops: Record<PaletteName, [number, number, number, number][]> = {
     // pos, r, g, b
+    // ordinary liquidity in quiet slate, only the largest sizes in warm, bright colours
+    ember: [
+      [0, 18, 20, 23],
+      [0.2, 22, 32, 48],
+      [0.45, 36, 66, 104],
+      [0.64, 70, 122, 158],
+      [0.78, 176, 150, 98],
+      [0.9, 244, 178, 60],
+      [1, 255, 242, 200],
+    ],
     veltrix: [
-      [0, 8, 11, 16],
+      [0, 18, 20, 23],
       [0.12, 10, 30, 60],
       [0.3, 12, 80, 140],
       [0.5, 20, 170, 190],
@@ -313,18 +323,18 @@ export function buildPalette(name: PaletteName): Uint32Array {
       [1, 255, 255, 235],
     ],
     thermal: [
-      [0, 0, 0, 0],
+      [0, 18, 20, 23],
       [0.25, 20, 30, 150],
       [0.5, 230, 210, 40],
       [0.75, 250, 140, 20],
       [1, 255, 30, 20],
     ],
     greyscale: [
-      [0, 6, 6, 8],
+      [0, 18, 20, 23],
       [1, 255, 255, 255],
     ],
     ocean: [
-      [0, 5, 8, 15],
+      [0, 18, 20, 23],
       [0.4, 20, 60, 120],
       [0.7, 40, 160, 220],
       [1, 230, 250, 255],
@@ -345,6 +355,31 @@ export function buildPalette(name: PaletteName): Uint32Array {
     lut[i] = (255 << 24) | (b << 16) | (g << 8) | r;
   }
   return lut;
+}
+
+/**
+ * Colour table for sizes 0…cap. The scale is logarithmic from `lo` (dark) to `cap` (brightest), because
+ * resting sizes are: a linear scale shows a few walls and nothing else. `gamma` > 1 darkens the middle.
+ */
+export function toneTable(palette: Uint32Array, lo: number, cap: number, gamma = 1, n = 4096): Uint32Array {
+  const out = new Uint32Array(n);
+  const l = Math.max(lo, cap * 1e-4),
+    k = Math.log(Math.max(1.0001, cap / l));
+  for (let i = 0; i < n; i++) {
+    const v = (i / (n - 1)) * cap;
+    const f = v <= l ? 0 : Math.min(1, Math.log(v / l) / k);
+    out[i] = palette[Math.min(255, Math.round(Math.pow(f, gamma) * 255))];
+  }
+  return out;
+}
+
+/**
+ * Colour limits that follow the market without flickering: a new measurement moves them by a small
+ * step, unless it is more than `jump` times off (another instrument, another zoom).
+ */
+export function easeLimit(old: number, want: number, step = 0.08, jump = 3): number {
+  if (!(old > 0) || !(want > 0) || want / old > jump || old / want > jump) return want;
+  return Math.exp(Math.log(old) * (1 - step) + Math.log(want) * step);
 }
 
 /**

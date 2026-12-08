@@ -167,3 +167,39 @@ export function pocOf(store: TradeStore, t0: number, t1: number, step: number): 
   }
   return best * step;
 }
+
+/** a mark that may stand for several events lying on top of each other */
+export interface Mark<K extends string = string> {
+  x: number;
+  y: number;
+  kind: K;
+  side: string;
+  size: number;
+  n: number;
+}
+
+/**
+ * Join marks of the same kind and side that would overlap (same cell of `cw` × `ch` pixels): one mark
+ * at the largest of them, with the number it stands for. `limit` keeps only the largest of a kind.
+ */
+export function declutter<K extends string>(marks: Omit<Mark<K>, 'n'>[], cw: number, ch: number, limit: Partial<Record<K, number>> = {}): Mark<K>[] {
+  const cells = new Map<string, Mark<K> & { top: number }>();
+  for (const m of marks) {
+    const key = `${m.kind}|${m.side}|${Math.floor(m.x / cw)}|${Math.floor(m.y / ch)}`;
+    const c = cells.get(key);
+    if (!c) cells.set(key, { ...m, n: 1, top: m.size });
+    else {
+      c.n++;
+      c.size += m.size;
+      if (m.size > c.top) ((c.top = m.size), (c.x = m.x), (c.y = m.y));
+    }
+  }
+  const out = [...cells.values()].sort((a, b) => b.size - a.size);
+  const seen: Record<string, number> = {};
+  return out.filter((m) => (seen[m.kind] = (seen[m.kind] ?? 0) + 1) <= (limit[m.kind] ?? Infinity)).map(({ top: _top, ...m }) => m);
+}
+
+/** shortest of the given time spans that shows all of the recording, so that a fresh chart is not mostly empty */
+export function autoSpan(recorded: number, steps = [60_000, 120_000, 180_000, 300_000]): number {
+  return steps.find((s) => recorded <= s * 0.85) ?? steps[steps.length - 1];
+}
