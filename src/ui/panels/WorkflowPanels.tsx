@@ -5,7 +5,9 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion, useAsync } from 
 import { C, clear, xyChart } from '../canvas/draw';
 import { paper, markOf } from '../../paper/instance';
 import type { OrderType, OrdSide } from '../../paper/engine';
-import { DEFAULT_TEMPLATE } from '../../alerts/rules';
+import { ExitEditor } from './ExitEditor';
+import { roundPx } from '../trade';
+import { DEFAULT_TEMPLATE, fmtHours, parseHours } from '../../alerts/rules';
 import { useAlerts, type AlertKind } from '../../alerts/alerts';
 import { listSessions, deleteSession, type RecSession } from '../../data/recorder';
 import { replayFromRecording, replayFromHistory, type ReplayController } from '../../data/replay';
@@ -32,10 +34,15 @@ export function PaperPanel({ p, update }: PanelProps) {
   const [stopPx, setStopPx] = useState(0);
   const [tp, setTp] = useState(0);
   const [sl, setSl] = useState(0);
-  const [tif, setTif] = useState<'GTC' | 'IOC' | 'FOK'>('GTC');
+  const [tif, setTif] = useState<'GTC' | 'IOC' | 'FOK' | 'DAY' | 'HOUR'>('GTC');
+  const [trail, setTrail] = useState(0);
+  const [trailStep, setTrailStep] = useState(0);
+  const [trailFrom, setTrailFrom] = useState(0);
+  const [chase, setChase] = useState(0);
+  const [chaseTouch, setChaseTouch] = useState(false);
   const [post, setPost] = useState(false);
   const [ro, setRo] = useState(false);
-  const [tab, setTab] = useSetting<'pos' | 'orders' | 'fills' | 'log' | 'perf' | 'cfg'>(p.settings, update, 'tab', 'pos');
+  const [tab, setTab] = useSetting<'pos' | 'orders' | 'exits' | 'fills' | 'log' | 'perf' | 'cfg'>(p.settings, update, 'tab', 'pos');
   const last = s && s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : NaN;
   // prices typed for one instrument must never be sent for another
   useEffect(() => {
@@ -43,6 +50,10 @@ export function PaperPanel({ p, update }: PanelProps) {
     setStopPx(0);
     setTp(0);
     setSl(0);
+    setTrail(0);
+    setTrailStep(0);
+    setTrailFrom(0);
+    setChase(0);
   }, [symbol]);
   useEffect(() => {
     if (isFinite(last) && !px && s?.id === symbol) setPx(+last.toFixed(10));
@@ -53,14 +64,40 @@ export function PaperPanel({ p, update }: PanelProps) {
     return m;
   }, [paper.version, s?.version]);
   const eq = paper.equity(marks);
+  const hasPx = type === 'limit' || type === 'stop-limit' || type === 'lit';
+  const hasStop = type !== 'market' && type !== 'limit';
   const submit = () => {
     if (!s) return;
     if (isAggregate(s.id)) {
       useToasts.getState().push('Multibook is an aggregate of several venues and is not tradable — pick a single venue.', 'var(--sell)');
       return;
     }
-    const o = paper.place({ symbol: s.id, side, type, qty, price: type === 'limit' || type === 'stop-limit' ? px : undefined, stopPx: type === 'stop' || type === 'stop-limit' ? stopPx : undefined, reduceOnly: ro, postOnly: post, tif, bracket: tp || sl ? { tp: tp || undefined, sl: sl || undefined } : undefined }, s.book, s.now());
-    useToasts.getState().push(`SIM ${o.status.toUpperCase()} #${o.id} ${side} ${qty} ${s.inst.symbol}${o.reason ? ' — ' + o.reason : ''}`, o.status === 'rejected' ? 'var(--sell)' : 'var(--acc)');
+    // a trailing stop without a price starts its distance away from the market
+    const stopAt = stopPx || (type === 'stop' && trail > 0 && isFinite(last) ? roundPx(s, last + (side === 'buy' ? trail : -trail)) : 0);
+    if ((hasStop && !(stopAt > 0)) || (hasPx && !(px > 0))) return useToasts.getState().push('Enter a price first', 'var(--sell)');
+    const now = s.now();
+    const ms = tif === 'DAY' ? 86_400_000 : 3_600_000;
+    const o = paper.enter(
+      {
+        symbol: s.id,
+        side,
+        type,
+        qty,
+        price: hasPx ? px : undefined,
+        stopPx: hasStop ? stopAt : undefined,
+        reduceOnly: ro,
+        postOnly: post,
+        tif: tif === 'DAY' || tif === 'HOUR' ? 'GTC' : tif,
+        ...(tif === 'DAY' || tif === 'HOUR' ? { expires: (Math.floor(now / ms) + 1) * ms } : {}),
+        ...(tp || sl ? { bracket: { tp: tp || undefined, sl: sl || undefined } } : {}),
+        ...(type === 'stop' && trail > 0 ? { trail: { by: trail, ...(trailStep > 0 ? { step: trailStep } : {}), ...(trailFrom > 0 ? { from: trailFrom } : {}) } } : {}),
+        ...(type === 'limit' && chase > 0 ? { chase: { max: chase, touch: chaseTouch } } : {}),
+      },
+      s.book,
+      now,
+      s.inst.lotSize,
+    );
+    useToasts.getState().push(`SIM ${o.status.toUpperCase()} #${o.id} ${side} ${o.qty} ${s.inst.symbol}${o.reason ? ' — ' + o.reason : ''}`, o.status === 'rejected' ? 'var(--sell)' : 'var(--acc)');
   };
   const canvas = useCanvas(() => poke());
   const poke = useRaf(
@@ -90,6 +127,7 @@ export function PaperPanel({ p, update }: PanelProps) {
         <span className={'mono ' + (eq - paper.cfg.startBalance >= 0 ? 'buy-t' : 'sell-t')}>P&L {fmtUsd(eq - paper.cfg.startBalance)}</span>
         <span className="grow" />
         <button onClick={() => s && paper.flatten(s.id, s.book, s.now())}>Flatten</button>
+        <button title="Close the position and open the same size the other way" onClick={() => s && paper.reverse(s.id, s.book, s.now())}>Reverse</button>
         <button onClick={() => paper.cancelAll(Date.now())}>Cancel all</button>
       </div>
       <div className="ptools">
@@ -99,19 +137,46 @@ export function PaperPanel({ p, update }: PanelProps) {
           <option value="limit">Limit</option>
           <option value="stop">Stop market</option>
           <option value="stop-limit">Stop limit</option>
+          <option value="mit">Market if touched</option>
+          <option value="lit">Limit if touched</option>
         </select>
         <label>
           qty <Num value={qty} step={0.001} min={0} w={70} onChange={setQty} />
         </label>
-        {(type === 'limit' || type === 'stop-limit') && (
+        {hasPx && (
           <label>
             px <Num value={px} step={s?.inst.tickSize ?? 0.1} w={86} onChange={setPx} />
           </label>
         )}
-        {(type === 'stop' || type === 'stop-limit') && (
+        {hasStop && (
           <label>
-            stop <Num value={stopPx} step={s?.inst.tickSize ?? 0.1} w={86} onChange={setStopPx} />
+            {type === 'mit' || type === 'lit' ? 'touch' : 'stop'} <Num value={stopPx} step={s?.inst.tickSize ?? 0.1} w={86} onChange={setStopPx} />
           </label>
+        )}
+        {type === 'stop' && (
+          <>
+            <label title="Trailing stop: stays at most this far behind the best price (0 = fixed)">
+              trail <Num value={trail} min={0} step={s?.inst.tickSize ?? 0.1} w={64} onChange={setTrail} />
+            </label>
+            {trail > 0 && (
+              <>
+                <label title="The stop moves in jumps of this size (0 = with every tick)">
+                  step <Num value={trailStep} min={0} step={s?.inst.tickSize ?? 0.1} w={56} onChange={setTrailStep} />
+                </label>
+                <label title="Trailing starts when price reaches this (0 = at once)">
+                  from <Num value={trailFrom} min={0} step={s?.inst.tickSize ?? 0.1} w={80} onChange={setTrailFrom} />
+                </label>
+              </>
+            )}
+          </>
+        )}
+        {type === 'limit' && (
+          <>
+            <label title="Chasing limit: follows price when it moves away, at most this far (0 = stays)">
+              chase <Num value={chase} min={0} step={s?.inst.tickSize ?? 0.1} w={60} onChange={setChase} />
+            </label>
+            {chase > 0 && <Check v={chaseTouch} set={setChaseTouch} label="after touch" title="Start chasing only once price has reached the limit" />}
+          </>
         )}
         <label title="Bracket take-profit (OCO)">
           TP <Num value={tp} step={s?.inst.tickSize ?? 0.1} w={80} onChange={setTp} />
@@ -123,6 +188,8 @@ export function PaperPanel({ p, update }: PanelProps) {
           <option>GTC</option>
           <option>IOC</option>
           <option>FOK</option>
+          <option value="DAY">Day (UTC)</option>
+          <option value="HOUR">This hour</option>
         </select>
         <Check v={post} set={setPost} label="post" />
         <Check v={ro} set={setRo} label="reduce" />
@@ -136,7 +203,7 @@ export function PaperPanel({ p, update }: PanelProps) {
         )}
       </div>
       <div className="ptools">
-        <Seg value={tab} options={['pos', 'orders', 'fills', 'log', 'perf', 'cfg']} onChange={setTab} labels={{ pos: 'Positions', orders: `Orders (${open.length})`, fills: 'Fills', log: 'Execution log', perf: 'Performance', cfg: 'Account' }} />
+        <Seg value={tab} options={['pos', 'orders', 'exits', 'fills', 'log', 'perf', 'cfg']} onChange={setTab} labels={{ pos: 'Positions', orders: `Orders (${open.length})`, exits: `Exits${paper.exitOn ? ' (on)' : ''}`, fills: 'Fills', log: 'Execution log', perf: 'Performance', cfg: 'Account' }} />
       </div>
       <div className="grow scroll">
         {tab === 'pos' && (
@@ -204,7 +271,9 @@ export function PaperPanel({ p, update }: PanelProps) {
                   <td className={o.side === 'buy' ? 'buy-t' : 'sell-t'}>{o.side}</td>
                   <td>
                     {o.type}
-                    {o.parentId ? ` (bracket of #${o.parentId})` : ''}
+                    {o.trail ? ' trail' : ''}
+                    {o.chase ? ' chase' : ''}
+                    {o.parentId ? ` (${o.role ?? 'exit'}${o.step ? ` ${o.step + 1}` : ''} of #${o.parentId})` : o.exits ? ` + ${o.exits.name}` : ''}
                   </td>
                   <td>{o.qty}</td>
                   <td>{o.filled ? `${o.filled.toFixed(4)} @ ${fmtPx(o.avgPx)}` : ''}</td>
@@ -218,6 +287,7 @@ export function PaperPanel({ p, update }: PanelProps) {
             </tbody>
           </table>
         )}
+        {tab === 'exits' && <ExitEditor s={s} />}
         {tab === 'fills' && (
           <table className="t">
             <thead>
@@ -369,6 +439,13 @@ export function AlertsPanel({ p }: PanelProps) {
   const [levels, setLevels] = useState(3);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [unit, setUnit] = useState<'tape' | 'trade'>('tape');
+  const [say, setSay] = useState(false);
+  const [more, setMore] = useState(false);
+  const [tradeSide, setTradeSide] = useState<'' | 'buy' | 'sell' | 'flat'>('');
+  const [tradeQty, setTradeQty] = useState(0.01);
+  const [hours, setHours] = useState('');
+  const [until, setUntil] = useState('');
+  const window_ = parseHours(hours);
   void p;
   return (
     <>
@@ -447,7 +524,29 @@ export function AlertsPanel({ p }: PanelProps) {
           </>
         )}
         <Check v={repeat} set={setRepeat} label="repeat" />
-        <button className="on" onClick={() => add({ symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}), ...(kind === 'large' ? { unit, repeat: true } : {}) })}>
+        <Check v={say} set={setSay} label="voice" title="Read the alert aloud" />
+        <button className={more ? 'on' : 'ghost'} onClick={() => setMore(!more)} title="Order to place, active hours, end time">more</button>
+        {more && (
+          <>
+            <label title="Place an order on the SIMULATED account when the alert fires (with the exits switched on in Paper Trading)">
+              then{' '}
+              <select value={tradeSide} onChange={(e) => setTradeSide(e.target.value as typeof tradeSide)}>
+                <option value="">no order</option>
+                <option value="buy">buy (SIM)</option>
+                <option value="sell">sell (SIM)</option>
+                <option value="flat">close position (SIM)</option>
+              </select>
+            </label>
+            {(tradeSide === 'buy' || tradeSide === 'sell') && <Num value={tradeQty} min={0} step={0.001} w={60} onChange={setTradeQty} />}
+            <label title="Only between these times (your local time), for example 08:00-17:30. Empty: always.">
+              hours <input value={hours} placeholder="08:00-17:30" style={{ width: 90 }} className={hours && !window_ ? 'err' : ''} onChange={(e) => setHours(e.target.value)} />
+            </label>
+            <label title="The alert switches itself off at this time">
+              until <input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
+            </label>
+          </>
+        )}
+        <button className="on" disabled={!!hours && !window_} onClick={() => add({ ...(say ? { voice: true } : {}), ...(tradeSide ? { trade: { side: tradeSide, qty: tradeQty } } : {}), ...(window_ ? { hours: window_ } : {}), ...(until ? { until: new Date(until).getTime() } : {}), symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}), ...(kind === 'large' ? { unit, repeat: true } : {}) })}>
           + Add alert
         </button>
         <span className="grow" />
@@ -475,6 +574,10 @@ export function AlertsPanel({ p }: PanelProps) {
                   <td>
                     {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'large' ? `large ${r.unit ?? 'tape'} ≥ ${r.value}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
                     {r.repeat ? ' ↻' : ''}
+                    {r.trade && <span className="warn-t"> → SIM {r.trade.side === 'flat' ? 'close' : `${r.trade.side} ${r.trade.qty}`}</span>}
+                    {r.hours && <span className="dim"> {fmtHours(r.hours)}</span>}
+                    {r.until && <span className="dim"> until {fmtDateTime(r.until)}</span>}
+                    {r.voice && <span className="dim"> voice</span>}
                   </td>
                   <td className="dim">{r.lastFired ? fmtTime(r.lastFired) : '—'}</td>
                   <td>
