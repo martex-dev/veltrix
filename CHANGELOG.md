@@ -4,6 +4,13 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.26.0 (2026-12-08): Important levels, market statistics
+
+- Important levels and where they meet
+- Chart shows important levels
+- Market statistics by trade size
+- Panel: market statistics
+
 ## 0.25.0 (2026-12-08): Heatmap tools
 
 - Anchored VWAPs, a second instrument and an events list
