@@ -863,3 +863,10 @@ dialog.ask .row {
 .rowcross { position: absolute; left: 0; right: 0; pointer-events: none; background: rgba(217, 171, 88, 0.16); outline: 1px solid rgba(217, 171, 88, 0.55); }
 .rowcross.own { background: rgba(214, 219, 227, 0.08); outline-color: rgba(214, 219, 227, 0.35); }
 .rowcross span { position: absolute; right: 4px; bottom: 100%; font: 10px var(--mono); white-space: pre; color: var(--tx); background: rgba(27, 31, 37, 0.92); padding: 1px 5px; border-radius: 3px; }
+
+.ladder-trade { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 6px; align-items: center; border-bottom: 1px solid var(--line); background: var(--bg1); }
+.ladder-trade button { flex: 1 0 auto; height: 21px; padding: 1px 7px; font-size: 11px; max-width: 120px; }
+.ladder-trade label { color: var(--tx3); font-size: 11px; display: flex; align-items: center; gap: 4px; }
+.ladder-trade input, .ladder-trade select { height: 21px; padding: 1px 5px; font-size: 11px; }
+.popout-conn { display: flex; align-items: center; gap: 6px; }
+.popout-conn .linkdot { width: 12px; height: 12px; flex: 0 0 12px; padding: 0; border: none; }
