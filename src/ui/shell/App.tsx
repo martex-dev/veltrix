@@ -9,6 +9,7 @@ import { VENUE_SHORT, venueOf } from '../../data/instruments';
 import { provenance } from '../../data/provenance';
 import { sessions } from '../../data/session';
 import { paper } from '../../paper/instance';
+import '../../paper/journalInstance'; // closed simulated trades enter the journal whether or not its panel is open
 import { useVersion } from '../hooks';
 import { fmtUsd } from '../../core/format';
 import type { Instrument } from '../../core/types';
