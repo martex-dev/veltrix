@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useContext } from 'react';
 import { PanelCtx, drawGap, recordDraw } from './renderStats';
+import { recentCandles } from '../data/candleCache';
+import type { Candle } from '../core/types';
 import { sessions, type MarketSession } from '../data/session';
 import { useWS } from '../workspace/store';
 
@@ -141,6 +143,54 @@ export function useLinkedCrosshair(group: number, self: string, poke: () => void
       if (c !== o.crosshair[group] && (!c || c.src !== self)) poke();
     });
   }, [group, self, poke]);
+}
+
+/**
+ * Bar size shared within a link group: a change here goes to the other panels that sync, theirs is
+ * adopted here. `frame` is null while this panel shows bars that have no time (ticks, range…).
+ */
+export function useFrameSync(link: number, on: boolean, frame: string | null, adopt: (f: string) => void) {
+  const shared = useWS((s) => (link ? s.frames[link] : undefined));
+  const last = useRef(frame);
+  useEffect(() => {
+    const own = frame !== last.current;
+    last.current = frame;
+    if (!on || !link) return;
+    if (own || !shared) {
+      if (frame) useWS.getState().setFrame(link, frame);
+    } else if (shared !== frame) adopt(shared);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [link, on, frame, shared]);
+}
+
+/** recent candles of an instrument, refreshed every half minute (id null: none); `v` counts the refreshes */
+export function useCandles(id: string | null, interval: string, count: number, onData: () => void) {
+  const ref = useRef<{ c: Candle[]; v: number; key: string; err: string }>({ c: [], v: 0, key: '', err: '' });
+  const cb = useRef(onData);
+  cb.current = onData;
+  const key = id && !id.startsWith('REPLAY:') ? `${id}|${interval}` : '';
+  if (ref.current.key !== key) ref.current = { c: [], v: ref.current.v + 1, key, err: '' };
+  useEffect(() => {
+    if (!key || !id || !(count > 0)) return;
+    let alive = true;
+    const load = () =>
+      recentCandles(id, interval, count)
+        .then((c) => {
+          if (!alive || ref.current.key !== key) return;
+          ref.current = { c, v: ref.current.v + 1, key, err: '' };
+          cb.current();
+        })
+        .catch((e) => {
+          if (alive && ref.current.key === key) ((ref.current.err = String(e?.message ?? e)), cb.current());
+        });
+    void load();
+    const tm = setInterval(() => void load(), 31_000);
+    return () => {
+      alive = false;
+      clearInterval(tm);
+    };
+  }, [key, id, interval, count]);
+  return ref;
 }
 
 /** re-render the component at a fixed rate while `obj.version` changes */

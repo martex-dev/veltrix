@@ -6,7 +6,7 @@
  * profile spreads each minute's volume over its range and is therefore approximate (labelled so).
  */
 import { useEffect, useState } from 'react';
-import { klines, klinesHistory } from '../data/binance';
+import { recentCandles } from '../data/candleCache';
 import { klineSymbol } from '../data/instruments';
 import { candleProfile } from '../engines/levels';
 import { vwapSeries, type VolumeProfile } from '../engines/profile';
@@ -64,19 +64,8 @@ export function historyBars(candles: Candle[], ms: number, until: number): { t0:
   return out;
 }
 
-const cache = new Map<string, { at: number; p: Promise<Candle[]>; list: Candle[] }>();
-/** one-minute candles of the last two days, shared by all panels, extended once a minute */
-function minutes(id: string): Promise<Candle[]> {
-  const c = cache.get(id);
-  if (c && Date.now() - c.at < 30_000) return c.p;
-  const p = (c?.list.length ? klines(id, '1m', 10).then((f) => (f[0] && f[0].t <= c.list[c.list.length - 1].t ? [...c.list.filter((x) => x.t < f[0].t), ...f] : klinesHistory(id, '1m', 2900))) : klinesHistory(id, '1m', 2900)).then((list) => {
-    cache.set(id, { at: Date.now(), p: Promise.resolve(list), list });
-    return list;
-  });
-  cache.set(id, { at: Date.now(), p, list: c?.list ?? [] });
-  p.catch(() => cache.delete(id));
-  return p;
-}
+/** one-minute candles of the last two days */
+const minutes = (id: string) => recentCandles(id, '1m', 2900);
 
 /** context of an instrument (null while loading, for replays, or when no candles exist); `step` = profile row in price */
 export function useFlowContext(symbol: string, step: number): FlowContext | null {
