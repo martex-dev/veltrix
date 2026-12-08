@@ -460,6 +460,7 @@ export function AlertsPanel({ p }: PanelProps) {
           <option value="funding-below">Funding ≤ %</option>
           <option value="burst">Burst (Bookmap): absorption / sweep / iceberg / stop</option>
           <option value="large">Large trades (Bookmap): tape or trade ≥ size</option>
+          <option value="cvd-div">CVD divergence</option>
         </select>
         {kind === 'large' && (
           <>
@@ -501,6 +502,18 @@ export function AlertsPanel({ p }: PanelProps) {
           </>
         )}
         {(kind === 'price-above' || kind === 'price-below' || kind.startsWith('funding')) && <Num value={value} step={kind.startsWith('funding') ? 0.001 : 1} w={90} onChange={setValue} />}
+        {kind === 'cvd-div' && (
+          <>
+            <select value={interval} onChange={(e) => setInterval_(e.target.value)} title="Bars">
+              {['1m', '5m', '15m', '1h', '4h', '1d'].map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </select>
+            <label title="A swing is higher (lower) than this many bars on either side; the alert comes that many bars later">
+              swing <Num value={value || 3} min={1} max={20} w={42} onChange={setValue} /> bars
+            </label>
+          </>
+        )}
         {kind === 'formula' && (
           <>
             <input value={formula} onChange={(e) => setFormula(e.target.value)} style={{ width: 230, fontFamily: 'var(--mono)' }} />
@@ -546,7 +559,7 @@ export function AlertsPanel({ p }: PanelProps) {
             </label>
           </>
         )}
-        <button className="on" disabled={!!hours && !window_} onClick={() => add({ ...(say ? { voice: true } : {}), ...(tradeSide ? { trade: { side: tradeSide, qty: tradeQty } } : {}), ...(window_ ? { hours: window_ } : {}), ...(until ? { until: new Date(until).getTime() } : {}), symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}), ...(kind === 'large' ? { unit, repeat: true } : {}) })}>
+        <button className="on" disabled={!!hours && !window_} onClick={() => add({ ...(say ? { voice: true } : {}), ...(tradeSide ? { trade: { side: tradeSide, qty: tradeQty } } : {}), ...(window_ ? { hours: window_ } : {}), ...(until ? { until: new Date(until).getTime() } : {}), symbol, kind, value, formula, interval, flowKind, minSize, repeat: kind === 'burst' ? true : repeat, sound: true, ...(kind === 'burst' ? { burstKind, windowMs, levels, template } : {}), ...(kind === 'large' ? { unit, repeat: true } : {}), ...(kind === 'cvd-div' ? { repeat: true, value: value > 0 && value <= 20 ? Math.round(value) : 3 } : {}) })}>
           + Add alert
         </button>
         <span className="grow" />
@@ -572,7 +585,7 @@ export function AlertsPanel({ p }: PanelProps) {
                   </td>
                   <td>{r.symbol.split(':')[1]}</td>
                   <td>
-                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'large' ? `large ${r.unit ?? 'tape'} ≥ ${r.value}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
+                    {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'cvd-div' ? `CVD divergence [${r.interval ?? '1m'}], swing ${r.value} bars` : r.kind === 'large' ? `large ${r.unit ?? 'tape'} ≥ ${r.value}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
                     {r.repeat ? ' ↻' : ''}
                     {r.trade && <span className="warn-t"> → SIM {r.trade.side === 'flat' ? 'close' : `${r.trade.side} ${r.trade.qty}`}</span>}
                     {r.hours && <span className="dim"> {fmtHours(r.hours)}</span>}
@@ -689,7 +702,7 @@ export function ReplayPanel({ p }: PanelProps) {
           <button onClick={() => ctl.step(60_000)} title="Step one minute">+1m</button>
           <button onClick={() => ctl.step({ trades: 100 })} title="Jump forward 100 trades (Sierra 'jump by number of trades')">+100tr</button>
           {ctl.playing ? <button onClick={() => ctl.pause()}>❚❚</button> : <button className="on" onClick={() => ctl.play()}>▶</button>}
-          <Seg value={ctl.speed} options={[0.25, 1, 4, 16, 64, 256, 1024, 4096]} onChange={(v) => ctl.setSpeed(v)} labels={{ '0.25': '¼×', '1': '1×', '4': '4×', '16': '16×', '64': '64×', '256': '256×', '1024': '1k×', '4096': '4k×' }} />
+          <Seg value={ctl.speed} options={[0.25, 1, 2, 5, 10, 20, 64, 256, 1024, 4096]} onChange={(v) => ctl.setSpeed(v)} label="Speed" labels={{ '0.25': '¼×', '1': '1×', '2': '2×', '5': '5×', '10': '10×', '20': '20×', '64': '64×', '256': '256×', '1024': '1k×', '4096': '4k×' }} />
           <Check v={ctl.skipGaps} set={(v) => ctl.setSkipGaps(v)} label="skip gaps" title="Skip empty periods of 65 s or more while playing (Sierra Chart Replay)" />
           <input type="range" min={0} max={1000} value={Math.round(ctl.progress * 1000)} onChange={(e) => ctl.seek(ctl.t0 + (+e.target.value / 1000) * (ctl.t1 - ctl.t0))} style={{ width: 200 }} />
           <span className="mono">{fmtDateTime(ctl.time)}</span>

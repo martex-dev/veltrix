@@ -6,6 +6,7 @@
  *  - order-flow events (large trade, sweep, iceberg, pulled liquidity…)
  *  - funding-rate threshold (on mark updates)
  *  - price crossing a line drawn on a chart (horizontal, trend ray, channel edge)
+ *  - CVD divergence: price makes a new swing extreme that cumulative delta does not confirm
  *  - Bookmap-style bursts: absorption / sweep / iceberg / stop volume ≥ V within T, with message templates
  */
 import { every } from '../core/clock';
@@ -14,6 +15,8 @@ import { sessionHooks, sessions } from '../data/session';
 import { paper } from '../paper/instance';
 import { isAggregate } from '../data/instruments';
 import { compile } from '../engines/formula';
+import { cvdDivergences, divText } from '../engines/cvdDiv';
+import { isGuestWindow } from '../core/shared';
 import { klines } from '../data/binance';
 import { klineSymbol } from '../data/instruments';
 import { keepOpen } from '../data/keepOpen';
@@ -21,7 +24,7 @@ import { useToasts } from '../ui/components/common';
 import type { FlowEventKind } from '../engines/orderflow';
 import { activeAt, BurstTracker, LargeTradeTracker, DEFAULT_TEMPLATE, lineCross, renderTemplate, type AlertLine, type BurstKind } from './rules';
 
-export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst' | 'large';
+export type AlertKind = 'price-above' | 'price-below' | 'formula' | 'flow' | 'funding-above' | 'funding-below' | 'line-cross' | 'burst' | 'large' | 'cvd-div';
 
 export interface AlertRule {
   id: string;
@@ -223,7 +226,7 @@ every(() => {
 }, 250);
 
 // alerts keep their symbols connected when no panel shows them (formula alerts poll candles instead)
-keepOpen(() => useAlerts.getState().rules.filter((r) => r.enabled && r.kind !== 'formula').map((r) => r.symbol));
+keepOpen(() => useAlerts.getState().rules.filter((r) => r.enabled && r.kind !== 'formula' && r.kind !== 'cvd-div').map((r) => r.symbol));
 
 const lastPx = new Map<string, number>();
 const lastTs = new Map<string, number>();
@@ -289,8 +292,21 @@ sessionHooks.mark.add((s, m) => {
 
 // formula alerts: evaluated on the last CLOSED bar every 30 s
 const lastBar = new Map<string, number>();
+/** divergences on finished bars; `value` = bars on either side of a swing */
+async function checkDivergence(r: AlertRule) {
+  const c = (await klines(klineSymbol(r.symbol).id, r.interval ?? '1m', 300)).slice(0, -1);
+  const d = cvdDivergences(c.map((x) => ({ h: x.h, l: x.l, delta: x.vb !== undefined ? 2 * x.vb - x.v : 0 })), { n: r.value > 0 ? r.value : 3, maxGap: 80 }).pop();
+  // newly known on one of the last two bars (a poll may fall just after a close)
+  if (!d || d.ci < c.length - 2) return;
+  const t = c[d.i].t;
+  if (lastBar.get(r.id) === t) return;
+  lastBar.set(r.id, t);
+  fire(r, `${d.side} CVD divergence on ${r.interval ?? '1m'}: ${divText(d)} (${d.p0} → ${d.p1}, CVD ${(d.cvd1 - d.cvd0).toFixed(2)})`);
+}
 every(async () => {
+  if (isGuestWindow()) return; // the main window watches
   for (const r of useAlerts.getState().rules) {
+    if (r.enabled && r.kind === 'cvd-div') await checkDivergence(r).catch((e) => console.warn('[alerts] divergence', e));
     if (!r.enabled || r.kind !== 'formula' || !r.formula) continue;
     try {
       const c = await klines(klineSymbol(r.symbol).id, r.interval ?? '1m', 300);
