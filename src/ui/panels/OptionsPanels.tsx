@@ -7,7 +7,7 @@ import { optionChain, optionTradeStream, recentOptionTrades, dvolHistory } from 
 import { greekChain, expiries, smile, termStructure, gammaExposure, maxPain, putCallRatios, payoffCurve, positionGreeks, flowScore, ivAtStrike, DEALER_ASSUMPTIONS, type Greeked, type OptionTrade, type DealerAssumption, type Leg } from '../../options/analytics';
 import { black76, yearFrac } from '../../options/blackscholes';
 import { fmtDate, fmtPct, fmtTime, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg } from '../components/common';
+import { Badge, Check, Num, Seg, Tools } from '../components/common';
 import { quantile } from '../../quant/stats';
 
 // ───────────── shared chain cache (one poll per currency for all panels) ─────────────
@@ -87,7 +87,7 @@ export function OptionChainPanel({ p, update }: PanelProps) {
   const cell = (o: Greeked | undefined, side: 'C' | 'P') => {
     if (!o) return [<td key={side + 'e'} colSpan={8} className="dim" />];
     const itm = side === 'C' ? o.strike < o.underlying : o.strike > o.underlying;
-    const st = { background: itm ? 'rgba(90,169,255,0.05)' : undefined };
+    const st = { background: itm ? 'rgba(122,167,217,0.05)' : undefined };
     const cells = [
       <td key="oi" style={st}>{o.oi ? o.oi.toFixed(0) : ''}</td>,
       <td key="v" style={st}>{o.volume ? o.volume.toFixed(0) : ''}</td>,
@@ -102,7 +102,7 @@ export function OptionChainPanel({ p, update }: PanelProps) {
   };
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="live" title="Deribit chain (polled 30 s)" />
         <Badge kind="calculated" title="Greeks computed by Veltrix: Black-76 on mark IV, r = 0" />
@@ -121,7 +121,7 @@ export function OptionChainPanel({ p, update }: PanelProps) {
         <span className="mono dim">
           idx {idx.toFixed(0)} · fwd {F.toFixed(0)} · P/C OI {pc?.oi.toFixed(2)} vol {pc?.volume.toFixed(2)} · max pain {mp?.strike}
         </span>
-      </div>
+      </Tools>
       <div className="grow scroll">
         {err && <div className="pad err">{err}</div>}
         {loading && !data && <div className="pad dim">Loading Deribit chain…</div>}
@@ -254,12 +254,12 @@ export function VolPanel({ p, update }: PanelProps) {
   }
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="live" />
         <Seg value={view} options={['smile', 'term', 'surface', 'dvol']} onChange={setView} labels={{ smile: 'Smile', term: 'Term/Skew', surface: 'Surface', dvol: 'DVOL · IV rank' }} />
         {view === 'smile' && <Seg value={xAxis} options={['moneyness', 'strike', 'delta']} onChange={setXAxis} />}
-      </div>
+      </Tools>
       <div className="canvas-host">
         <canvas ref={canvas.ref} />
         {err && <div className="overlay-msg err">{err}</div>}
@@ -311,7 +311,7 @@ export function GexPanel({ p, update }: PanelProps) {
   }
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="estimated" title="Exposure needs an assumption about who holds the OI — not exchange data" />
         <Seg value={metric} options={['gex', 'dex', 'vanna', 'charm', 'oi']} onChange={setMetric} labels={{ gex: 'GEX', dex: 'DEX', vanna: 'Vanna', charm: 'Charm', oi: 'OI' }} />
@@ -333,7 +333,7 @@ export function GexPanel({ p, update }: PanelProps) {
         </label>
         <span className="grow" />
         {ex && <span className="mono" style={{ color: ex.total >= 0 ? 'var(--buy)' : 'var(--sell)' }}>net {fmtUsd(ex.total)}/1%</span>}
-      </div>
+      </Tools>
       <div className="note" style={{ margin: 4 }}>
         Assumption: {DEALER_ASSUMPTIONS[assume]} {assume === 'flow' && `(${flow.trades.length} trades observed since load)`}
       </div>
@@ -379,7 +379,7 @@ export function OptionsFlowPanel({ p, update }: PanelProps) {
     }
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="live" title="Deribit trades stream" />
         <label>
@@ -391,7 +391,7 @@ export function OptionsFlowPanel({ p, update }: PanelProps) {
         <span className="mono dim" title="Premium traded in the last hour">
           1h: C {fmtUsd(callPrem, 1)} / P {fmtUsd(putPrem, 1)} · taker buy {fmtUsd(buyPrem, 1)} / sell {fmtUsd(sellPrem, 1)}
         </span>
-      </div>
+      </Tools>
       <div className="note" style={{ margin: 4 }}>
         Taker side (BUY/SELL) is exchange-reported. Opening/closing is not published by Deribit; “bull/bear est.” = sign(taker side × option delta) is an ESTIMATE that ignores hedges & spreads.
       </div>
@@ -414,7 +414,7 @@ export function OptionsFlowPanel({ p, update }: PanelProps) {
           </thead>
           <tbody>
             {rows.map(({ t, o, sc }, i) => (
-              <tr key={i} style={{ background: sc.score >= 3 ? 'rgba(245,181,68,0.08)' : undefined }}>
+              <tr key={i} style={{ background: sc.score >= 3 ? 'rgba(217,171,88,0.08)' : undefined }}>
                 <td className="dim">{fmtTime(t.ts)}</td>
                 <td style={{ color: t.type === 'C' ? 'var(--buy)' : 'var(--sell)' }}>
                   {t.name}
@@ -507,7 +507,7 @@ export function StrategyBuilderPanel({ p, update }: PanelProps) {
   const cost = legs.reduce((s, l) => s + l.qty * l.price, 0);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="calculated" />
         <select value={tpl} onChange={(x) => setTpl(x.target.value)}>
@@ -528,7 +528,7 @@ export function StrategyBuilderPanel({ p, update }: PanelProps) {
         <label title="Scenario: IV shift in vol points">
           IV± <Num value={ivShift} min={-50} max={100} w={44} onChange={setIvShift} />
         </label>
-      </div>
+      </Tools>
       <div className="row" style={{ padding: 6, gap: 6, flexWrap: 'wrap' }}>
         <table className="t" style={{ width: 'auto' }}>
           <thead>

@@ -16,7 +16,7 @@ import { runOptimisation } from '../../quant/optClient';
 import { compile, validate, FORMULA_DOCS, FORMULA_VARS } from '../../engines/formula';
 import type { Candle } from '../../core/types';
 import { fmtDate, fmtNum, fmtPct, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS, activeWorkspace } from '../../workspace/store';
 
 const PPY: Record<string, number> = Object.fromEntries(Object.entries(INTERVAL_MS).map(([k, v]) => [k, (365 * 86400_000) / v]));
@@ -74,7 +74,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
     const n = stats.r.length;
     const normal = H.edges.map((e) => ((n * (H.width ?? 1)) / (s * Math.sqrt(2 * Math.PI))) * Math.exp(-(((e + (H.width ?? 0) / 2 - m) / s) ** 2) / 2));
     xyChart(ctx, { x: hw, y: 0, w: hw, h: hh - 4 }, [
-      { xs: H.edges.map((e) => (e + (H.width ?? 0) / 2) * 100), ys: H.counts, color: 'rgba(90,169,255,0.9)', bars: true },
+      { xs: H.edges.map((e) => (e + (H.width ?? 0) / 2) * 100), ys: H.counts, color: 'rgba(122,167,217,0.9)', bars: true },
       { xs: H.edges.map((e) => (e + (H.width ?? 0) / 2) * 100), ys: normal, color: C.acc2 },
     ], { xFmt: (v) => v.toFixed(1) + '%', title: 'Log-return distribution vs fitted normal', xMarks: [{ x: -stats.hv.var * 100, color: C.sell, label: 'VaR95' }] });
     xyChart(ctx, { x: hw, y: hh, w: hw, h: hh - 4 }, [
@@ -85,7 +85,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
   const pm = stats?.pm;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <select value={interval} onChange={(e) => setInterval_(e.target.value)}>
           {INTERVALS.map((i) => (
@@ -103,7 +103,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
         <button disabled={!data} onClick={() => data && download(`${klineSymbol(symbol).id.replace(':', '_')}_${interval}.csv`, candlesCsv(data))}>
           ⬇ CSV
         </button>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {loading && <div className="pad dim">Loading…</div>}
       {pm && stats && (
@@ -190,7 +190,7 @@ export function CorrelationPanel({ p, update }: PanelProps) {
         for (let j = 0; j < n; j++) {
           const v = calc.M[i][j];
           const a = Math.abs(v);
-          ctx.fillStyle = v >= 0 ? `rgba(51,225,194,${a * 0.85})` : `rgba(255,84,112,${a * 0.85})`;
+          ctx.fillStyle = v >= 0 ? `rgba(98,184,171,${a * 0.85})` : `rgba(224,102,122,${a * 0.85})`;
           ctx.fillRect(left + j * cs, top + i * cs, cs - 1, cs - 1);
           if (cs > 26) {
             ctx.fillStyle = a > 0.6 ? '#000' : '#fff';
@@ -213,7 +213,7 @@ export function CorrelationPanel({ p, update }: PanelProps) {
   }
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={view} options={['matrix', 'comp', 'rolling']} onChange={setView} labels={{ matrix: 'CORR matrix', comp: 'COMP', rolling: 'Rolling ρ' }} />
         <select value={interval} onChange={(e) => setInterval_(e.target.value)}>
           {['1h', '4h', '1d', '1w'].map((i) => (
@@ -243,7 +243,7 @@ export function CorrelationPanel({ p, update }: PanelProps) {
           </>
         )}
         <Badge kind="calculated" />
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {loading && <div className="pad dim">Loading basket…</div>}
       <div className="row grow" style={{ minHeight: 0, alignItems: 'stretch' }}>
@@ -441,7 +441,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
     } else if (tab === 'wf' && wf) {
       xyChart(ctx, { x: 0, y: 0, w, h }, [{ xs: wf.stitched.map((_, i) => i), ys: wf.stitched, color: C.acc, width: 1.6 }], { yFmt: (v) => fmtUsd(v, 1), title: `Walk-forward stitched OUT-OF-SAMPLE equity · ${wf.windows.length} windows · WF efficiency ${isFinite(wf.efficiency) ? wf.efficiency.toFixed(2) : '—'} (OOS/IS score)` });
     } else if (tab === 'mc' && mc) {
-      const series = mc.paths.map((pth) => ({ xs: pth.map((_, i) => i), ys: pth, color: 'rgba(51,225,194,0.18)', width: 1 }));
+      const series = mc.paths.map((pth) => ({ xs: pth.map((_, i) => i), ys: pth, color: 'rgba(98,184,171,0.18)', width: 1 }));
       xyChart(ctx, { x: 0, y: 0, w, h: h * 0.6 }, series, { yFmt: (v) => v.toFixed(2) + '×', title: `Monte Carlo: 1000 bootstrap resamples of ${res?.trades.length} trade returns (60 shown)` });
       const H = St.histogram(mc.finals, 40);
       xyChart(ctx, { x: 0, y: h * 0.6, w, h: h * 0.4 }, [{ xs: H.edges, ys: H.counts, color: C.info, bars: true }], { xFmt: (v) => v.toFixed(2) + '×', title: 'Final equity multiple distribution', xMarks: [{ x: mc.p5, color: C.sell, label: 'p5' }, { x: mc.p50, color: C.acc2, label: 'p50' }, { x: mc.p95, color: C.buy, label: 'p95' }] });
@@ -452,7 +452,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
     ts = res?.tradeStats;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <select value={interval} onChange={(e) => setInterval_(e.target.value)}>
           {INTERVALS.map((i) => (
@@ -502,7 +502,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
         {busy && <span className="warn-t">{busy}</span>}
         {loading && <span className="dim">loading data…</span>}
         {err && <span className="err">{err}</span>}
-      </div>
+      </Tools>
       <div className="ptools">
         <label>
           fee bps <Num value={C_.feeTakerBps} step={0.5} min={0} w={46} onChange={(x) => setCfg({ ...cfg, feeTakerBps: x })} />
@@ -748,7 +748,7 @@ export function StudyEditorPanel({ p, update }: PanelProps) {
   };
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <select value={interval} onChange={(e) => setInterval_(e.target.value)}>
           {INTERVALS.map((i) => (
@@ -763,7 +763,7 @@ export function StudyEditorPanel({ p, update }: PanelProps) {
         <button disabled={!!err} onClick={() => addToCharts('overlay')}>
           (overlay)
         </button>
-      </div>
+      </Tools>
       <div className="row grow" style={{ alignItems: 'stretch', minHeight: 0 }}>
         <div className="col grow" style={{ padding: 6, minWidth: 0 }}>
           <textarea value={src} onChange={(e) => setSrc(e.target.value)} rows={4} spellCheck={false} />

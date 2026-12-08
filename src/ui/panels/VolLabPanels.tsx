@@ -11,7 +11,7 @@ import { dvolHistory } from '../../data/deribit';
 import { klinesHistory } from '../../data/binance';
 import { logReturns, mean, quantile } from '../../quant/stats';
 import { fmtDate, fmtUsd } from '../../core/format';
-import { Badge, Num, Seg } from '../components/common';
+import { Badge, Num, Seg, Tools } from '../components/common';
 
 const pc = (x: number, d = 1) => (isFinite(x) ? `${(x * 100).toFixed(d)}%` : '—');
 const num = (x: number, d = 2) => (isFinite(x) ? x.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d }) : '—');
@@ -59,7 +59,7 @@ export function OptionCalcPanel({ p, update }: PanelProps) {
   const reset = () => setMy({});
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={(v) => (setCur(v), reset())} />
         <Badge kind="calculated" />
         <Seg value={type} options={['C', 'P']} labels={{ C: 'Call', P: 'Put' }} onChange={(v) => (setType(v), reset())} label="Type" />
@@ -81,7 +81,7 @@ export function OptionCalcPanel({ p, update }: PanelProps) {
         <button onClick={reset} disabled={!Object.values(my).some((v) => v !== undefined)}>
           market values
         </button>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {!data && !err && <div className="pad dim">Loading options…</div>}
       {data && !opt && <div className="pad warn-t">No options listed for {cur}.</div>}
@@ -230,11 +230,11 @@ export function VolConePanel({ p, update }: PanelProps) {
       const maxD = cone[cone.length - 1].days;
       const it = term.filter((t) => t.T * 365 <= maxD * 1.1 && t.T * 365 >= 5);
       const s = (k: 'min' | 'q10' | 'q25' | 'med' | 'q75' | 'q90' | 'max' | 'now', color: string, dash?: number[], width?: number) => ({ xs: X, ys: cone.map((c) => c[k] * 100), color, dash, width });
-      xyChart(ctx, { x: 0, y: 0, w, h }, [s('min', '#4a5568', [2, 3]), s('q10', '#718096'), s('q25', '#8f7bff'), s('med', '#e0e0e0', [], 1.8), s('q75', '#8f7bff'), s('q90', '#718096'), s('max', '#4a5568', [2, 3]), s('now', C.acc, [], 2.4), { xs: it.map((t) => Math.sqrt(t.T * 365)), ys: it.map((t) => t.atmIv * 100), color: C.acc2, width: 2.4 }], {
+      xyChart(ctx, { x: 0, y: 0, w, h }, [s('min', '#4a5568', [2, 3]), s('q10', '#718096'), s('q25', '#9d8fe0'), s('med', '#e0e0e0', [], 1.8), s('q75', '#9d8fe0'), s('q90', '#718096'), s('max', '#4a5568', [2, 3]), s('now', C.acc, [], 2.4), { xs: it.map((t) => Math.sqrt(t.T * 365)), ys: it.map((t) => t.atmIv * 100), color: C.acc2, width: 2.4 }], {
         xFmt: (v) => `${Math.round(v * v)}d`,
         yFmt: (v) => v.toFixed(0) + '%',
       });
-      legend(ctx, w, [['realised now', C.acc], ['implied now (at the money)', C.acc2], ['median of the past', '#e0e0e0'], ['middle half', '#8f7bff'], ['10–90%', '#718096'], ['lowest / highest', '#6b7688']]);
+      legend(ctx, w, [['realised now', C.acc], ['implied now (at the money)', C.acc2], ['median of the past', '#e0e0e0'], ['middle half', '#9d8fe0'], ['10–90%', '#718096'], ['lowest / highest', '#6b7688']]);
     } else if (view === 'vrp') {
       const r = vrp.rows;
       xyChart(
@@ -265,7 +265,7 @@ export function VolConePanel({ p, update }: PanelProps) {
   const prem = vrp.done.map((x) => x.iv - x.fwd);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <CurPick v={cur} set={setCur} />
         <Badge kind="calculated" />
         <Seg value={view} options={['cone', 'vrp', 'dist']} labels={{ cone: 'Volatility cone', vrp: 'Implied vs realised', dist: 'Implied probabilities' }} onChange={setView} label="View" />
@@ -283,7 +283,7 @@ export function VolConePanel({ p, update }: PanelProps) {
             </label>
           </>
         )}
-      </div>
+      </Tools>
       {(err || cs.err) && <div className="pad err">{err || cs.err}</div>}
       <div className="canvas-host">
         <canvas ref={canvas.ref} role="img" aria-label="Volatility research chart; the main figures are listed below" />

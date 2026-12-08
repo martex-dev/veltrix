@@ -13,7 +13,7 @@ import { eventStudy } from '../../quant/eventStudy';
 import { logReturns, mean, perfMetrics, simpleReturns, std } from '../../quant/stats';
 import type { Candle } from '../../core/types';
 import { fmtDate, fmtDateTime } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 /** finished candles only */
@@ -90,7 +90,7 @@ export function PairsPanel({ p, update }: PanelProps) {
   const wins = bt?.trades.filter((t) => t.ret > 0).length ?? 0;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={a} onChange={setA} /> <span className="dim">against</span> <SymbolPicker value={b} onChange={setB} />
         <Badge kind="calculated" />
         <Ivl v={ivl} set={setIvl} />
@@ -112,7 +112,7 @@ export function PairsPanel({ p, update }: PanelProps) {
         <label title="Fee and slippage for each unit traded, in hundredths of a percent">
           cost bp <Num value={bps} step={1} min={0} w={44} onChange={setBps} />
         </label>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {loading && !data && <div className="pad dim">Loading…</div>}
       {same && <div className="pad warn-t">Choose two different instruments.</div>}
@@ -170,14 +170,14 @@ export function VolForecastPanel({ p, update }: PanelProps) {
   const total = m ? Math.sqrt(m.f.reduce((x, y) => x + y, 0)) : NaN;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Ivl v={ivl} set={setIvl} list={['15m', '1h', '4h', '1d']} />
         <label>
           bars ahead <Num value={ahead} min={2} max={200} w={50} onChange={setAhead} />
         </label>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {loading && !data && <div className="pad dim">Loading…</div>}
       {data && !m && <div className="pad warn-t">Too little history for a forecast ({data.length} bars).</div>}
@@ -216,7 +216,7 @@ export function VolForecastPanel({ p, update }: PanelProps) {
               );
               const past = data.slice(Math.max(0, data.length - Math.max(60, m.ahead * 2)));
               const q = (i: number, color: string, dash?: number[]) => ({ xs: [past[past.length - 1].t, ...ft], ys: [last, ...m.fan.q[i].map((x) => last * (1 + x))], color, dash });
-              xyChart(ctx, { x: 0, y: h * 0.5, w, h: h * 0.5 }, [{ xs: past.map((c) => c.t), ys: past.map((c) => c.c), color: '#e0e0e0' }, q(0, '#8a97aa'), q(1, '#8f7bff'), q(2, C.acc2, [4, 4]), q(3, '#8f7bff'), q(4, '#8a97aa')], { xFmt, title: 'price, and where 50% (violet) and 90% (grey) of 2,000 simulated paths stay; no direction assumed' });
+              xyChart(ctx, { x: 0, y: h * 0.5, w, h: h * 0.5 }, [{ xs: past.map((c) => c.t), ys: past.map((c) => c.c), color: '#e0e0e0' }, q(0, '#8a97aa'), q(1, '#9d8fe0'), q(2, C.acc2, [4, 4]), q(3, '#9d8fe0'), q(4, '#8a97aa')], { xFmt, title: 'price, and where 50% (violet) and 90% (grey) of 2,000 simulated paths stay; no direction assumed' });
             }}
           />
           {m.score && (
@@ -292,7 +292,7 @@ export function AllocPanel({ p, update }: PanelProps) {
   }, [data, win, every, bps]);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={() => setBasket(txt)} onKeyDown={(e) => e.key === 'Enter' && setBasket(txt)} style={{ width: 200 }} title="Assets, separated by spaces (daily spot prices on Binance)" aria-label="Assets" />
         <Badge kind="calculated" />
         <Seg value={view} options={['test', 'frontier', 'pca']} labels={{ test: 'Walk-forward', frontier: 'Frontier', pca: 'Common factors' }} onChange={setView} label="View" />
@@ -308,7 +308,7 @@ export function AllocPanel({ p, update }: PanelProps) {
         <label title="Cost for each unit traded, in hundredths of a percent">
           cost bp <Num value={bps} min={0} w={44} onChange={setBps} />
         </label>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {loading && !data && <div className="pad dim">Loading…</div>}
       {data && data.missing.length > 0 && <div className="pad warn-t">No usable history for {data.missing.join(', ')}.</div>}
@@ -446,7 +446,7 @@ export function EventStudyPanel({ p, update }: PanelProps) {
   const marks = s ? [...new Set([1, 2, 3, 5, 8, 12, 18, 24, 36, 48, 72, 100, 150, 200, s.rows.length].filter((h) => h <= s.rows.length))].sort((x, y) => x - y) : [];
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <Ivl v={ivl} set={setIvl} />
@@ -459,7 +459,7 @@ export function EventStudyPanel({ p, update }: PanelProps) {
         <Seg value={dir} options={['up', 'down']} labels={{ up: 'as a buy', down: 'as a sell' }} onChange={setDir} label="Direction" />
         <Check v={edge} set={setEdge} label="first bar only" title="Count only the first bar of each run of bars on which the condition is true" />
         <Check v={apart} set={setApart} label="no overlap" title="Leave out events that fall inside the window of the one before" />
-      </div>
+      </Tools>
       <div className="ptools">
         <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={() => setSrc(txt)} onKeyDown={(e) => e.key === 'Enter' && setSrc(txt)} style={{ flex: 1, minWidth: 220, fontFamily: MONO }} aria-label="Condition (Veltrix formula)" spellCheck={false} />
         <select value="" onChange={(e) => e.target.value && setSrc(e.target.value)} title="Examples">
@@ -500,8 +500,8 @@ export function EventStudyPanel({ p, update }: PanelProps) {
                 [
                   ...s.paths.slice(-60).map((q) => ({ xs, ys: q, color: 'rgba(140,150,165,0.14)' })),
                   { xs, ys: z((r) => r.base), color: '#e0e0e0', dash: [4, 4] },
-                  { xs, ys: z((r) => r.mean - 2 * r.se), color: '#8f7bff' },
-                  { xs, ys: z((r) => r.mean + 2 * r.se), color: '#8f7bff' },
+                  { xs, ys: z((r) => r.mean - 2 * r.se), color: '#9d8fe0' },
+                  { xs, ys: z((r) => r.mean + 2 * r.se), color: '#9d8fe0' },
                   { xs, ys: z((r) => r.mean), color: C.acc, width: 2.4 },
                 ],
                 { xFmt: (v) => v.toFixed(0), yFmt: (v) => v.toFixed(1) + '%', zeroLine: true, title: 'move after the event (teal = average, violet = ±2 standard errors, dashed = all bars, grey = single events)', yRange: yRange(s) },

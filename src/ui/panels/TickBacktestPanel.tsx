@@ -8,7 +8,7 @@ import { runTickJob, cancelTickJobs } from '../../quant/tbtClient';
 import type { TbtSource } from '../../quant/tbtWorker';
 import type { BarType } from '../../engines/footprint';
 import { fmtDateTime, fmtNum, fmtPct, fmtTime, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 export default function TickBacktestPanel({ p, update }: PanelProps) {
@@ -101,7 +101,7 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
     ts = res?.tradeStats;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={source} options={['history', 'recording']} onChange={setSource} labels={{ history: 'Historical trades', recording: 'Recording (trades + book)' }} />
         {source === 'history' ? (
           <>
@@ -123,7 +123,7 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
           </select>
         )}
         <Badge kind={source === 'recording' ? 'replay' : 'historical'} />
-      </div>
+      </Tools>
       <div className="ptools">
         <select value={strat} onChange={(e) => (setStrat(e.target.value), setParams({}))} title={def.desc}>
           {Object.entries(TICK_STRATEGIES).map(([k, f]) => (
@@ -423,7 +423,7 @@ function SweepTable({ sweep }: { sweep: { cells: SweepCell[]; keys: string[] } }
                 const v = c?.ret ?? NaN;
                 const a = v >= 0 ? (hi ? v / hi : 0) : lo ? v / lo : 0;
                 return (
-                  <td key={x} style={{ background: v >= 0 ? `rgba(47,214,160,${0.08 + a * 0.5})` : `rgba(255,84,112,${0.08 + a * 0.5})`, textAlign: 'center' }}>
+                  <td key={x} style={{ background: v >= 0 ? `rgba(60,185,142,${0.08 + a * 0.5})` : `rgba(224,102,122,${0.08 + a * 0.5})`, textAlign: 'center' }}>
                     {isFinite(v) ? fmtPct(v, 3) : '—'} <span className="dim">({c?.trades ?? 0})</span>
                   </td>
                 );

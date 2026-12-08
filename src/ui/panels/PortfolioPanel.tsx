@@ -12,7 +12,7 @@ import { portfolioBacktest, optimisePortfolio, type PortfolioResult, type Portfo
 import { sweepAxis } from '../../quant/tickBacktest';
 import type { Candle } from '../../core/types';
 import { fmtDate, fmtPct, fmtUsd } from '../../core/format';
-import { Badge, Num } from '../components/common';
+import { Badge, Num, Tools } from '../components/common';
 
 const PPY: Record<string, number> = Object.fromEntries(Object.entries(INTERVAL_MS).map(([k, v]) => [k, (365 * 86400_000) / v]));
 
@@ -97,7 +97,7 @@ export default function PortfolioPanel({ p, update }: PanelProps) {
   const m = res?.metrics;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Badge kind="calculated" />
         <label title="Assets with optional weights, e.g. BTC:2, ETH:1, SOL:1 (Binance USDT markets)">
           assets <input value={assets} onChange={(e) => setAssets(e.target.value)} style={{ width: 170 }} />
@@ -139,7 +139,7 @@ export default function PortfolioPanel({ p, update }: PanelProps) {
           Optimise
         </button>
         {busy && <span className={busy.startsWith('error') ? 'err' : 'warn-t'}>{busy}</span>}
-      </div>
+      </Tools>
       {res && m && (
         <div className="grid-cards" style={{ padding: 4, gridTemplateColumns: 'repeat(auto-fill, minmax(100px, 1fr))', gap: 4 }}>
           {(
