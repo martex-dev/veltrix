@@ -297,7 +297,10 @@ try {
     await command('SHEET');
     await until(() => main.eval(`!!document.querySelector('[aria-label="Template"]')`), 10_000);
     await main.eval(`(() => { const s = document.querySelector('[aria-label="Template"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'Market monitor'); s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
-    return until(() => main.eval(`(() => { const v = (a) => document.querySelector('.sheet [data-a="' + a + '"]')?.textContent ?? ''; return +v('B2') > 0 && /%/.test(v('C2')) && /B|M/.test(v('D9')) ? 'BTC ' + v('B2') + ', RSI ' + v('G2') : false; })()`), 30_000);
+    return until(() => main.eval(`(() => { const v = (a) => document.querySelector('.sheet [data-a="' + a + '"]')?.textContent ?? ''; return +v('B2') > 0 && /%/.test(v('C2')) && /B|M/.test(v('D9')) ? 'BTC ' + v('B2') + ', RSI ' + v('G2') : false; })()`), 30_000).catch(async () => {
+      // say what the sheet showed instead
+      throw new Error('sheet shows: ' + (await main.eval(`['B2','C2','D2','E2','F2','G2','C9','D9'].map((a) => a + '=' + (document.querySelector('.sheet [data-a="' + a + '"]')?.textContent ?? 'none')).join(' ')`)));
+    });
   });
 
   await test('a script runs in its worker and draws', async () => {
