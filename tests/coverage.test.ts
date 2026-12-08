@@ -78,6 +78,14 @@ describe('REST rate limiter', () => {
     await r.take(2); // needs ≈ 200 ms of refill
     expect(Date.now() - t1).toBeGreaterThanOrEqual(150);
   });
+  it('a heavy request is not overtaken by light ones, and background work goes last', async () => {
+    const r = new RateLimiter(6000); // 100 per second
+    await r.take(6000);
+    const order: string[] = [];
+    const ask = (n: string, w: number, bg = false) => r.take(w, bg).then(() => void order.push(n));
+    await Promise.all([ask('history 1', 5, true), ask('history 2', 5, true), ask('heavy', 20), ask('light', 1)]);
+    expect(order).toEqual(['heavy', 'light', 'history 1', 'history 2']);
+  });
 });
 
 describe('perpetual funding on the paper account', () => {

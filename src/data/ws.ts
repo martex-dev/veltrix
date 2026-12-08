@@ -218,23 +218,35 @@ export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; 
 
 export const sleep = (ms: number) => new Promise<void>((r) => void after(r, ms));
 
-/** simple token-bucket limiter for REST weight budgets */
+/**
+ * Token bucket for REST weight budgets. Requests are served in the order they came, so that a heavy
+ * one is not overtaken for ever by light ones; background work (trade history) waits for the rest.
+ */
 export class RateLimiter {
   private tokens: number;
   private last = Date.now();
   constructor(private perMinute: number) {
     this.tokens = perMinute;
   }
-  async take(w = 1) {
+  private queues: { w: number; go: () => void }[][] = [[], []];
+  private turn = 0;
+  take(w = 1, background = false): Promise<void> {
+    return new Promise((go) => {
+      this.queues[background ? 1 : 0].push({ w: Math.min(w, this.perMinute), go });
+      this.serve();
+    });
+  }
+  private serve() {
+    const turn = ++this.turn; // only the newest wake-up counts
+    const now = Date.now();
+    this.tokens = Math.min(this.perMinute, this.tokens + ((now - this.last) / 60000) * this.perMinute);
+    this.last = now;
     for (;;) {
-      const now = Date.now();
-      this.tokens = Math.min(this.perMinute, this.tokens + ((now - this.last) / 60000) * this.perMinute);
-      this.last = now;
-      if (this.tokens >= w) {
-        this.tokens -= w;
-        return;
-      }
-      await sleep(((w - this.tokens) / this.perMinute) * 60000);
+      const q = this.queues[0].length ? this.queues[0] : this.queues[1];
+      if (!q.length) return;
+      if (this.tokens < q[0].w) return void sleep(((q[0].w - this.tokens) / this.perMinute) * 60000 + 1).then(() => turn === this.turn && this.serve());
+      this.tokens -= q[0].w;
+      q.shift()!.go();
     }
   }
 }
