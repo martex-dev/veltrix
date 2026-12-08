@@ -3,7 +3,7 @@ import { useCanvas, useRaf, useSession, useSetting, useVersion } from '../hooks'
 import { C, MONO, SANS, clear, xyChart, fmtTimeTick } from '../canvas/draw';
 import { orderBookImbalance, liquiditySentiment } from '../../engines/orderflow';
 import { fmtTime } from '../../core/format';
-import { Badge, Num, SymbolPicker } from '../components/common';
+import { Badge, Num, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { mean, std, quantile } from '../../quant/stats';
 import { volRegime } from '../../engines/volRegime';
@@ -103,7 +103,7 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
   const shareTot = share.reduce((a, x) => a + x.bid + x.ask, 0);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="calculated" />
         <label>
@@ -112,7 +112,7 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
         <label>
           CVD <Num value={cvdMin} min={5} max={360} w={48} onChange={setCvdMin} />m
         </label>
-      </div>
+      </Tools>
       <div className="col grow" style={{ padding: 6, gap: 6, minHeight: 0 }}>
         <div className="grid-cards">
           <Gauge label="Pace of tape" value={pace.rate} min={0} max={Math.max(1, pace.peak)} fmt={(v) => `${v.toFixed(1)}/s`} color={pace.pct > 0.85 ? 'var(--acc2)' : 'var(--acc)'} sub={`p${Math.round(pace.pct * 100)} of 20m · avg ${pace.avg.toFixed(1)}/s`} title="Jigsaw-style Smart Gauge: trades/sec vs its recent distribution" />

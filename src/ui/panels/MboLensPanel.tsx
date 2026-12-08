@@ -8,7 +8,7 @@ import type { PanelProps } from './registry';
 import { useSession, useSetting, useVersion } from '../hooks';
 import { mboLens, sizeDistribution, type MboOrder } from '../../engines/mboLens';
 import { fmtPrice, fmtSize } from '../../core/format';
-import { Badge, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { venueOf } from '../../data/instruments';
 
@@ -52,7 +52,7 @@ export default function MboLensPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="live" />
         <Seg value={mode} options={['ladder', 'dist']} onChange={setMode} labels={{ ladder: 'Per price', dist: 'Size distribution' }} label="View" />
@@ -79,7 +79,7 @@ export default function MboLensPanel({ p, update }: PanelProps) {
           cxl <Num value={cancelWin} min={10} max={3600} w={50} onChange={setCancelWin} />s
         </label>
         <span className="dim">{feed ? `${feed.orders.size.toLocaleString()} orders · snapshot ${feed.lastL3 ? Math.round((now - feed.lastL3) / 1000) + 's ago' : 'loading…'}` : ''}</span>
-      </div>
+      </Tools>
       {!cb ? (
         <div className="empty">Market-by-order data is public only on Coinbase — pick a COINBASE: instrument. (Binance/Bybit/OKX publish aggregated price levels only.)</div>
       ) : err ? (

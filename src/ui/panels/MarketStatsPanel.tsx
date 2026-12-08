@@ -7,7 +7,7 @@ import { cvdBySize, forOrders, frequency, niceEdges, sizeTable, tapeSpeed } from
 import { klinesHistory } from '../../data/binance';
 import { klineSymbol } from '../../data/instruments';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 type View = 'sizes' | 'cvd' | 'speed' | 'bars';
@@ -44,7 +44,7 @@ export default function MarketStatsPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={s?.kind === 'replay' ? 'replay' : 'live'} />
         <Seg value={view} options={Object.keys(VIEWS) as View[]} labels={VIEWS} onChange={setView} label="View" />
@@ -67,7 +67,7 @@ export default function MarketStatsPanel({ p, update }: PanelProps) {
           </label>
         )}
         {short && view !== 'bars' && <span className="dim">trades loaded from {fmtTime(s.store.firstTs())}</span>}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {s && view === 'sizes' && <Sizes rows={sizeTable(s.store, from, now, edges, merge)} tick={s.inst.tickSize} unit={s.inst.base} />}
       {s && view === 'cvd' && <Canvas key="cvd" tick={tick} label="Cumulative delta by size class" draw={(ctx, w, h) => drawCvd(ctx, w, h, s, from, now, edges, merge, off)} />}
@@ -289,7 +289,7 @@ function Bars({ symbol, st, update }: { symbol: string; st: any; update: any }) 
   let cum = 0;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <select value={field} onChange={(e) => setField(e.target.value as any)}>
           {Object.entries(FIELDS).map(([k, l]) => (
             <option key={k} value={k}>
@@ -314,7 +314,7 @@ function Bars({ symbol, st, update }: { symbol: string; st: any; update: any }) 
           </span>
         ))}
         {isFinite(rows.last) && <span className="mono">last {f(rows.last)}</span>}
-      </div>
+      </Tools>
       {err && <div className="pad err">{String(err)}</div>}
       <div className="grow scroll">
         <table className="t">
@@ -332,7 +332,7 @@ function Bars({ symbol, st, update }: { symbol: string; st: any; update: any }) 
               cum += r.n;
               const here = rows.last >= r.from && rows.last <= r.to;
               return (
-                <tr key={r.from} style={here ? { background: 'rgba(51,225,194,0.10)' } : undefined}>
+                <tr key={r.from} style={here ? { background: 'rgba(98,184,171,0.10)' } : undefined}>
                   <td>
                     {f(r.from)} – {f(r.to)}
                   </td>

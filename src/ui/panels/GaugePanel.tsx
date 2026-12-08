@@ -5,7 +5,7 @@ import { useCanvas, useInterval, useRaf, useSession, useSetting } from '../hooks
 import { C, MONO, SANS, clear } from '../canvas/draw';
 import { GAUGE_STATS, dialScale, gaugeSeries, isBookStat, windowStat, type GaugeStat } from '../../engines/gauge';
 import { fmtPrice, fmtSize } from '../../core/format';
-import { Badge, Num, SymbolPicker } from '../components/common';
+import { Badge, Num, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 interface G {
@@ -86,7 +86,7 @@ export default function GaugePanel({ p, update }: PanelProps) {
     ctx.font = `11px ${SANS}`;
     ctx.fillText(`${def.name}${isBookStat(g.stat) ? (g.stat === 'dom' ? ' within 0.1 %' : '') : ` · ${g.secs} s`}`, cx, y + 14);
     const grad = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
-    const cl = def.signed ? ['#ff5470', '#5a6473', '#2fd6a0'] : ['#2fd6a0', '#f5b544', '#ff5470'];
+    const cl = def.signed ? ['#e0667a', '#5a6473', '#3cb98e'] : ['#3cb98e', '#d9ab58', '#e0667a'];
     cl.forEach((c, k) => grad.addColorStop(k / 2, c));
     ctx.lineWidth = Math.max(5, R * 0.14);
     ctx.strokeStyle = grad;
@@ -136,7 +136,7 @@ export default function GaugePanel({ p, update }: PanelProps) {
   const set = (i: number, patch: Partial<G>) => setGs(gs.map((g, k) => (k === i ? { ...g, ...patch } : g)));
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(x) => setPanelSymbol(p, x)} />
         <Badge kind="calculated" title={`Full scale: the 99th percentile of the last ${SCALE_SEC / 60} minutes. The line below each dial is the last minute.`} />
         {gs.map((g, i) => (
@@ -161,7 +161,7 @@ export default function GaugePanel({ p, update }: PanelProps) {
             + gauge
           </button>
         )}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="canvas-host">
         <canvas ref={canvas.ref} role="img" aria-label={`Speed gauges for ${symbol}: ${gs.map((g) => GAUGE_STATS[g.stat].name).join(', ')}`} />

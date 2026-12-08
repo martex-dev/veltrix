@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useSession, useSetting, useVersion } from '../hooks';
 import { fmtPrice, fmtTime, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 import { summaryTape, type Print } from '../../engines/tape';
 
@@ -48,7 +48,7 @@ export default function TapePanel({ p, update }: PanelProps) {
   const pace = s.tape.pace(s.now(), 10_000, 10 * 60_000);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={recon ? 'reconstructed' : s.kind === 'replay' ? 'replay' : 'live'} title={recon ? 'Prints merged by identical timestamp & aggressor (one taker order)' : 'Raw exchange prints'} />
         <Seg value={view} options={['tape', 'summary']} onChange={setView} labels={{ tape: 'Tape', summary: 'Summary' }} />
@@ -71,7 +71,7 @@ export default function TapePanel({ p, update }: PanelProps) {
         <button className={paused ? 'on' : ''} onClick={() => ((frozen.current = src.slice()), setPaused(!paused))}>
           {paused ? '▶' : '❚❚'}
         </button>
-      </div>
+      </Tools>
       {view === 'summary' ? (
         <SummaryView s={s} tick={tick} />
       ) : (
@@ -94,7 +94,7 @@ export default function TapePanel({ p, update }: PanelProps) {
               const big = r.size >= blockTh;
               const col = r.side === 'buy' ? 'var(--buy)' : 'var(--sell)';
               return (
-                <tr key={i} style={{ background: big ? (r.side === 'buy' ? 'rgba(47,214,160,0.16)' : 'rgba(255,84,112,0.16)') : undefined, fontWeight: big ? 600 : 400 }}>
+                <tr key={i} style={{ background: big ? (r.side === 'buy' ? 'rgba(60,185,142,0.16)' : 'rgba(224,102,122,0.16)') : undefined, fontWeight: big ? 600 : 400 }}>
                   <td className="dim">{fmtTime(r.ts, true)}</td>
                   <td style={{ color: col }}>{fmtPrice(r.price, recon && r.levels > 1 ? tick / 100 : tick)}</td>
                   <td style={{ color: col }}>{r.size < 1 ? r.size.toFixed(4) : r.size.toFixed(3)}</td>

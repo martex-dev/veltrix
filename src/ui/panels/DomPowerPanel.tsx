@@ -11,7 +11,7 @@ import { C, MONO, clear, hline } from '../canvas/draw';
 import { domPower } from '../../engines/heatmap';
 import { liquidityTracker, accumulate, stopsIcebergsSeries, type AccumMode } from '../../engines/bookmapAddons';
 import { fmtSize, fmtTime } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
 export default function DomPowerPanel({ p, update }: PanelProps) {
@@ -196,7 +196,7 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="live" />
         <Seg value={mode} options={['power', 'lt', 'si']} onChange={(v) => (setMode(v), poke())} labels={{ power: 'DOM Power', lt: 'Liquidity Tracker', si: 'Stops & Icebergs' }} />
@@ -234,7 +234,7 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
         <span className="dim" title="From the session's recorded order book and flow events since the connection opened; no history before that">
           since connect
         </span>
-      </div>
+      </Tools>
       <div className="canvas-host">
         <canvas ref={canvas.ref} />
         {err && <div className="overlay-msg err">{err}</div>}
