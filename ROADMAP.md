@@ -95,9 +95,10 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Desktop: workspace renaming and chart notes work (Electron has no `prompt`).
 
 ## Next (v1.8)
-1. An uninterrupted 8-hour soak on the session-17 build (`node scripts/soak.mjs 480 --packaged --heavy`).
-2. "Planned" and "Researched" registry entries: pick those that free data allows.
-3. **Installer** and exe resources only if a route without downloads appears.
+- ✅ Uninterrupted 8-hour soak (run 4, 2026-12-08): memory level after 80 minutes, see TESTING.md.
+
+1. "Planned" and "Researched" registry entries: pick those that free data allows.
+2. **Installer** and exe resources only if a route without downloads appears.
 
 ## Later (v0.3+)
 - Portfolio-level backtests, factor research notebook, feature engineering & signal research workspace.

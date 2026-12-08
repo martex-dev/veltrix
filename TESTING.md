@@ -69,6 +69,20 @@
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
 
+## 8-hour soak, run 4 (2026-12-08): completed
+`node scripts/soak.mjs 480 --app <copy of the packaged build> --heavy`, session-17 build, Multibook workspace (4 live sessions), 01:03–09:03. The window ignored input; all 94 samples show the same workspace and no reload.
+
+| | minute 5 | minute 82 | minute 480 | range from minute 82 on |
+|---|---|---|---|---|
+| Renderer private memory (MB) | 376 | 751 | 714 | 710–781, mean 736, trend −2.3 MB/h |
+| Retained JS heap (MB, after GC) | 34 | 70 | 62 | 59–79, trend −0.2 MB/h |
+| Main thread busy | – | 38 % | 32 % | 27–41 %, mean 33 % |
+| Heatmap history (MB) | 3.8 | 58 | 50 | 47–68 (column cap reached by minute 77) |
+| DOM nodes / listeners | 6,981 / 325 | 6,985 / 325 | 7,003 / 325 | flat |
+
+Memory rises for about 80 minutes while the heatmap history fills, then stays level: no leak seen in this workspace. New trades arrived in every 5-minute sample (at least 13,000).
+Not covered: other workspaces, runs over 8 hours, and data accuracy (the run counts trades; it does not check for short feed gaps). The window reported itself visible throughout, but that does not prove the screen was on.
+
 ## Session 17 (2026-12-07)
 **Third 8-hour soak (session-16 build, Multibook): undisturbed for 71 of 480 minutes.** Between minutes 71 and 76 all sessions closed. It was not a crash: same renderer process, page not reloaded, and the window was on another workspace (Terminal), so it was most likely opened and used. Up to then: JS heap 33–55 MB, listeners constant at 313, main thread 25–29 % busy, heatmap history 58.5 MB (55,532 of at most 57,600 columns, so about to stop growing), renderer 384 → 581 MB. An uninterrupted run is still outstanding; the test window now says what it is in its title.
 
