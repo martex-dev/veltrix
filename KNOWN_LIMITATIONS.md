@@ -41,7 +41,7 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Paper engine | Cannot see cancellations ahead in queue (MBP); liquidation price is a simplified isolated-margin estimate; account is local to the browser profile. |
 | Persistence | localStorage + IndexedDB per browser profile; no cloud sync. |
 | Pop-out windows | Share the main window's sessions and paper account. Alert rules are evaluated in the main window only; a pop-out whose main window was closed falls back to its own connections. Settings edits in a pop-out stay local to it. |
-| Desktop installer | Windows only, and not code-signed, so Windows may warn the first time. Other systems: `npm run package` makes a folder that does not update itself. |
+| Desktop installer | Windows only, and not code-signed, so Windows may warn the first time. Security programs may delay its start or hold back single files: on one computer with several of them, the installer could not create its shortcuts, while a clean Windows had no problems. Other systems: `npm run package` makes a folder that does not update itself. |
 | Performance | Bar-backtest optimisation and all tick-backtest jobs run in Web Workers; live engines (book, footprint, heatmap) stay on the main thread by design (D29). |
 | Testing | E2E smoke suite needs internet (live public data) and checks rendering by the absence of crashed panels and exceptions, not pixels. |
 | Price-only charts | P&F, Kagi and line break are built from candles (Binance klines), not ticks: within a bar the order of high and low is unknown; Kagi and line break use closes. |
