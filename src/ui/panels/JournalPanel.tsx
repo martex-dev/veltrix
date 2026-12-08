@@ -8,7 +8,7 @@ import { DIMS, NO_RULES, dayKey, filterTrades, groupBy, journalStats, parseFills
 import { fmtDateTime, fmtDuration, fmtPct, fmtPx, fmtUsd } from '../../core/format';
 import { download, tableCsv } from '../grab';
 import { JournalDay } from './JournalDay';
-import { Badge, Num, Seg, useToasts } from '../components/common';
+import { Badge, Num, Seg, useToasts, Tools } from '../components/common';
 
 type View = 'day' | 'dash' | 'trades' | 'cal' | 'book' | 'rules';
 const cls = (v: number) => (v > 0 ? 'buy-t' : v < 0 ? 'sell-t' : 'dim');
@@ -64,7 +64,7 @@ export default function JournalPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={view} options={['day', 'dash', 'trades', 'cal', 'book', 'rules']} onChange={setView} labels={{ day: 'Today', dash: 'Dashboard', trades: queue ? `Trades (${queue} to write up)` : 'Trades', cal: 'Calendar', book: 'Playbook', rules: 'What if' }} />
         <Badge kind="simulated" title="Trades of the simulated account, plus any fills file you imported" />
         <span className="grow" />
@@ -75,7 +75,7 @@ export default function JournalPanel({ p, update }: PanelProps) {
         <button className="ghost" disabled={!trades.length} onClick={exportCsv}>
           ⤓ CSV
         </button>
-      </div>
+      </Tools>
       {active.length > 0 && (
         <div className="ptools">
           <span className="dim">showing {trades.length} of {all.length}:</span>
@@ -196,7 +196,7 @@ function Dashboard({ trades, filters, toggle, dims, setDims }: { trades: JTrade[
                     <td>{x.n}</td>
                     <td>{fmtPct(x.winPct, 0, false)}</td>
                     <td className={cls(x.avg)}>{usd(x.avg)}</td>
-                    <td className={cls(x.pnl)} style={{ backgroundImage: `linear-gradient(to left, ${x.pnl >= 0 ? 'rgba(47,214,160,.22)' : 'rgba(255,84,112,.22)'} ${(100 * Math.abs(x.pnl)) / max}%, transparent 0)` }}>
+                    <td className={cls(x.pnl)} style={{ backgroundImage: `linear-gradient(to left, ${x.pnl >= 0 ? 'rgba(60,185,142,.22)' : 'rgba(224,102,122,.22)'} ${(100 * Math.abs(x.pnl)) / max}%, transparent 0)` }}>
                       {usd(x.pnl)}
                     </td>
                   </tr>
@@ -355,7 +355,7 @@ function Calendar({ trades, onDay }: { trades: JTrade[]; onDay: (k: string) => v
               onClick={() => setDay(k)}
               onDoubleClick={() => g && onDay(k)}
               title={g ? 'Double-click: show this day’s trades' : undefined}
-              style={{ minHeight: 46, padding: 4, borderRadius: 4, cursor: 'pointer', border: `1px solid ${k === day ? 'var(--acc)' : 'var(--line)'}`, background: g ? (g.pnl >= 0 ? `rgba(47,214,160,${0.08 + 0.4 * (g.pnl / max)})` : `rgba(255,84,112,${0.08 + 0.4 * (-g.pnl / max)})`) : undefined }}
+              style={{ minHeight: 46, padding: 4, borderRadius: 4, cursor: 'pointer', border: `1px solid ${k === day ? 'var(--acc)' : 'var(--line)'}`, background: g ? (g.pnl >= 0 ? `rgba(60,185,142,${0.08 + 0.4 * (g.pnl / max)})` : `rgba(224,102,122,${0.08 + 0.4 * (-g.pnl / max)})`) : undefined }}
             >
               <div className="dim" style={{ fontSize: 10 }}>
                 {+k.slice(8)} {journal.days[k] ? '✎' : ''}

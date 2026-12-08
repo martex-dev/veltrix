@@ -14,7 +14,7 @@ import { annualisedFunding } from '../../engines/derivStats';
 import { byClock, contributions, crossRates, monthlyReturns, yearPath, type Stat } from '../../engines/seasonality';
 import { candlesCsv } from '../../quant/csv';
 import { fmtDateTime, fmtNum, fmtPct, fmtPx, fmtSize, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 
 const L = { textAlign: 'left' } as const;
@@ -28,7 +28,7 @@ function save(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const heat = (v: number, full: number) =>
-  isFinite(v) ? (v >= 0 ? `rgba(47,214,160,${0.06 + 0.5 * Math.min(1, v / full)})` : `rgba(255,84,112,${0.06 + 0.5 * Math.min(1, -v / full)})`) : undefined;
+  isFinite(v) ? (v >= 0 ? `rgba(60,185,142,${0.06 + 0.5 * Math.min(1, v / full)})` : `rgba(224,102,122,${0.06 + 0.5 * Math.min(1, -v / full)})`) : undefined;
 const sideCls = (v: number) => (v > 0 ? 'buy-t' : v < 0 ? 'sell-t' : 'dim');
 const baseOf = (id: string) =>
   id
@@ -49,7 +49,7 @@ export function HistPricePanel({ p, update }: PanelProps) {
   const lo = c.reduce((a, x) => (x.l < a.l ? x : a), c[0]);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(x) => setPanelSymbol(p, x)} />
         <Badge kind="historical" />
         {id !== symbol && <span className="warn-t">prices: {id}</span>}
@@ -70,7 +70,7 @@ export function HistPricePanel({ p, update }: PanelProps) {
         <button disabled={!c.length} onClick={() => save(`${id.replace(':', '-')}-${tf}.csv`, candlesCsv(c))}>
           CSV
         </button>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="grow scroll">
         <table className="t">
@@ -179,7 +179,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
   useEffect(() => poke(), [path, clock, poke]);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(x) => setPanelSymbol(p, x)} />
         <Badge kind="historical" />
         <Seg value={view} options={['month', 'path', 'weekday', 'hour']} onChange={setView} labels={{ month: 'Monthly', path: 'Year path', weekday: 'Weekday', hour: 'Hour' }} />
@@ -189,7 +189,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
             {d.id.replace(':', ' ')} · {d.c.length} bars since {d.c.length ? new Date(d.c[0].t).toISOString().slice(0, 10) : '—'}
           </span>
         )}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {view === 'month' ? (
         <div className="grow scroll">
@@ -318,11 +318,11 @@ export function RatesPanel({ p, update }: PanelProps) {
   useEffect(() => poke(), [c, poke]);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={cur} options={['BTC', 'ETH']} onChange={setCur} />
         <Badge kind="delayed" title="Polled: futures 30 s, funding 60 s" />
         <span className="dim">dated-futures curve and perpetual funding, annualised (simple)</span>
-      </div>
+      </Tools>
       {(curve.err || fund.err) && <div className="pad err">{curve.err || fund.err}</div>}
       <div className="canvas-host" style={{ flex: '0 0 34%' }}>
         <canvas ref={canvas.ref} role="img" aria-label="Futures basis curve; the values are in the table below" />
@@ -403,7 +403,7 @@ export function ExchangeVolumePanel({ p }: PanelProps) {
   const mid = d && d.rows.length ? d.rows.map((r) => r.last).sort((a, b) => a - b)[d.rows.length >> 1] : NaN;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(x) => setPanelSymbol(p, x)} />
         <Badge kind="delayed" title="24 h tickers polled every 30 s" />
         <b>{base}</b>
@@ -413,7 +413,7 @@ export function ExchangeVolumePanel({ p }: PanelProps) {
             {fmtUsd(tot, 2)} in 24 h · spot {fmtPct(tot ? spot / tot : 0, 0, false)}
           </span>
         )}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="grow scroll">
         {loading && !d && <div className="pad dim">Loading…</div>}
@@ -471,13 +471,13 @@ export function CrossRatePanel({ p, update }: PanelProps) {
   const bad = data ? coins.filter((x) => !px.has(x)) : [];
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Badge kind="delayed" title="Binance spot tickers, polled every 15 s" />
         <input value={list} onChange={(e) => setList(e.target.value)} style={{ width: 260 }} aria-label="Assets" />
         <Seg value={mode} options={['rate', 'chg']} onChange={setMode} labels={{ rate: 'Rate', chg: '24 h change' }} />
         <span className="dim">one unit of the row in the column</span>
         {bad.length > 0 && <span className="warn-t">no USDT market: {bad.join(', ')}</span>}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="grow scroll">
         <table className="t">
@@ -529,7 +529,7 @@ export function MoversPanel({ p, update }: PanelProps) {
   const max = m ? Math.max(1e-9, ...m.rows.map((r) => Math.abs(r.contrib))) : 1;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={venue} options={['perp', 'spot']} onChange={setVenue} />
         <label>
           top <Num value={n} min={10} max={400} step={10} onChange={(v) => setN(Math.round(v))} w={54} />
@@ -541,7 +541,7 @@ export function MoversPanel({ p, update }: PanelProps) {
             volume-weighted move <b className={sideCls(m.total)}>{fmtPct(m.total)}</b> · {m.adv} up, {m.dec} down
           </span>
         )}
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="grow scroll">
         <table className="t">
@@ -622,7 +622,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
   const stamp: Intl.DateTimeFormatOptions = { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' };
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={view} options={['eco', 'exp']} onChange={setView} labels={{ eco: 'Economic releases', exp: 'Option expiries' }} />
         {view === 'eco' ? (
           <>
@@ -653,7 +653,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
             next: {next.title} in {left(next.ts)}
           </span>
         )}
-      </div>
+      </Tools>
       <div className="grow scroll">
         {view === 'eco' ? (
           <>

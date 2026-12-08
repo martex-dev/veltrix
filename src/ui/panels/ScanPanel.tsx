@@ -12,7 +12,7 @@ import { useWS } from '../../workspace/store';
 import { notify } from '../../alerts/alerts';
 import { every } from '../../core/clock';
 import { fmtPx, fmtTime } from '../../core/format';
-import { Badge, Check, Num, Seg } from '../components/common';
+import { Badge, Check, Num, Seg, Tools } from '../components/common';
 
 interface Found extends ScanHit {
   id: string;
@@ -144,7 +144,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={kind} options={['study', 'harmonic', 'elliott']} onChange={setKind} labels={{ study: 'Study conditions', harmonic: 'Harmonic', elliott: 'Elliott' }} />
         <Badge
           kind={kind === 'study' ? 'calculated' : 'estimated'}
@@ -165,7 +165,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
             {i}
           </button>
         ))}
-      </div>
+      </Tools>
       <div className="ptools" style={{ alignItems: 'flex-start' }}>
         {kind === 'study' ? (
           <>

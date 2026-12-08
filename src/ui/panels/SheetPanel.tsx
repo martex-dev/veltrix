@@ -5,7 +5,7 @@ import { useSetting, useVersion } from '../hooks';
 import { FUNCTIONS, GRID, SheetError, LOADING, addr, colName, compute, formulaError, parseAddr, parseTsv, shiftFormula, show, type Cells, type Scalar } from '../../quant/sheet';
 import { MARKET, marketSource, sheetData } from '../sheetData';
 import { download, tableCsv } from '../grab';
-import { Badge, useToasts } from '../components/common';
+import { Badge, useToasts, Tools } from '../components/common';
 
 type Pos = { c: number; r: number };
 type Sheet = { cells: Cells; fmt: Record<string, string>; w: Record<number, number> };
@@ -309,7 +309,7 @@ export default function SheetPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <select
           value=""
           aria-label="Template"
@@ -352,7 +352,7 @@ export default function SheetPanel({ p, update }: PanelProps) {
             {sN} numbers · sum {show(sSum, Math.abs(sSum) > 1e5 ? 'k' : '')} · average {show(sSum / sN, Math.abs(sSum) > 1e5 ? 'k' : '')}
           </span>
         )}
-      </div>
+      </Tools>
       <div className="ptools">
         <span className="mono" style={{ width: 40 }}>
           {a}

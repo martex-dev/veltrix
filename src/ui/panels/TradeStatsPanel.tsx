@@ -9,7 +9,7 @@ import { paper } from '../../paper/instance';
 import { rangeFromSessions } from '../../paper/journalInstance';
 import { positionStats, globalStats } from '../../paper/tradeStats';
 import { fmtDateTime } from '../../core/format';
-import { Badge, Num } from '../components/common';
+import { Badge, Num, Tools } from '../components/common';
 
 const f2 = (v: number) => (isFinite(v) ? v.toFixed(2) : '—');
 const dur = (ms: number) => (isFinite(ms) ? (ms >= 3_600_000 ? `${(ms / 3_600_000).toFixed(1)} h` : ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} m` : `${(ms / 1000).toFixed(0)} s`) : '—');
@@ -37,7 +37,7 @@ export default function TradeStatsPanel({ p, update }: PanelProps) {
 
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Badge kind="simulated" />
         <label title="Post-trade window: MAE/MFE are also measured over this long after each exit">
           post <Num value={postSec} min={1} max={86400} w={56} onChange={setPostSec} />s
@@ -46,7 +46,7 @@ export default function TradeStatsPanel({ p, update }: PanelProps) {
           ⤓ CSV
         </button>
         <span className="dim">MAE/MFE show "—" unless the symbol's loaded trades cover the whole position</span>
-      </div>
+      </Tools>
       <div className="grid-cards" style={{ padding: 4, gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 4 }}>
         {(
           [

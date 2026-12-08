@@ -14,7 +14,7 @@ import { replayFromRecording, replayFromHistory, type ReplayController } from '.
 import { provenance } from '../../data/provenance';
 import { sessions } from '../../data/session';
 import { fmtDateTime, fmtDuration, fmtNum, fmtPct, fmtPx, fmtTime, fmtUsd } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker, useToasts } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, useToasts, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { FEATURES, STATUS_ORDER, type FeatureStatus } from '../../registry/features';
 import { COMMANDS } from '../../workspace/commands';
@@ -117,7 +117,7 @@ export function PaperPanel({ p, update }: PanelProps) {
   const fundingPaid = [...paper.positions.values()].reduce((a, x) => a + x.funding, 0);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="simulated" title="Paper trading — no order ever reaches an exchange" />
         <span className="mono">
@@ -129,7 +129,7 @@ export function PaperPanel({ p, update }: PanelProps) {
         <button onClick={() => s && paper.flatten(s.id, s.book, s.now())}>Flatten</button>
         <button title="Close the position and open the same size the other way" onClick={() => s && paper.reverse(s.id, s.book, s.now())}>Reverse</button>
         <button onClick={() => paper.cancelAll(Date.now())}>Cancel all</button>
-      </div>
+      </Tools>
       <div className="ptools">
         <Seg value={side} options={['buy', 'sell']} onChange={setSide} labels={{ buy: 'BUY', sell: 'SELL' }} />
         <select value={type} onChange={(e) => setType(e.target.value as OrderType)}>
@@ -449,7 +449,7 @@ export function AlertsPanel({ p }: PanelProps) {
   void p;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={setSymbol} />
         <select value={kind} onChange={(e) => setKind(e.target.value as AlertKind)}>
           <option value="price-above">Price crosses above</option>
@@ -551,7 +551,7 @@ export function AlertsPanel({ p }: PanelProps) {
         </button>
         <span className="grow" />
         {typeof Notification !== 'undefined' && Notification.permission === 'default' && <button onClick={() => Notification.requestPermission()}>enable desktop notifications</button>}
-      </div>
+      </Tools>
       <div className="row grow" style={{ minHeight: 0, alignItems: 'stretch' }}>
         <div className="grow scroll">
           <table className="t">
@@ -643,7 +643,7 @@ export function ReplayPanel({ p }: PanelProps) {
   void p;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <span className="dim">Record live:</span>
         <span className="mono">{symbol.split(':')[1]}</span>
         {live?.recorder?.error ? (
@@ -677,7 +677,7 @@ export function ReplayPanel({ p }: PanelProps) {
             open replay views
           </button>
         )}
-      </div>
+      </Tools>
       {ctl && (
         <div className="ptools">
           <Badge kind="replay" />
@@ -842,7 +842,7 @@ export function FeatureRegistryPanel({ p, update }: PanelProps) {
   const plats = ['Bookmap', 'Sierra Chart', 'Jigsaw', 'MotiveWave', 'DeepCharts', 'Bloomberg'];
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={tab} options={['features', 'commands']} onChange={setTab} labels={{ features: 'Feature parity matrix', commands: 'Commands & shortcuts' }} />
         <input placeholder="search" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 150 }} />
         {tab === 'features' && (
@@ -866,7 +866,7 @@ export function FeatureRegistryPanel({ p, update }: PanelProps) {
             </span>
           </>
         )}
-      </div>
+      </Tools>
       <div className="grow scroll">
         {tab === 'features' ? (
           <table className="t">

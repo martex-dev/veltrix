@@ -164,7 +164,7 @@ export function drawTradeLines(ctx: CanvasRenderingContext2D, o: { symbol: strin
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const tw = ctx.measureText(text).width + 10;
-    ctx.fillStyle = 'rgba(10,13,18,0.92)';
+    ctx.fillStyle = 'rgba(18,20,23,0.92)';
     ctx.fillRect(x, y - 8, tw, 16);
     ctx.strokeStyle = col;
     ctx.lineWidth = 1;

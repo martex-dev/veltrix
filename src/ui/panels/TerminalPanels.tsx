@@ -8,7 +8,7 @@ import { getInstrument, klineSymbol } from '../../data/instruments';
 import { perpComparison } from '../../data/crossex';
 import { fetchNews, FEEDS, type NewsItem } from '../../data/news';
 import { fmtDate, fmtNum, fmtPct, fmtPrice, fmtPx, fmtTime, fmtUsd, fmtSize } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { provenance } from '../../data/provenance';
 
@@ -68,20 +68,20 @@ export function MarketMonitorPanel({ p, update }: PanelProps) {
   }, [data, venue]);
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={venue} options={['perp', 'spot']} onChange={setVenue} labels={{ perp: 'Perps', spot: 'Spot' }} />
         <Seg value={mode} options={['table', 'heat']} onChange={setMode} labels={{ table: 'Monitor', heat: 'Heat map' }} />
         <Badge kind="delayed" title="24h tickers polled every 15 s" />
         <span className="grow" />
         <span className="dim">click → link group 1</span>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {mode === 'heat' ? (
         <div className="grow" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: 3, padding: 4, alignContent: 'start', overflow: 'auto' }}>
           {list.map((r) => {
             const a = Math.min(1, Math.abs(r.chg) / 0.08);
             return (
-              <div key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer', borderRadius: 4, padding: '8px 6px', background: r.chg >= 0 ? `rgba(47,214,160,${0.1 + a * 0.55})` : `rgba(255,84,112,${0.1 + a * 0.55})`, minHeight: 30 + Math.log10(r.volUsd) * 4 }}>
+              <div key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer', borderRadius: 4, padding: '8px 6px', background: r.chg >= 0 ? `rgba(60,185,142,${0.1 + a * 0.55})` : `rgba(224,102,122,${0.1 + a * 0.55})`, minHeight: 30 + Math.log10(r.volUsd) * 4 }}>
                 <div style={{ fontWeight: 600, color: '#fff' }}>{r.base}</div>
                 <div className="mono">{fmtPct(r.chg)}</div>
                 <div className="mono dim" style={{ fontSize: 10 }}>
@@ -154,7 +154,7 @@ export function ScreenerPanel({ p, update }: PanelProps) {
   );
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <Seg value={venue} options={['perp', 'spot']} onChange={setVenue} />
         <input placeholder="filter" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 80 }} />
         <label>
@@ -170,7 +170,7 @@ export function ScreenerPanel({ p, update }: PanelProps) {
         )}
         <span className="grow" />
         <span className="dim mono">{list.length} matches</span>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       <div className="grow scroll">
         <table className="t">
@@ -215,7 +215,7 @@ export function NewsPanel({ p, update }: PanelProps) {
   const tags = ['BTC', 'ETH', 'SOL', 'ETF', 'REG', 'MACRO', 'DERIV', 'HACK', 'STABLE'];
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <input placeholder="search headlines (NSE)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 160 }} />
         <select value={tag} onChange={(e) => setTag(e.target.value)}>
           <option value="">all topics</option>
@@ -229,7 +229,7 @@ export function NewsPanel({ p, update }: PanelProps) {
           <Check key={f.id} v={feeds.includes(f.id)} label={f.name.split(' ')[0]} set={(on) => setFeeds(on ? [...feeds, f.id] : feeds.filter((x) => x !== f.id))} />
         ))}
         <button onClick={reload}>↻</button>
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {data?.errors.length ? <div className="note" style={{ margin: 4 }}>Unavailable feeds: {data.errors.join('; ')}</div> : null}
       <div className="row grow" style={{ minHeight: 0, alignItems: 'stretch' }}>
@@ -322,13 +322,13 @@ export function DerivativesPanel({ p, update }: PanelProps) {
   }
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} onlyPerp />
         <Seg value={view} options={['charts', 'xex', 'liq']} onChange={setView} labels={{ charts: 'Positioning', xex: 'Cross-exchange', liq: 'Liquidations' }} />
         {view === 'charts' && <Seg value={period} options={['5m', '15m', '1h', '4h', '1d']} onChange={setPeriod} />}
         <Badge kind="historical" title="Binance futures/data endpoints: last 30 days only" />
         {(v !== 'perp' || ks.substituted) && <span className="warn-t">showing Binance {perpSym} perpetual data (positioning history is Binance-only)</span>}
-      </div>
+      </Tools>
       {view === 'charts' && (
         <div className="canvas-host">
           <canvas ref={canvas.ref} />
@@ -463,9 +463,9 @@ export function DescriptionPanel({ p }: PanelProps) {
   const last = s && s.store.length ? s.store.price[s.store.idx(s.store.length - 1)] : NaN;
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
-      </div>
+      </Tools>
       {err && <div className="pad err">{err}</div>}
       {inst && (
         <div className="pad col">

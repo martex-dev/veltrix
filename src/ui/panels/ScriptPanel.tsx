@@ -6,7 +6,7 @@ import { API_DOC, EXAMPLES } from '../../engines/script';
 import { colorOf, drawRun, getRun, startScript, type Series } from '../scriptHost';
 import { C, clear, xyChart } from '../canvas/draw';
 import { fmtNum, fmtPx, fmtTime } from '../../core/format';
-import { Badge, Check, Num, Seg, SymbolPicker, useToasts } from '../components/common';
+import { Badge, Check, Num, Seg, SymbolPicker, useToasts, Tools } from '../components/common';
 import { askText } from '../components/askText';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
@@ -119,7 +119,7 @@ export default function ScriptPanel({ p, update }: PanelProps) {
   const edit = view !== 'chart';
   return (
     <>
-      <div className="ptools">
+      <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         {live ? (
           <button className="on" onClick={() => run.stop()}>
@@ -178,7 +178,7 @@ export default function ScriptPanel({ p, update }: PanelProps) {
         </button>
         <Badge kind="calculated" title="Whatever the script computes. It runs in its own thread without access to the network; still, only run code you understand." />
         <span className={run?.status === 'stopped' && run.error ? 'err' : 'dim'}>{status}</span>
-      </div>
+      </Tools>
       {run && run.info.params.length > 0 && (
         <div className="ptools">
           {run.info.params.map((q) => (

@@ -19,9 +19,9 @@ import { startEcoAlerts } from '../../alerts/eco';
 const Logo = () => (
   <div className="logo">
     <svg width="20" height="20" viewBox="0 0 32 32">
-      <rect width="32" height="32" rx="7" fill="#0f141b" stroke="#22303d" />
-      <path d="M7 9l9 15 9-15" fill="none" stroke="#33e1c2" strokeWidth="3.2" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M12.5 9h7" stroke="#f5b544" strokeWidth="2.4" strokeLinecap="round" />
+      <rect width="32" height="32" rx="7" fill="#121417" stroke="#22303d" />
+      <path d="M7 9l9 15 9-15" fill="none" stroke="#62b8ab" strokeWidth="3.2" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M12.5 9h7" stroke="#d9ab58" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
     VELTRIX
   </div>
@@ -312,7 +312,7 @@ export default function App() {
   }, [setPalette]);
   useEffect(() => startEcoAlerts(), []);
   useEffect(() => {
-    useToasts.getState().push('Welcome to VELTRIX — Ctrl+K for the command palette, / for the command line, HELP for the feature matrix.', '#33e1c2');
+    useToasts.getState().push('Welcome to VELTRIX — Ctrl+K for the command palette, / for the command line, HELP for the feature matrix.', '#62b8ab');
   }, []);
   return (
     <div className="app">

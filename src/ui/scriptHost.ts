@@ -288,7 +288,7 @@ export function drawRun(ctx: CanvasRenderingContext2D, r: ScriptRun, g: { X: (t:
     const x = g.X(m.t),
       y = g.Y(m.price),
       up = m.side >= 0;
-    ctx.fillStyle = m.side > 0 ? '#2fd6a0' : m.side < 0 ? '#ff5470' : '#f5b544';
+    ctx.fillStyle = m.side > 0 ? '#3cb98e' : m.side < 0 ? '#e0667a' : '#d9ab58';
     ctx.beginPath();
     ctx.moveTo(x, y + (up ? 2 : -2));
     ctx.lineTo(x - 4, y + (up ? 9 : -9));
