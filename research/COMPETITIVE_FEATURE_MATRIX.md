@@ -256,16 +256,22 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Volatility forecast (GARCH) |  |  |  |  |  | ● | Verified | Fitted by maximum likelihood, simulated price range, scored out of sample against simpler forecasts. | klines |  |
 | Portfolio weights |  |  |  |  |  | ● | Verified | Minimum variance, risk parity, best Sharpe, frontier, common factors, walk-forward test. | klines |  |
 | Event studies |  |  |  |  |  | ● | Verified | What price did after each time a formula was true, against all bars, with confidence bands. | klines |  |
+| Semantic zoom: macro, structure, micro |  | ● |  |  | ● |  | Verified | Candles and bubbles, then histograms, then numbers; cross-faded while zooming. | trades |  |
+| Location context behind the bars: session profile, VWAP bands, key levels, liquidity | ● | ● |  |  |  |  | Verified |  | 1-minute candles + L2 | Profile and VWAP come from one-minute candles, so they are approximate. |
+| Order book on the price axis with one-click SIM orders and 1×–10× row grouping |  | ● | ● |  |  |  | Verified | Bids, price, asks and volume of the last 60 s on the chart’s own scale. | L2 + trades |  |
+| Walls: the largest resting orders labelled with size and age | ● |  |  |  |  |  | Verified |  | L2 | Age counts from the recording, not from when the order was placed. |
+| Logarithmic colours with a size scale, decluttered event marks, hover read-out | ● |  |  |  |  |  | Verified |  | L2 |  |
+| Flow Desk: location → aggression → execution, price highlighted across all panels | ● | ● | ● |  |  |  | Verified |  |  |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 72 | 71 | 0 |
-| Sierra Chart | 79 | 78 | 0 |
-| Jigsaw | 40 | 39 | 0 |
+| Bookmap | 76 | 75 | 0 |
+| Sierra Chart | 83 | 82 | 0 |
+| Jigsaw | 42 | 41 | 0 |
 | MotiveWave | 102 | 101 | 0 |
-| DeepCharts | 74 | 72 | 1 |
+| DeepCharts | 75 | 73 | 1 |
 | Bloomberg | 54 | 52 | 2 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

@@ -307,4 +307,10 @@ export const FEATURES: Feature[] = [
   f('Quant', 'Volatility forecast (GARCH)', [BB], 'Verified', 'VOLF', 'Fitted by maximum likelihood, simulated price range, scored out of sample against simpler forecasts.', 'klines', 'L', { tests: 'lab.test.ts' }),
   f('Quant', 'Portfolio weights', [BB], 'Verified', 'ALLOC', 'Minimum variance, risk parity, best Sharpe, frontier, common factors, walk-forward test.', 'klines', 'L', { tests: 'lab.test.ts' }),
   f('Quant', 'Event studies', [BB], 'Verified', 'EVNT', 'What price did after each time a formula was true, against all bars, with confidence bands.', 'klines', 'M', { tests: 'lab.test.ts' }),
+  f('Footprint', 'Semantic zoom: macro, structure, micro', [S, D], 'Verified', 'FP › Macro / Structure / Micro', 'Candles and bubbles, then histograms, then numbers; cross-faded while zooming.', 'trades', 'M', { tests: 'session19.test.ts' }),
+  f('Footprint', 'Location context behind the bars: session profile, VWAP bands, key levels, liquidity', [S, B], 'Verified', 'FP › Profile, VWAP, Heatmap', '', '1-minute candles + L2', 'M', { tests: 'session19.test.ts', limits: 'Profile and VWAP come from one-minute candles, so they are approximate.' }),
+  f('Footprint', 'Order book on the price axis with one-click SIM orders and 1×–10× row grouping', [S, J], 'Verified', 'FP › DOM, Trade', 'Bids, price, asks and volume of the last 60 s on the chart’s own scale.', 'L2 + trades', 'L'),
+  f('Heatmap', 'Walls: the largest resting orders labelled with size and age', [B], 'Verified', 'HM › Walls', '', 'L2', 'M', { tests: 'session19.test.ts', limits: 'Age counts from the recording, not from when the order was placed.' }),
+  f('Heatmap', 'Logarithmic colours with a size scale, decluttered event marks, hover read-out', [B], 'Verified', 'HM', '', 'L2', 'M', { tests: 'session19.test.ts' }),
+  f('Workspace', 'Flow Desk: location → aggression → execution, price highlighted across all panels', [S, B, J], 'Verified', 'WS:FLOWDESK', '', '', 'M', { tests: 'session19.test.ts' }),
 ];

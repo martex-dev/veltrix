@@ -6,12 +6,12 @@ Status semantics: **Verified** = exercised in the running app against live excha
 
 | Status | Count |
 |---|---|
-| Verified | 148 |
+| Verified | 154 |
 | Tested | 99 |
 | Implemented | 2 |
 | Researched | 1 |
 | Blocked by external limitation | 2 |
-| **Total** | **252** |
+| **Total** | **258** |
 
 ## Heatmap
 
@@ -40,6 +40,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F244 | Correlation tracker: second instrument over the heatmap | Verified | HM › settings › second instrument | L2 | M | heatTools.test.ts |  |
 | F245 | Events list of a dragged box | Verified | HM › events | L2 + trades | M | heatTools.test.ts | Book changes are net per sample (a few hundred ms). |
 | F246 | Absolute and lower cut-off, smoothing, depth limit, aggregated depth | Tested | HM › settings | L2 | M | heatTools.test.ts |  |
+| F256 | Walls: the largest resting orders labelled with size and age | Verified | HM › Walls | L2 | M | session19.test.ts | Age counts from the recording, not from when the order was placed. |
+| F257 | Logarithmic colours with a size scale, decluttered event marks, hover read-out | Verified | HM | L2 | M | session19.test.ts |  |
 
 ## Footprint
 
@@ -69,6 +71,9 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F177 | Developing POC / value area | Verified | FP › devVA | trades | S | engines.test.ts › developing POC / VA |  |
 | F241 | 62 per-bar statistics (Sierra Calculated Values, Deep Stats) | Tested | FP › stats | trades | L | fpStats.test.ts |  |
 | F242 | Auction gaps, volume swings, two-sided delta, delta % highlight | Tested | FP | trades | M | fpStats.test.ts | Thresholds of the swing marks are Veltrix’s. |
+| F253 | Semantic zoom: macro, structure, micro | Verified | FP › Macro / Structure / Micro | trades | M | session19.test.ts |  |
+| F254 | Location context behind the bars: session profile, VWAP bands, key levels, liquidity | Verified | FP › Profile, VWAP, Heatmap | 1-minute candles + L2 | M | session19.test.ts | Profile and VWAP come from one-minute candles, so they are approximate. |
+| F255 | Order book on the price axis with one-click SIM orders and 1×–10× row grouping | Verified | FP › DOM, Trade | L2 + trades | L |  |  |
 
 ## DOM
 
@@ -328,6 +333,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F204 | Accessible data tables for canvas panels | Verified | DOM / VAP / FP / GP / HM › table | — | M |  |  |
 | F205 | Soak test (resource use over time) | Verified | node scripts/soak.mjs [min] [--packaged] | — | S |  |  |
 | F232 | Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | Verified | SCRIPT · engines/script.ts | live | XL | script.test.ts, e2e | JavaScript only; book updates ten times a second, 20 levels. |
+| F258 | Flow Desk: location → aggression → execution, price highlighted across all panels | Verified | WS:FLOWDESK |  | M | session19.test.ts |  |
 
 ## Data
 
