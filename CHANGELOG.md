@@ -4,6 +4,25 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.32.0 (2026-12-08): New look: heatmap, footprint and Flow Desk
+
+- Charcoal theme, colour only for what stands out
+- One-row toolbars and shared controls
+- Detail follows the zoom
+- Where price is: session profile, VWAP and key levels
+- Draw the context and the numbers of the footprint
+- Footprint panel rebuilt, with the order book on its axis
+- Logarithmic heatmap colours
+- Walls: the largest resting orders with their age
+- Heatmap panel rebuilt
+- Ladder in the new look
+- Chart and profile highlight the price under the pointer
+- Order-flow panels in the new look
+- Quant and options panels in the new look
+- All other panels in the new look
+- Flow Desk workspace
+- Tests for the new heatmap and footprint
+
 ## 0.31.3 (2026-12-08): Documents brought up to date
 
 - Documents brought up to date
