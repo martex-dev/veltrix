@@ -4,20 +4,22 @@ import { useCanvas, useLinkedCrosshair, useRaf, useSetting, useVersion } from '.
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, timeTicks, vline } from '../canvas/draw';
 import { padRange, panRange, priceScale, priceTicks, zoomRange } from '../canvas/priceScale';
 import { barAt, indexOfTime, mergeBars, timeOfIndex } from '../../engines/timeIndex';
-import { STUDIES, heikinAshi } from '../../engines/indicators';
+import { heikinAshi } from '../../engines/indicators';
+import { STUDIES, STUDY_BY_ID } from '../../engines/studies';
 import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
 import { bigTrades } from '../../engines/tape';
+import { elliott, fairValueGaps, harmonics, swings, waveName, CANDLE_LABEL, type ElliottCount, type Fvg, type Harmonic } from '../../engines/patterns';
 import { useSession } from '../hooks';
 import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
-import { INTERVALS, INTERVAL_MS, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
+import { INTERVALS, INTERVAL_MS, klines, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
 import { klineSymbol } from '../../data/instruments';
 import { ReconnectingWS } from '../../data/ws';
 import { provenance } from '../../data/provenance';
 import type { Candle } from '../../core/types';
 import { fmtPrice, fmtPx, fmtSize, fmtDateTime } from '../../core/format';
 import { askText } from '../components/askText';
-import { Badge, Check, DataTable, SymbolPicker } from '../components/common';
+import { Badge, Check, DataTable, Num, SymbolPicker } from '../components/common';
 import { setPanelSymbol, useSymbol, useWS } from '../../workspace/store';
 import { useAlerts } from '../../alerts/alerts';
 import type { AlertLine } from '../../alerts/rules';
@@ -36,6 +38,9 @@ type ChartType = 'candles' | 'ohlc' | 'line' | 'area' | 'heikin' | 'renko' | 'pn
 const PRICE_ONLY: ChartType[] = ['renko', 'pnf', 'kagi', 'linebreak'];
 
 const AXIS_W = 70;
+const MAX_BARS = 20_000;
+/** height of each study pane: together at most 55 % of the panel, so price stays visible */
+const subPaneH = (h: number, n: number) => (n ? Math.min(110, (h - 18) * 0.18, ((h - 18) * 0.55) / n) : 0);
 
 export default function ChartPanel({ p, update }: PanelProps) {
   const chosen = useSymbol(p);
@@ -66,6 +71,16 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [sel, setSel] = useState<number | null>(null);
   const geo = useRef<{ X: (i: number) => number; Y: (p: number) => number; idxOfT: (t: number) => number; plotW: number; mainH: number } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [find, setFind] = useState('');
+  const [editId, setEditId] = useState<string | null>(null);
+  // patterns drawn on the chart (heuristics; see engines/patterns.ts)
+  const [pats, setPats] = useSetting<string[]>(st, update, 'pats', []);
+  const [zzPct, setZzPct] = useSetting(st, update, 'zzPct', 2);
+  // another instrument drawn over the price, rescaled to start at the same point on the left edge
+  const [cmp, setCmp] = useSetting<string>(st, update, 'cmp', '');
+  const cmpData = useRef<{ id: string; m: Map<number, number>; v: number }>({ id: '', m: new Map(), v: 0 });
+  const patCache = useRef<{ key: string; gaps: Fvg[]; harm: Harmonic[]; ew?: ElliottCount }>({ key: '', gaps: [], harm: [] });
+  const older = useRef<{ busy: boolean; done: boolean }>({ busy: false, done: false });
   const [vfl, setVfl] = useState('ema(close, 9) - ema(close, 21)');
   const [vflErr, setVflErr] = useState<string | null>(null);
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -81,13 +96,14 @@ export default function ChartPanel({ p, update }: PanelProps) {
   useEffect(() => {
     let alive = true;
     setErr('');
+    older.current = { busy: false, done: false };
     data.current = [];
     ver.current++; // the previous instrument's candles must not stay on screen
     setCandles([]);
     setSel(null);
     const { v, symbol: sym } = parseId(symbol);
     const key = `${symbol}:kline:${interval}`;
-    provenance.register({ key, source: 'REST klines + WS kline stream', exchange: v === 'spot' ? 'Binance Spot' : 'Binance USD-M', instrument: sym, dataType: `OHLCV ${interval} (+ taker-buy volume)`, kind: 'live', tsPrecision: 'ms', updateFrequency: 'live (≈250 ms)', coverage: 'history via REST (up to 3000 bars here)', limitations: ['bar delta/CVD uses exchange-reported taker-buy volume per bar'] });
+    provenance.register({ key, source: 'REST klines + WS kline stream', exchange: v === 'spot' ? 'Binance Spot' : 'Binance USD-M', instrument: sym, dataType: `OHLCV ${interval} (+ taker-buy volume)`, kind: 'live', tsPrecision: 'ms', updateFrequency: 'live (≈250 ms)', coverage: `history via REST (2000–3000 bars, older ones on scrolling back, up to ${MAX_BARS})`, limitations: ['bar delta/CVD uses exchange-reported taker-buy volume per bar'] });
     const ivl = INTERVAL_MS[interval] ?? 60_000;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const loadAll = () =>
@@ -156,8 +172,61 @@ export default function ChartPanel({ p, update }: PanelProps) {
     };
   }, [symbol, interval]);
 
+  // compared instrument: closes on the same bars
+  useEffect(() => {
+    cmpData.current = { id: cmp, m: new Map(), v: 0 };
+    ver.current++;
+    if (!cmp) return;
+    let alive = true;
+    const id = klineSymbol(cmp).id;
+    const load = (n: number) =>
+      (n > 10 ? klinesHistory(id, interval, n) : klines(id, interval, n))
+        .then((c) => {
+          if (!alive) return;
+          for (const x of c) cmpData.current.m.set(x.t, x.c);
+          ver.current++;
+        })
+        .catch(() => {}); // shown as "no data" in the legend
+    void load(Math.max(2000, data.current.length));
+    const tm = setInterval(() => void load(cmpData.current.m.size ? 5 : 2000), 10_000);
+    return () => {
+      alive = false;
+      clearInterval(tm);
+    };
+  }, [cmp, interval]);
+
+  /** older candles, fetched when the view reaches the left end of the data */
+  function loadOlder() {
+    const O = older.current,
+      arr = data.current;
+    if (O.busy || O.done || !arr.length || arr.length >= MAX_BARS || PRICE_ONLY.includes(ctype)) return;
+    O.busy = true;
+    const t0 = arr[0].t;
+    klines(symbol, interval, 1000, t0 - 1)
+      .then((c) => {
+        if (older.current !== O) return; // another instrument or interval by now
+        const add = c.filter((x) => x.t < data.current[0].t);
+        if (!add.length) O.done = true;
+        else {
+          data.current = [...add, ...data.current];
+          const K = cmpData.current; // the comparison reaches back as far as the chart
+          if (K.id)
+            klines(klineSymbol(K.id).id, interval, 1000, t0 - 1)
+              .then((o) => {
+                if (cmpData.current !== K) return;
+                for (const x of o) K.m.set(x.t, x.c);
+                ver.current++;
+              })
+              .catch(() => {});
+        }
+        ver.current++;
+      })
+      .catch(() => new Promise((r) => setTimeout(r, 5000)))
+      .finally(() => (O.busy = false));
+  }
+
   // derived series (chart type transform + studies) — recomputed when data version changes
-  const derived = useRef<{ v: number; bars: Candle[]; out: { inst: StudyInst; pane: 'overlay' | 'sub'; series: Record<string, number[]>; name: string }[] }>({ v: -1, bars: [], out: [] });
+  const derived = useRef<{ v: number; bars: Candle[]; out: { inst: StudyInst; pane: 'overlay' | 'sub'; series: Record<string, number[]>; marks?: Record<string, number[]>; def?: (typeof STUDIES)[number]; name: string }[] }>({ v: -1, bars: [], out: [] });
   const studiesKey = JSON.stringify(studies) + ctype + renkoPct + pfRev + lbN;
   const lastKey = useRef('');
   function compute() {
@@ -180,10 +249,12 @@ export default function ChartPanel({ p, update }: PanelProps) {
           return { inst, pane: 'sub' as const, series: {}, name: 'error: ' + e.message };
         }
       }
-      const def = STUDIES.find((s) => s.id === inst.sid);
+      const def = STUDY_BY_ID.get(inst.sid);
       if (!def) return { inst, pane: 'sub' as const, series: {}, name: inst.sid };
       const params = { ...Object.fromEntries(def.params.map((q) => [q.key, q.def])), ...inst.params };
-      return { inst, pane: def.pane, series: def.calc(d, params), name: `${def.name}${def.params.length ? ' (' + def.params.map((q) => params[q.key]).join(',') + ')' : ''}` };
+      const all = def.calc(d, params);
+      const series = def.markers ? {} : def.hide ? Object.fromEntries(Object.entries(all).filter(([k]) => !def.hide!.includes(k))) : all;
+      return { inst, def, pane: def.pane, series, marks: def.markers ? all : undefined, name: `${def.name}${def.params.length ? ' (' + def.params.map((q) => params[q.key]).join(',') + ')' : ''}` };
     });
     derived.current = { v: ver.current, bars, out };
     return derived.current;
@@ -203,7 +274,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     20,
   );
   useLinkedCrosshair(linkG, p.id, poke);
-  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel]);
+  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel, pats, zzPct, cmp]);
 
   function draw() {
     const ci = canvas.get();
@@ -215,17 +286,19 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const V = view.current;
     const subs = out.filter((o) => o.pane === 'sub');
     const timeH = 18;
-    const subH = subs.length ? Math.min(110, (h - timeH) * 0.18) : 0;
+    const subH = subPaneH(h, subs.length);
     const mainH = h - timeH - subs.length * subH;
     const plotW = w - AXIS_W;
     const n = bars.length;
-    const nVis = Math.floor(plotW / V.barW);
+    if (plotW < 10 || mainH < 10) return; // squeezed to a sliver: nothing fits
+    const nVis = Math.max(1, Math.floor(plotW / V.barW));
     if (V.follow) V.offset = -3;
     // another interval or chart type may have far fewer bars than the one that was panned
     V.offset = Math.max(-50, Math.min(n - 2, V.offset));
     const lastIdx = Math.max(0, Math.min(n - 1, Math.round(n - 1 - V.offset)));
     const firstIdx = Math.max(0, lastIdx - nVis + 1);
     const X = (i: number) => plotW - (n - 1 - V.offset - i + 0.5) * V.barW;
+    if (firstIdx < 50 && !V.follow) loadOlder();
     // y range
     if (V.yAuto) {
       let lo = Infinity,
@@ -388,6 +461,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
             ctx.fillRect(X(i) - 1, Y(v) - 1, 2, 2);
             continue;
           }
+          if (pen && o.def?.step && s[i - 1] !== v) pen = false;
           if (!pen) {
             ctx.moveTo(X(i), Y(v));
             pen = true;
@@ -398,6 +472,131 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
     }
     ctx.lineWidth = 1;
+    function drawMarks() {
+      ctx.font = `9px ${SANS}`;
+      ctx.textAlign = 'center';
+      for (const o of out)
+        if (o.marks)
+          for (let i = firstIdx; i <= lastIdx; i++) {
+            const hit = Object.entries(o.marks).filter(([, s]) => s[i]);
+            if (!hit.length) continue;
+            const dir = hit.reduce((a, [k, s]) => a + (k === 'doji' ? 0 : s[i]), 0);
+            ctx.fillStyle = dir > 0 ? C.buy : dir < 0 ? C.sell : C.tx3;
+            const y = dir >= 0 ? Y(bars[i].l) + 11 : Y(bars[i].h) - 5;
+            // names only when zoomed in far enough to read them
+            ctx.fillText(V.barW >= 26 ? hit.map(([k]) => CANDLE_LABEL[k] ?? k).join(', ') : dir > 0 ? '▲' : dir < 0 ? '▼' : '+', X(i), y);
+          }
+      ctx.textAlign = 'left';
+    }
+    function drawPatterns() {
+      if (!pats.length || PRICE_ONLY.includes(ctype)) return;
+      // recomputed when the bars change, not on every mouse move
+      const key = `${ver.current}|${studiesKey}|${zzPct}|${pats.join()}`;
+      if (patCache.current.key !== key) {
+        const hs = bars.map((b) => b.h),
+          ls = bars.map((b) => b.l);
+        const pv = pats.includes('harm') || pats.includes('ew') ? swings(hs, ls, Math.max(0.05, zzPct) / 100) : [];
+        patCache.current = {
+          key,
+          gaps: pats.includes('fvg') ? fairValueGaps({ o: bars.map((b) => b.o), h: hs, l: ls, c: bars.map((b) => b.c) }) : [],
+          harm: pats.includes('harm') ? harmonics(pv, { recent: 40, last: bars[n - 1].c }).sort((a, b) => b.score - a.score) : [],
+          ew: pats.includes('ew') ? elliott(pv).sort((a, b) => b.score - a.score)[0] : undefined,
+        };
+      }
+      const pc = patCache.current;
+      if (pats.includes('fvg'))
+        for (const g of pc.gaps) {
+          const end = g.end < 0 ? n - 1 : g.end;
+          if (end < firstIdx || g.i > lastIdx) continue;
+          ctx.fillStyle = g.end >= 0 ? 'rgba(140,150,165,0.10)' : g.dir > 0 ? C.buyA(0.16) : C.sellA(0.16);
+          const x0 = X(g.i - 1),
+            x1 = g.end < 0 ? plotW : X(end);
+          ctx.fillRect(x0, Y(g.hi), x1 - x0, Math.max(1, Y(g.lo) - Y(g.hi)));
+        }
+      if (!pats.includes('harm') && !pats.includes('ew')) return;
+      const path = (q: { i: number; p: number }[], col: string, w: number, dash: number[] = []) => {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = w;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        q.forEach((z, k) => (k ? ctx.lineTo(X(z.i), Y(z.p)) : ctx.moveTo(X(z.i), Y(z.p))));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+      };
+      const tag = (t: string, i: number, p: number, dir: number, col: string) => {
+        ctx.font = `bold 11px ${SANS}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = col;
+        ctx.fillText(t, X(i), Y(p) + (dir > 0 ? -7 : 15));
+        ctx.textAlign = 'left';
+      };
+      if (pats.includes('harm')) {
+        // the best-scoring pattern at each end point, newest first
+        const seen = new Set<number>();
+        for (const z of pc.harm) {
+          const D = z.points[4];
+          const key = z.state === 'forming' ? -1 : D.i;
+          if (seen.has(key) || D.i < firstIdx || z.points[0].i > lastIdx) continue;
+          seen.add(key);
+          const col = z.dir > 0 ? C.buy : C.sell;
+          const pts = z.state === 'forming' ? z.points.slice(0, 4) : z.points;
+          ctx.globalAlpha = 0.12;
+          ctx.fillStyle = col;
+          const [x, a, b, c] = z.points;
+          for (const tri of [[x, a, b], ...(z.state === 'complete' ? [[b, c, D]] : [])]) {
+            ctx.beginPath();
+            tri.forEach((q, k) => (k ? ctx.lineTo(X(q.i), Y(q.p)) : ctx.moveTo(X(q.i), Y(q.p))));
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+          path(pts, col, 1.4, z.state === 'forming' ? [5, 4] : []);
+          pts.forEach((q, k) => tag('XABCD'[k], q.i, q.p, q.dir, col));
+          if (z.state === 'forming') {
+            ctx.fillStyle = z.dir > 0 ? C.buyA(0.18) : C.sellA(0.18);
+            ctx.fillRect(X(c.i), Y(z.prz[1]), plotW - X(c.i), Math.max(2, Y(z.prz[0]) - Y(z.prz[1])));
+          }
+          ctx.font = `10px ${SANS}`;
+          ctx.fillStyle = col;
+          ctx.fillText(`${z.name} · ${z.state} · ${z.rating}`, X(pts[pts.length - 1].i) + 8, Y(z.state === 'forming' ? (z.prz[0] + z.prz[1]) / 2 : D.p) + (z.dir > 0 ? 26 : -18));
+        }
+      }
+      if (pats.includes('ew')) {
+        const e = pc.ew;
+        if (e) {
+          path(e.points, C.info, 1.6);
+          e.points.forEach((q, k) => k && tag(`(${waveName(k)})`, q.i, q.p, q.dir, C.info));
+          hline(ctx, Y(e.invalidation), X(e.points[0].i), plotW, C.info, [2, 4]);
+          ctx.font = `10px ${SANS}`;
+          ctx.fillStyle = C.info;
+          ctx.fillText(`Elliott count (heuristic) · ${e.rating} · invalid beyond ${fmtPx(e.invalidation)}`, Math.max(6, X(e.points[0].i)), Y(e.invalidation) - 4);
+        }
+      }
+    }
+    function drawCompare() {
+      const m = cmpData.current.m;
+      if (!cmp || !m.size || PRICE_ONLY.includes(ctype)) return;
+      let f = firstIdx;
+      while (f <= lastIdx && !m.has(bars[f].t)) f++;
+      const base = m.get(bars[f]?.t);
+      if (!base) return;
+      const k = bars[f].c / base;
+      ctx.strokeStyle = '#e0e0e0';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      let pen = false;
+      for (let i = f; i <= lastIdx; i++) {
+        const v = m.get(bars[i].t);
+        if (v === undefined) continue;
+        pen ? ctx.lineTo(X(i), Y(v * k)) : ctx.moveTo(X(i), Y(v * k));
+        pen = true;
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+    drawMarks();
+    drawPatterns();
+    drawCompare();
     // drawings
     const idxOfT = (t: number) => indexOfTime(bars, t, INTERVAL_MS[interval] ?? 60000);
     geo.current = { X, Y, idxOfT, plotW, mainH };
@@ -594,11 +793,12 @@ export default function ChartPanel({ p, update }: PanelProps) {
       hi += pad;
       const SY = (v: number) => y0 + subH - ((v - lo) / (hi - lo)) * subH;
       if (lo < 0 && hi > 0) hline(ctx, SY(0), 0, plotW, C.grid2);
-      if (o.inst.sid === 'rsi' || o.inst.sid === 'stoch' || o.inst.sid === 'mfi' || o.inst.sid === 'stochrsi') for (const lv of [30, 70]) hline(ctx, SY(lv), 0, plotW, C.grid2, [2, 3]);
+      for (const lv of o.def?.guides ?? (['rsi', 'stoch', 'mfi', 'stochrsi'].includes(o.inst.sid) ? [30, 70] : []))
+        if (lv > lo && lv < hi) hline(ctx, SY(lv), 0, plotW, C.grid2, [2, 3]);
       let ck = 0;
       for (const [key, s] of Object.entries(o.series)) {
         const col = SERIES_COLORS[(k + ck++) % SERIES_COLORS.length];
-        const isHist = key === 'hist' || key === 'delta' || key === 'vol';
+        const isHist = key === 'hist' || key === 'delta' || key === 'vol' || !!o.def?.hist?.includes(key);
         if (isHist) {
           for (let i = firstIdx; i <= lastIdx; i++) {
             const v = s[i];
@@ -690,9 +890,19 @@ export default function ChartPanel({ p, update }: PanelProps) {
     ctx.fillStyle = chg >= 0 ? C.buy : C.sell;
     ctx.fillText(leg, 8, 6);
     let ly = 22;
+    if (cmp) {
+      const m = cmpData.current.m;
+      const f = bars.slice(firstIdx, lastIdx + 1).find((z) => m.has(z.t));
+      const v = m.get(b.t);
+      const pc = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;
+      ctx.fillStyle = '#e0e0e0';
+      ctx.fillText(f && v !== undefined ? `vs ${cmp.split(':').pop()}  ${fmtV(v)}  ${pc(v / m.get(f.t)! - 1)}   (this ${pc(b.c / f.c - 1)}, from the left edge)` : `vs ${cmp.split(':').pop()}  no data`, 8, ly);
+      ly += 13;
+    }
     ci2 = 0;
     for (const o of out)
       if (o.pane === 'overlay') {
+        if (o.marks) continue;
         const col = SERIES_COLORS[ci2 % SERIES_COLORS.length];
         ci2 += Object.keys(o.series).length;
         ctx.fillStyle = col;
@@ -711,7 +921,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const plotW = ci.w - AXIS_W;
     const fi = n - 1 - V.offset - (plotW - x) / V.barW + 0.5;
     const subs = derived.current.out.filter((o) => o.pane === 'sub').length;
-    const mainH = ci.h - 18 - subs * (subs ? Math.min(110, (ci.h - 18) * 0.18) : 0);
+    const mainH = ci.h - 18 - subs * subPaneH(ci.h, subs);
     return { t: timeOfIndex(bars, fi, INTERVAL_MS[interval] ?? 60000), p: priceScale({ lo: V.yLo, hi: V.yHi }, mainH, log).P(y) };
   };
   /** index of the drawing under (x, y) in canvas pixels, using the last frame's geometry */
@@ -1016,8 +1226,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
           + study
         </button>
         {studies.map((s) => (
-          <span key={s.id} className="badge calculated" style={{ cursor: 'pointer' }} title="click to remove" onClick={() => setStudies(studies.filter((x) => x.id !== s.id))}>
-            {s.sid === 'vfl' ? s.name ?? 'VFL' : STUDIES.find((d) => d.id === s.sid)?.name ?? s.sid} ✕
+          <span key={s.id} className="badge calculated" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+            <span role="button" tabIndex={0} aria-expanded={editId === s.id} style={{ cursor: 'pointer' }} title="Change this study's settings" onKeyDown={(e) => e.key === 'Enter' && setEditId(editId === s.id ? null : s.id)} onClick={() => setEditId(editId === s.id ? null : s.id)}>
+              {s.sid === 'vfl' ? s.name ?? 'VFL' : STUDY_BY_ID.get(s.sid)?.name ?? s.sid}
+            </span>
+            <span role="button" tabIndex={0} aria-label="Remove study" style={{ cursor: 'pointer' }} title="Remove" onKeyDown={(e) => e.key === 'Enter' && setStudies(studies.filter((x) => x.id !== s.id))} onClick={() => setStudies(studies.filter((x) => x.id !== s.id))}>
+              ✕
+            </span>
           </span>
         ))}
         <span className="grow" />
@@ -1028,15 +1243,51 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ⟳
         </button>
       </div>
+      {(() => {
+        const s = studies.find((x) => x.id === editId);
+        if (!s) return null;
+        const def = STUDY_BY_ID.get(s.sid);
+        const set = (patch: Partial<StudyInst>) => setStudies(studies.map((x) => (x.id === s.id ? { ...x, ...patch } : x)));
+        return (
+          <div className="ptools">
+            <b>{def?.name ?? s.name ?? 'VFL'}</b>
+            {def?.params.map((q) => (
+              <label key={q.key}>
+                {q.label ?? q.key} <Num value={s.params[q.key] ?? q.def} step={Number.isInteger(q.def) ? 1 : 0.1} onChange={(v) => set({ params: { ...s.params, [q.key]: v } })} w={58} />
+              </label>
+            ))}
+            {def && !def.params.length && <span className="dim">no settings</span>}
+            {s.sid === 'vfl' && <VflEdit value={s.formula ?? ''} onSave={(formula) => set({ formula, name: formula.slice(0, 28) })} />}
+            {def && def.params.length > 0 && <button className="ghost" onClick={() => set({ params: {} })}>defaults</button>}
+            <button className="ghost" onClick={() => setEditId(null)}>close</button>
+          </div>
+        );
+      })()}
       {addOpen && (
-        <div className="ptools" style={{ alignItems: 'flex-start' }}>
-          {Object.entries(studyOptions).map(([cat, list]) => (
+        <div className="ptools" style={{ alignItems: 'flex-start', maxHeight: '45%', overflow: 'auto' }}>
+          <div className="col" style={{ gap: 2 }}>
+            <span className="dim" style={{ fontSize: 10 }}>Find a study ({STUDIES.length})</span>
+            <input autoFocus placeholder="e.g. squeeze" value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 130 }} />
+            <span className="dim" style={{ fontSize: 10 }}>Patterns (heuristic)</span>
+            {([['harm', 'Harmonic XABCD'], ['ew', 'Elliott count'], ['fvg', 'Fair value gaps']] as const).map(([k, lab]) => (
+              <Check key={k} v={pats.includes(k)} set={(on) => setPats(on ? [...pats, k] : pats.filter((x) => x !== k))} label={lab} />
+            ))}
+            <label title="Swing size for harmonic and Elliott patterns">
+              swing % <Num value={zzPct} step={0.25} min={0.05} onChange={setZzPct} w={56} />
+            </label>
+            <span className="dim" style={{ fontSize: 10 }}>Compare with</span>
+            <div className="row" style={{ gap: 4 }}>
+              <SymbolPicker value={cmp} onChange={setCmp} />
+              {cmp && <button className="ghost" onClick={() => setCmp('')}>✕</button>}
+            </div>
+          </div>
+          {Object.entries(studyOptions).filter(([, list]) => !find || list.some((d) => (d.name + ' ' + d.id).toLowerCase().includes(find.toLowerCase()))).map(([cat, list]) => (
             <div key={cat} className="col" style={{ gap: 2 }}>
               <span className="dim" style={{ fontSize: 10 }}>
                 {cat}
               </span>
               <div className="row wrap" style={{ gap: 2, maxWidth: 300 }}>
-                {list.map((d) => (
+                {list.filter((d) => !find || (d.name + ' ' + d.id).toLowerCase().includes(find.toLowerCase())).map((d) => (
                   <button key={d.id} className="ghost" onClick={() => setStudies([...studies, { id: Math.random().toString(36).slice(2, 7), sid: d.id, params: {} }])}>
                     {d.name}
                   </button>
@@ -1098,6 +1349,18 @@ export default function ChartPanel({ p, update }: PanelProps) {
         }
         return <DataTable caption={`${symbol} ${interval} ${ctype}: last ${rows.length} of ${n} bars, newest first`} columns={['Time', 'Open', 'High', 'Low', 'Close', 'Volume', ...series.map((x) => x.name)]} rows={rows} />;
       })()}
+    </>
+  );
+}
+
+function VflEdit({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  const err = validate(v);
+  return (
+    <>
+      <input aria-label="Formula" value={v} onChange={(e) => setV(e.target.value)} style={{ width: 300, fontFamily: 'var(--mono)' }} />
+      <button disabled={!!err || v === value} onClick={() => onSave(v)}>apply</button>
+      {err && <span className="err" style={{ fontSize: 10.5 }}>{err}</span>}
     </>
   );
 }
