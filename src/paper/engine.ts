@@ -18,8 +18,10 @@
  * Everything here is SIMULATED; no order ever reaches an exchange.
  */
 import type { OrderBook } from '../engines/orderbook';
+import { DEFAULT_EXITS, exitLegs, riskQty, type ExitLeg, type ExitStrategy } from './exits';
 
-export type OrderType = 'market' | 'limit' | 'stop' | 'stop-limit';
+/** 'mit' / 'lit': market / limit order sent when price comes back to the trigger (buy: from above, sell: from below) */
+export type OrderType = 'market' | 'limit' | 'stop' | 'stop-limit' | 'mit' | 'lit';
 export type OrdSide = 'buy' | 'sell';
 export type OrdStatus = 'working' | 'partial' | 'filled' | 'cancelled' | 'rejected' | 'pending-trigger';
 
@@ -42,6 +44,24 @@ export interface PaperOrder {
   parentId?: number;
   ocoGroup?: number;
   bracket?: { tp?: number; sl?: number };
+  /** stop that follows price: `by` behind the best price, in jumps of `step`, starting at price `from` */
+  trail?: { by: number; step?: number; from?: number; start?: number; base?: number; best?: number };
+  /** limit that follows the last price when it moves away, by at most `max`; `touch`: only after price has reached the limit */
+  chase?: { max: number; touch?: boolean; start?: number; base?: number; best?: number };
+  /** stop goes to `to` once price has reached `at` */
+  breakeven?: { at: number; to: number };
+  /** stop goes to this price when another step's target fills */
+  onTarget?: number;
+  /** time (ms) at which an unfilled order is cancelled */
+  expires?: number;
+  /** exit strategy applied as the order fills, the tick used for its distances and the quantity each step already covers */
+  exits?: ExitStrategy;
+  tick?: number;
+  covered?: number[];
+  /** exit orders: which step and role, and the price they were placed at */
+  step?: number;
+  role?: 'target' | 'stop';
+  origPx?: number;
   reason?: string;
   fees: number;
 }
@@ -111,7 +131,13 @@ export interface ExecAutomation {
   cancelRestOnPartial: boolean;
 }
 
+export type OrderSpec = Omit<PaperOrder, 'id' | 'filled' | 'avgPx' | 'status' | 'fees' | 'ts'>;
+export const isLive = (o: PaperOrder) => o.status === 'working' || o.status === 'partial' || o.status === 'pending-trigger';
+
 export class PaperEngine {
+  /** saved exit strategies; `exitOn` names the one added to new entries ('' = none) */
+  strategies: ExitStrategy[] = structuredClone(DEFAULT_EXITS);
+  exitOn = '';
   automation: ExecAutomation = { breakevenTicks: 0, breakevenPlus: 0, trailTrigger: 0, trailTicks: 0, cancelAllOnFlat: false, resizeOnScaleOut: false, cancelRestOnPartial: false };
   private bestSince = new Map<string, number>();
   private wasOpen = new Map<string, boolean>();
@@ -205,7 +231,86 @@ export class PaperEngine {
     return null;
   }
 
-  place(o: Omit<PaperOrder, 'id' | 'filled' | 'avgPx' | 'status' | 'fees' | 'ts'>, book: OrderBook | null, now: number): PaperOrder {
+  last(symbol: string) {
+    return this.lastPx.get(symbol) ?? NaN;
+  }
+
+  /** the exit strategy that new entries get, if one is switched on */
+  activeExit(): ExitStrategy | undefined {
+    return this.exitOn ? this.strategies.find((x) => x.name === this.exitOn) : undefined;
+  }
+
+  /**
+   * Place an entry with the active exit strategy (and its risk-based size). Orders that only reduce
+   * the position, or that bring their own bracket, are placed as they are.
+   */
+  enter(o: OrderSpec, book: OrderBook | null, now: number, lot = 0): PaperOrder {
+    const x = this.activeExit();
+    const held = this.positions.get(o.symbol)?.qty ?? 0;
+    const reduces = held !== 0 && Math.sign(held) !== (o.side === 'buy' ? 1 : -1) && o.qty <= Math.abs(held) + 1e-12;
+    if (!x || o.reduceOnly || o.bracket || reduces) return this.place(o, book, now);
+    const tick = book?.tick ?? 0;
+    const ref = o.price ?? o.stopPx ?? (book && book.ready ? book.mid() : this.last(o.symbol));
+    const q = riskQty(x, this.equity(), o.side, ref, tick, lot);
+    return this.place({ ...o, qty: isFinite(q) ? q : o.qty, exits: structuredClone(x), tick }, book, now);
+  }
+
+  /** two orders of which the first to fill cancels the other; returns the orders that were placed */
+  enterPair(a: OrderSpec, b: OrderSpec, book: OrderBook | null, now: number, lot = 0): PaperOrder[] {
+    const ocoGroup = OCO++;
+    const first = this.enter({ ...a, ocoGroup }, book, now, lot);
+    if (!isLive(first) || first.filled > 0) return [first];
+    return [first, this.enter({ ...b, ocoGroup }, book, now, lot)];
+  }
+
+  /** stops and targets of a strategy for the position held now, measured from its average price or the last price */
+  attach(symbol: string, x: ExitStrategy, from: 'entry' | 'last', tick: number, now: number): number {
+    const p = this.positions.get(symbol);
+    if (!p || !p.qty) return 0;
+    const base = from === 'entry' ? p.avgPx : this.last(symbol);
+    if (!isFinite(base)) return 0;
+    const id = OID++;
+    const before = this.orders.length;
+    const side: OrdSide = p.qty > 0 ? 'buy' : 'sell';
+    const like = { id, symbol, side, avgPx: base, exits: x, tick };
+    exitLegs(x, side, base, tick).forEach((l, i) => this.openExit(like, l, i, Math.abs(p.qty) * l.share, now));
+    this.note(now, 'info', `ATTACH ${x.name} to ${p.qty} ${symbol} from ${base}`);
+    this.bump();
+    return this.orders.length - before;
+  }
+
+  /** close the position and open the same size the other way */
+  reverse(symbol: string, book: OrderBook | null, now: number) {
+    const p = this.positions.get(symbol);
+    if (!p || !p.qty) return;
+    const q = p.qty;
+    this.cancelAll(now, symbol);
+    this.place({ symbol, side: q > 0 ? 'sell' : 'buy', type: 'market', qty: 2 * Math.abs(q), reduceOnly: false, postOnly: false, tif: 'IOC' }, book, now);
+  }
+
+  /** move a live order or change its size; a moved limit goes to the back of the queue, a moved trailing stop keeps its new distance */
+  modify(id: number, ch: { price?: number; stopPx?: number; qty?: number }, book: OrderBook | null, now: number) {
+    const o = this.orders.find((x) => x.id === id);
+    if (!o || !isLive(o)) return;
+    const was = `${o.qty} @ ${o.price ?? o.stopPx}`;
+    if (ch.qty !== undefined && ch.qty > o.filled && isFinite(ch.qty) && ch.qty <= this.cfg.limits.maxOrderQty) o.qty = ch.qty;
+    if (ch.stopPx !== undefined && ch.stopPx > 0 && o.stopPx !== undefined && o.status === 'pending-trigger') {
+      if (o.type === 'stop-limit' || o.type === 'lit') o.price = +(o.price! + ch.stopPx - o.stopPx).toFixed(10);
+      o.stopPx = ch.stopPx;
+      const last = this.lastPx.get(o.symbol);
+      if (o.trail && last !== undefined) o.trail = { ...o.trail, by: Math.abs(last - ch.stopPx), start: undefined, base: undefined, best: undefined };
+    }
+    if (ch.price !== undefined && ch.price > 0 && o.type === 'limit' && ch.price !== o.price) {
+      o.price = ch.price;
+      if (o.chase) o.chase = { max: o.chase.max, touch: o.chase.touch };
+      this.initLimit(o, book, now);
+    }
+    this.note(now, 'info', `MODIFY #${id} ${was} → ${o.qty} @ ${o.price ?? o.stopPx}`);
+    this.logEnd(o, now);
+    this.bump();
+  }
+
+  place(o: OrderSpec, book: OrderBook | null, now: number): PaperOrder {
     const order: PaperOrder = { ...o, id: OID++, ts: now, filled: 0, avgPx: 0, status: 'working', fees: 0 };
     const ref = book && book.ready ? book.mid() : this.lastPx.get(o.symbol) ?? o.price ?? 0;
     const err = this.checkRisk(order, ref);
@@ -372,25 +477,135 @@ export class PaperEngine {
       this.note(now, 'info', `CANCEL #${o.id} remainder (reduce-only, position closed)`);
     }
     // brackets protect what has filled so far, growing with each partial fill
-    if (o.bracket && !o.parentId) this.syncBracket(o, now);
+    if ((o.bracket || o.exits) && !o.parentId) this.syncExits(o, now);
     if (o.status === 'filled' || clamped) this.cancelOco(o, now);
+    else if (o.ocoGroup) this.shrinkOco(o, qty, now);
+    if (o.role === 'target')
+      for (const k of this.orders)
+        if (k.parentId === o.parentId && k.role === 'stop' && k.ocoGroup !== o.ocoGroup && k.onTarget !== undefined && isLive(k)) this.tighten(k, k.onTarget, 'breakeven', now);
     const a = this.automation;
     if (a.cancelRestOnPartial && liq === 'maker' && !o.reduceOnly && o.type === 'limit' && o.status === 'partial') this.cancel(o.id, now, 'rest cancelled after partial fill');
     if (a.resizeOnScaleOut) this.resizeExits(o.symbol, now);
   }
 
-  /** create the bracket's TP/SL on the first fill of the parent and keep their size equal to the filled quantity */
-  private syncBracket(o: PaperOrder, now: number) {
+  private legsOf(o: PaperOrder): ExitLeg[] {
+    if (o.exits) return exitLegs(o.exits, o.side, o.avgPx, o.tick ?? 0);
+    return o.bracket ? [{ share: 1, target: o.bracket.tp, stop: o.bracket.sl }] : [];
+  }
+
+  /** create an entry's exits as it fills and keep their size equal to the filled quantity */
+  private syncExits(o: PaperOrder, now: number) {
     const kids = this.orders.filter((k) => k.parentId === o.id);
-    if (!kids.length) {
-      const g = OCO++;
-      const exitSide: OrdSide = o.side === 'buy' ? 'sell' : 'buy';
-      if (o.bracket!.tp) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'limit', qty: o.filled, filled: 0, avgPx: 0, price: o.bracket!.tp, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'working', parentId: o.id, ocoGroup: g, fees: 0, queueAhead: 0 });
-      if (o.bracket!.sl) this.orders.push({ id: OID++, ts: now, symbol: o.symbol, side: exitSide, type: 'stop', qty: o.filled, filled: 0, avgPx: 0, stopPx: o.bracket!.sl, reduceOnly: true, postOnly: false, tif: 'GTC', status: 'pending-trigger', parentId: o.id, ocoGroup: g, fees: 0 });
-      this.note(now, 'info', `BRACKET for #${o.id}: TP ${o.bracket!.tp ?? '—'} SL ${o.bracket!.sl ?? '—'} × ${o.filled}`);
-      return;
+    const covered = (o.covered ??= kids.length ? [Math.max(...kids.map((k) => k.qty))] : []);
+    this.legsOf(o).forEach((l, i) => {
+      const want = o.filled * l.share;
+      const add = want - (covered[i] ?? 0);
+      if (add <= 1e-12) return;
+      covered[i] = want;
+      const live = kids.filter((k) => (k.step ?? 0) === i && isLive(k));
+      // what filled after the first exits had already closed gets exits of its own
+      if (!live.length) return this.openExit(o, l, i, add, now);
+      for (const k of live) {
+        k.qty = +(k.qty + add).toFixed(10);
+        // the average entry moved: exits nobody has moved keep their distance from it
+        const key = k.type === 'limit' ? 'price' : 'stopPx';
+        const to = k.role === 'stop' ? l.stop : l.target;
+        if (o.exits && to !== undefined && k.origPx !== undefined && k[key] === k.origPx) k[key] = k.origPx = to;
+      }
+    });
+  }
+
+  private openExit(o: Pick<PaperOrder, 'id' | 'symbol' | 'side' | 'avgPx' | 'exits' | 'tick'>, l: ExitLeg, i: number, qty: number, now: number) {
+    const side: OrdSide = o.side === 'buy' ? 'sell' : 'buy';
+    const dir = o.side === 'buy' ? 1 : -1;
+    const base = { ts: now, symbol: o.symbol, side, qty: +qty.toFixed(10), filled: 0, avgPx: 0, reduceOnly: true, postOnly: false, tif: 'GTC' as const, parentId: o.id, ocoGroup: OCO++, step: i, fees: 0 };
+    const x = o.exits;
+    if (l.target) {
+      if (l.mit) this.orders.push({ ...base, id: OID++, type: 'mit', stopPx: l.target, status: 'pending-trigger', role: 'target', origPx: l.target });
+      else this.orders.push({ ...base, id: OID++, type: 'limit', price: l.target, status: 'working', queueAhead: 0, role: 'target', origPx: l.target });
     }
-    for (const k of kids) if (['working', 'partial', 'pending-trigger'].includes(k.status) && k.qty < o.filled) k.qty = o.filled;
+    if (l.stop) {
+      const tick = o.tick ?? 0;
+      const d = (v: number) => (x!.unit === 'ticks' ? v * tick : (o.avgPx * v) / 100);
+      const rnd = (v: number) => +(tick > 0 ? Math.round(v / tick) * tick : v).toFixed(10);
+      const to = x ? rnd(o.avgPx + dir * d(x.breakevenPlus)) : 0;
+      this.orders.push({
+        ...base,
+        id: OID++,
+        type: 'stop',
+        stopPx: l.stop,
+        status: 'pending-trigger',
+        role: 'stop',
+        origPx: l.stop,
+        ...(l.trail ? { trail: { ...l.trail } } : {}),
+        ...(x && x.breakeven > 0 ? { breakeven: { at: rnd(o.avgPx + dir * d(x.breakeven)), to } } : {}),
+        ...(x?.breakevenOnTarget ? { onTarget: to } : {}),
+      });
+    }
+    this.note(now, 'info', `EXITS for #${o.id}${x ? ` (${x.name}, step ${i + 1})` : ''}: target ${l.target ?? '—'} stop ${l.stop ?? '—'} × ${base.qty}`);
+  }
+
+  /** a partly filled order takes its fill off the other order of the pair */
+  private shrinkOco(o: PaperOrder, qty: number, now: number) {
+    for (const s of this.orders) {
+      if (s.ocoGroup !== o.ocoGroup || s.id === o.id || !isLive(s)) continue;
+      s.qty = +(s.qty - qty).toFixed(10);
+      if (s.qty - s.filled <= 1e-12) this.cancel(s.id, now, 'OCO');
+    }
+  }
+
+  /** move a stop in the position's favour (never back); consecutive moves are merged into one log line */
+  private tighten(o: PaperOrder, target: number, why: string, ts: number): boolean {
+    if (o.stopPx === undefined || !(o.side === 'sell' ? target > o.stopPx : target < o.stopPx)) return false;
+    const last = this.log[this.log.length - 1];
+    const tag = `STOP #${o.id} `;
+    if (last && last.msg.startsWith(tag) && last.msg.endsWith(`(${why})`)) {
+      last.msg = `${tag}${last.msg.slice(tag.length).split(' → ')[0]} → ${target} (${why})`;
+      last.ts = ts;
+    } else this.note(ts, 'info', `${tag}${o.stopPx} → ${target} (${why})`);
+    o.stopPx = target;
+    return true;
+  }
+
+  /** trailing and breakeven of a waiting stop, at one trade price */
+  private moveStop(o: PaperOrder, price: number, ts: number): boolean {
+    const dir = o.side === 'sell' ? 1 : -1; // the direction in which the stop may move
+    let moved = false;
+    if (o.breakeven && dir * (price - o.breakeven.at) >= 0) moved = this.tighten(o, o.breakeven.to, 'breakeven', ts);
+    const t = o.trail;
+    if (!t || (t.start === undefined && t.from !== undefined && dir * (price - t.from) < 0)) return moved;
+    if (t.start === undefined) {
+      t.start = price;
+      t.base = t.from === undefined ? o.stopPx! : price - dir * t.by;
+    }
+    t.best = t.best === undefined || dir * (price - t.best) > 0 ? price : t.best;
+    const to = t.step ? t.base! + dir * Math.floor((dir * (t.best - t.start)) / t.step + 1e-9) * t.step : t.best - dir * t.by;
+    return this.tighten(o, +to.toFixed(10), 'trail', ts) || moved;
+  }
+
+  /** a chasing limit follows the last price when it moves away; returns true when the order changed */
+  private chaseLimit(o: PaperOrder, price: number, book: OrderBook | null, ts: number): boolean {
+    const c = o.chase!;
+    const dir = o.side === 'buy' ? 1 : -1;
+    if (c.start === undefined) {
+      if (c.touch && dir * (price - o.price!) > 0) return false;
+      c.start = c.best = price;
+      c.base = o.price!;
+      return false;
+    }
+    if (dir * (price - c.best!) <= 0) return false;
+    c.best = price;
+    const to = +(c.base! + dir * Math.min(c.max, dir * (price - c.start))).toFixed(10);
+    if (to === o.price) return false;
+    o.price = to;
+    this.initLimit(o, book, ts); // new price: back of the queue
+    this.logEnd(o, ts);
+    return true;
+  }
+
+  /** cancel orders whose time is up */
+  expire(now: number) {
+    for (const o of this.orders) if (o.expires !== undefined && now >= o.expires && isLive(o)) this.cancel(o.id, now, 'expired');
   }
 
   private cancelOco(o: PaperOrder, now: number) {
@@ -419,28 +634,39 @@ export class PaperEngine {
     let changed = false;
     for (const o of this.orders) {
       if (o.symbol !== symbol) continue;
+      if (o.expires !== undefined && ts >= o.expires && isLive(o)) {
+        this.cancel(o.id, ts, 'expired');
+        continue;
+      }
       if (o.status === 'pending-trigger') {
-        const trig = o.side === 'buy' ? price >= o.stopPx! : price <= o.stopPx!;
+        if ((o.trail || o.breakeven) && this.moveStop(o, price, ts)) changed = true;
+        const touch = o.type === 'mit' || o.type === 'lit';
+        const trig = (o.side === 'buy') !== touch ? price >= o.stopPx! : price <= o.stopPx!;
         if (trig) {
-          this.note(ts, 'info', `TRIGGER #${o.id} stop ${o.stopPx} @ last ${price}`);
-          if (o.type === 'stop') {
-            // stop-market: becomes a market order and walks the book
+          this.note(ts, 'info', `TRIGGER #${o.id} ${touch ? 'touch' : 'stop'} ${o.stopPx} @ last ${price}`);
+          if (o.type === 'stop' || o.type === 'mit') {
+            // becomes a market order and walks the book
+            o.reason = `${o.type === 'mit' ? 'touch' : 'stop'} ${o.stopPx} triggered`;
             o.type = 'market';
             o.status = 'working';
-            o.reason = `stop ${o.stopPx} triggered`;
             this.execMarket(o, book, ts);
             this.logEnd(o, ts);
           }
-          if (o.type === 'stop-limit') {
+          if (o.type === 'stop-limit' || o.type === 'lit') {
             o.type = 'limit';
             o.status = 'working';
             this.initLimit(o, book, ts);
+            this.logEnd(o, ts);
           }
           changed = true;
         }
         continue;
       }
       if (o.type !== 'limit' || !(o.status === 'working' || o.status === 'partial')) continue;
+      if (o.chase && this.chaseLimit(o, price, book, ts)) {
+        changed = true;
+        if (o.status !== 'working' && o.status !== 'partial') continue;
+      }
       const px = o.price!;
       const through = o.side === 'buy' ? price < px : price > px;
       // a SELL aggressor trades against resting bids (our buy limit); BUY aggressor against asks
@@ -501,18 +727,7 @@ export class PaperEngine {
       // protective stops on the opposite side only move in the position's favour
       if (!live(o) || o.status !== 'pending-trigger' || !o.reduceOnly || o.stopPx === undefined) continue;
       if ((side > 0 && o.side !== 'sell') || (side < 0 && o.side !== 'buy')) continue;
-      if (side > 0 ? target > o.stopPx : target < o.stopPx) {
-        // consecutive moves of one stop are merged into a single log line (a trail moves every tick)
-        const why = a.trailTrigger && fav >= a.trailTrigger ? 'trail' : 'breakeven';
-        const last = this.log[this.log.length - 1];
-        const tag = `STOP #${o.id} `;
-        if (last && last.msg.startsWith(tag) && last.msg.endsWith(`(${why})`)) {
-          last.msg = `${tag}${last.msg.slice(tag.length).split(' → ')[0]} → ${target} (${why})`;
-          last.ts = ts;
-        } else this.note(ts, 'info', `${tag}${o.stopPx} → ${target} (${why})`);
-        o.stopPx = target;
-        changed = true;
-      }
+      if (this.tighten(o, target, a.trailTrigger && fav >= a.trailTrigger ? 'trail' : 'breakeven', ts)) changed = true;
     }
     return changed;
   }
@@ -529,6 +744,7 @@ export class PaperEngine {
   }
 
   snapshot(ts: number) {
+    this.expire(ts);
     // an open position without a price yet (just started) would put a false step into the curve
     for (const p of this.positions.values()) if (p.qty && !this.lastPx.has(p.symbol)) return;
     const day = Math.floor(ts / 86400000);
@@ -552,13 +768,15 @@ export class PaperEngine {
   }
 
   toJSON() {
-    return { cfg: this.cfg, automation: this.automation, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000), dayStart: this.dayStart, dayStartEquity: this.dayStartEquity, lastPx: [...this.lastPx].filter(([s]) => this.positions.get(s)?.qty) };
+    return { cfg: this.cfg, automation: this.automation, strategies: this.strategies, exitOn: this.exitOn, balance: this.balance, orders: this.orders, fills: this.fills, positions: [...this.positions.values()], log: this.log.slice(-200), equityCurve: this.equityCurve.slice(-5000), dayStart: this.dayStart, dayStartEquity: this.dayStartEquity, lastPx: [...this.lastPx].filter(([s]) => this.positions.get(s)?.qty) };
   }
 
   load(j: any) {
     if (!j) return;
     this.cfg = { ...this.cfg, ...j.cfg };
     this.automation = { ...this.automation, ...j.automation };
+    if (Array.isArray(j.strategies)) this.strategies = j.strategies;
+    this.exitOn = typeof j.exitOn === 'string' ? j.exitOn : '';
     this.balance = j.balance;
     this.orders = j.orders ?? [];
     this.fills = j.fills ?? [];
