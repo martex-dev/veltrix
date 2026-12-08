@@ -1,9 +1,11 @@
-# A tag vX.Y.Z builds the Windows installer and publishes it as the latest release.
-# Installed copies find it there within four hours.
+# A tag vX.Y.Z builds the Windows installer, installs it as a user would, and only if that works
+# publishes it as the latest release. Installed copies find it there within four hours.
+# Started by hand it does everything except publishing.
 name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -16,11 +18,24 @@ jobs:
           node-version: 24
           cache: npm
       - name: The tag must match package.json
+        if: github.ref_type == 'tag'
         shell: bash
         run: test "${{ github.ref_name }}" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npx vitest run --exclude tests/perf.test.ts
       - run: npm run build
-      - run: npx electron-builder --win --publish always
+      - run: npx electron-builder --win --publish never
+      - name: Install it
+        run: ./scripts/check-install.ps1
+      - name: Start it twice
+        run: node scripts/persist.mjs "$env:LOCALAPPDATA\Programs\veltrix\Veltrix.exe"
+      # all files at once: a release must never be visible without its installer
+      - name: Publish
+        if: github.ref_type == 'tag'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/release-notes.mjs > notes.md
+          cd release/installer
+          gh release create "${{ github.ref_name }}" Veltrix-Setup.exe Veltrix-Setup.exe.blockmap latest.yml --verify-tag --latest --title "$(node ../../scripts/release-notes.mjs --title)" --notes-file ../../notes.md
