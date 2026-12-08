@@ -6,29 +6,10 @@ import { useMemo } from 'react';
 import type { PanelProps } from './registry';
 import { useSetting, useVersion } from '../hooks';
 import { paper } from '../../paper/instance';
-import { sessions } from '../../data/session';
-import { positionStats, globalStats, type RangeFn } from '../../paper/tradeStats';
+import { rangeFromSessions } from '../../paper/journalInstance';
+import { positionStats, globalStats } from '../../paper/tradeStats';
 import { fmtDateTime } from '../../core/format';
 import { Badge, Num } from '../components/common';
-
-/** price range from the session's trade store (only trades loaded in this app session are known) */
-const rangeFromSessions: RangeFn = (symbol, t0, t1) => {
-  const s = sessions.get(symbol);
-  // only answer when the loaded trades cover the whole interval — a partial range would understate MAE/MFE
-  if (!s || !s.store.length || t0 < s.store.firstTs()) return null;
-  let hi = -Infinity,
-    lo = Infinity,
-    last = NaN;
-  for (let k = s.store.lowerBound(t0); k < s.store.length; k++) {
-    const i = s.store.idx(k);
-    if (s.store.ts[i] > t1) break;
-    const p = s.store.price[i];
-    if (p > hi) hi = p;
-    if (p < lo) lo = p;
-    last = p;
-  }
-  return isFinite(hi) ? { hi, lo, last } : null;
-};
 
 const f2 = (v: number) => (isFinite(v) ? v.toFixed(2) : '—');
 const dur = (ms: number) => (isFinite(ms) ? (ms >= 3_600_000 ? `${(ms / 3_600_000).toFixed(1)} h` : ms >= 60_000 ? `${(ms / 60_000).toFixed(1)} m` : `${(ms / 1000).toFixed(0)} s`) : '—');
