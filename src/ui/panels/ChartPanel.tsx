@@ -9,6 +9,7 @@ import { STUDIES, STUDY_BY_ID } from '../../engines/studies';
 import { pointFigure, kagi, lineBreak, type PFColumn, type KagiLine } from '../../engines/altCharts';
 import { bigTrades } from '../../engines/tape';
 import { elliott, fairValueGaps, harmonics, swings, waveName, CANDLE_LABEL, type ElliottCount, type Fvg, type Harmonic } from '../../engines/patterns';
+import { confluence, initialBalance, priceGaps, priorLevels, swingLevels, type Level, type LevelKind, type Period, type PriceGap, type Zone } from '../../engines/levels';
 import { useSession } from '../hooks';
 import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
@@ -79,7 +80,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
   // another instrument drawn over the price, rescaled to start at the same point on the left edge
   const [cmp, setCmp] = useSetting<string>(st, update, 'cmp', '');
   const cmpData = useRef<{ id: string; m: Map<number, number>; v: number }>({ id: '', m: new Map(), v: 0 });
-  const patCache = useRef<{ key: string; gaps: Fvg[]; harm: Harmonic[]; ew?: ElliottCount }>({ key: '', gaps: [], harm: [] });
+  const patCache = useRef<{ key: string; gaps: Fvg[]; harm: Harmonic[]; pgaps: PriceGap[]; ew?: ElliottCount }>({ key: '', gaps: [], harm: [], pgaps: [] });
+  const [gapPct, setGapPct] = useSetting(st, update, 'gapPct', 0.05);
+  // important levels (prior periods, initial balance, swings) and their confluence
+  const [lv, setLv] = useSetting<string[]>(st, update, 'lv', []);
+  const [lvKinds, setLvKinds] = useSetting<LevelKind[]>(st, update, 'lvKinds', ['hl', 'oc', 'va']);
+  const [ibMin, setIbMin] = useSetting(st, update, 'ibMin', 60);
+  const [confPct, setConfPct] = useSetting(st, update, 'confPct', 0.1);
+  const [confMin, setConfMin] = useSetting(st, update, 'confMin', 3);
+  const lvData = useRef<{ c: Candle[]; v: number }>({ c: [], v: 0 });
+  const lvCache = useRef<{ key: string; levels: Level[]; zones: Zone[] }>({ key: '', levels: [], zones: [] });
+  const lvDays = lv.includes('month') ? 63 : lv.includes('week') ? 15 : lv.includes('day') || lv.includes('ib') ? 3 : 0;
   const older = useRef<{ busy: boolean; done: boolean }>({ busy: false, done: false });
   const [vfl, setVfl] = useState('ema(close, 9) - ema(close, 21)');
   const [vflErr, setVflErr] = useState<string | null>(null);
@@ -91,6 +102,31 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const linkG = p.link;
   const setCross = useWS((x) => x.setCrosshair);
+
+  // 15-minute candles for the levels of completed days, weeks and months
+  useEffect(() => {
+    lvData.current = { c: [], v: lvData.current.v + 1 };
+    if (!lvDays) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const have = lvData.current.c;
+        const fresh = have.length ? await klines(symbol, '15m', Math.min(1000, Math.ceil((Date.now() - have[have.length - 1].t) / 900_000) + 1)) : await klinesHistory(symbol, '15m', lvDays * 96);
+        if (!alive || !fresh.length) return;
+        lvData.current = { c: [...have.filter((x) => x.t < fresh[0].t), ...fresh], v: lvData.current.v + 1 };
+        poke();
+      } catch {
+        /* tried again on the next tick */
+      }
+    };
+    void load();
+    const tm = setInterval(() => void load(), 60_000);
+    return () => {
+      alive = false;
+      clearInterval(tm);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, lvDays]);
 
   // load history + live kline stream
   useEffect(() => {
@@ -274,7 +310,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     20,
   );
   useLinkedCrosshair(linkG, p.id, poke);
-  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel, pats, zzPct, cmp]);
+  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel, pats, zzPct, cmp, lv, lvKinds, ibMin, confPct, confMin, gapPct]);
 
   function draw() {
     const ci = canvas.get();
@@ -491,7 +527,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     function drawPatterns() {
       if (!pats.length || PRICE_ONLY.includes(ctype)) return;
       // recomputed when the bars change, not on every mouse move
-      const key = `${ver.current}|${studiesKey}|${zzPct}|${pats.join()}`;
+      const key = `${ver.current}|${studiesKey}|${zzPct}|${gapPct}|${pats.join()}`;
       if (patCache.current.key !== key) {
         const hs = bars.map((b) => b.h),
           ls = bars.map((b) => b.l);
@@ -499,6 +535,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         patCache.current = {
           key,
           gaps: pats.includes('fvg') ? fairValueGaps({ o: bars.map((b) => b.o), h: hs, l: ls, c: bars.map((b) => b.c) }) : [],
+          pgaps: pats.includes('gap') ? priceGaps({ o: bars.map((b) => b.o), h: hs, l: ls, c: bars.map((b) => b.c) }, Math.max(0.001, gapPct) / 100) : [],
           harm: pats.includes('harm') ? harmonics(pv, { recent: 40, last: bars[n - 1].c }).sort((a, b) => b.score - a.score) : [],
           ew: pats.includes('ew') ? elliott(pv).sort((a, b) => b.score - a.score)[0] : undefined,
         };
@@ -512,6 +549,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
           const x0 = X(g.i - 1),
             x1 = g.end < 0 ? plotW : X(end);
           ctx.fillRect(x0, Y(g.hi), x1 - x0, Math.max(1, Y(g.lo) - Y(g.hi)));
+        }
+      if (pats.includes('gap'))
+        for (const g of pc.pgaps) {
+          const end = g.end < 0 ? n - 1 : g.end;
+          if (end < firstIdx || g.i > lastIdx) continue;
+          ctx.strokeStyle = g.end >= 0 ? 'rgba(140,150,165,0.5)' : g.dir > 0 ? C.buy : C.sell;
+          ctx.setLineDash([3, 2]);
+          const x0 = X(g.i - 1),
+            x1 = g.end < 0 ? plotW : X(end);
+          ctx.strokeRect(x0, Y(g.hi), Math.max(2, x1 - x0), Math.max(1, Y(g.lo) - Y(g.hi)));
+          ctx.setLineDash([]);
         }
       if (!pats.includes('harm') && !pats.includes('ew')) return;
       const path = (q: { i: number; p: number }[], col: string, w: number, dash: number[] = []) => {
@@ -594,6 +642,61 @@ export default function ChartPanel({ p, update }: PanelProps) {
       ctx.stroke();
       ctx.lineWidth = 1;
     }
+    function drawLevels() {
+      if (!lv.length) return;
+      const now = Date.now();
+      const key = `${lvData.current.v}|${ver.current}|${studiesKey}|${zzPct}|${lv.join()}|${lvKinds.join()}|${ibMin}|${confPct}|${confMin}|${Math.floor(now / 60_000)}`;
+      if (lvCache.current.key !== key) {
+        const c = lvData.current.c;
+        const levels: Level[] = [];
+        for (const q of ['day', 'week', 'month'] as Period[]) if (lv.includes(q) && c.length) levels.push(...priorLevels(c, q, now, lvKinds));
+        if (lv.includes('ib') && c.length) levels.push(...initialBalance(c, now, ibMin));
+        if (lv.includes('swing')) levels.push(...swingLevels(swings(bars.map((b) => b.h), bars.map((b) => b.l), Math.max(0.05, zzPct) / 100)));
+        lvCache.current = { key, levels, zones: lv.includes('conf') ? confluence(levels, (bars[n - 1].c * confPct) / 100, confMin) : [] };
+      }
+      const { levels, zones } = lvCache.current;
+      const COL: Record<string, string> = { day: '#4fc3f7', week: '#f5b544', month: '#ff8fb1', ib: '#9ccc65', swing: '#a78bfa' };
+      ctx.font = `9px ${SANS}`;
+      ctx.textBaseline = 'middle';
+      for (const z of zones) {
+        const a = Y(z.hi),
+          b = Y(z.lo);
+        if (b < 0 || a > mainH) continue;
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.22, 0.04 * z.levels.length)})`;
+        ctx.fillRect(0, a - 2, plotW, Math.max(4, b - a + 4));
+      }
+      for (const l of levels) {
+        const y = Y(l.price);
+        if (y >= 0 && y <= mainH) hline(ctx, y, 0, plotW, COL[l.group], l.kind === 'hl' || l.kind === 'ib' || l.kind === 'open' ? [] : [4, 4]);
+      }
+      const label = (t: string, x: number, y: number, col: string) => {
+        const tw = ctx.measureText(t).width;
+        ctx.fillStyle = C.bg;
+        ctx.fillRect(ctx.textAlign === 'right' ? x - tw - 3 : x - 3, y - 6, tw + 6, 12);
+        ctx.fillStyle = col;
+        ctx.fillText(t, x, y);
+      };
+      ctx.textAlign = 'left';
+      for (const z of zones) {
+        const y = Y((z.lo + z.hi) / 2);
+        if (y >= 0 && y <= mainH) label(`${z.levels.length}× ${z.levels.map((l) => l.label).join(', ')}`, 60, y, C.tx);
+      }
+      ctx.textAlign = 'right';
+      // names of levels close together are put side by side
+      const used: { y: number; x: number }[] = [];
+      for (const l of [...levels].sort((a, b) => b.price - a.price)) {
+        const y = Y(l.price);
+        if (y < 0 || y > mainH) continue;
+        const w0 = ctx.measureText(l.label).width + 8;
+        let x = plotW - 4;
+        for (const u of used) if (Math.abs(u.y - y) < 10) x = Math.min(x, u.x);
+        used.push({ y, x: x - w0 });
+        label(l.label, x, y, COL[l.group]);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+    drawLevels();
     drawMarks();
     drawPatterns();
     drawCompare();
@@ -1269,18 +1372,52 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <span className="dim" style={{ fontSize: 10 }}>Find a study ({STUDIES.length})</span>
             <input autoFocus placeholder="e.g. squeeze" value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 130 }} />
             <span className="dim" style={{ fontSize: 10 }}>Patterns (heuristic)</span>
-            {([['harm', 'Harmonic XABCD'], ['ew', 'Elliott count'], ['fvg', 'Fair value gaps']] as const).map(([k, lab]) => (
+            {([['harm', 'Harmonic XABCD'], ['ew', 'Elliott count'], ['fvg', 'Fair value gaps'], ['gap', 'Price gaps']] as const).map(([k, lab]) => (
               <Check key={k} v={pats.includes(k)} set={(on) => setPats(on ? [...pats, k] : pats.filter((x) => x !== k))} label={lab} />
             ))}
             <label title="Swing size for harmonic and Elliott patterns">
               swing % <Num value={zzPct} step={0.25} min={0.05} onChange={setZzPct} w={56} />
             </label>
+            {pats.includes('gap') && (
+              <label title="Smallest gap between one bar's close and the next bar's open">
+                gap ≥ <Num value={gapPct} step={0.01} min={0.001} onChange={setGapPct} w={56} /> %
+              </label>
+            )}
             <span className="dim" style={{ fontSize: 10 }}>Compare with</span>
             <div className="row" style={{ gap: 4 }}>
               <SymbolPicker value={cmp} onChange={setCmp} />
               {cmp && <button className="ghost" onClick={() => setCmp('')}>✕</button>}
             </div>
           </div>
+          <div className="col" style={{ gap: 2 }}>
+            <span className="dim" style={{ fontSize: 10 }} title="Days, weeks and months in UTC; volume levels are estimated from 15-minute candles">Important levels</span>
+            {([['day', 'Prior day'], ['week', 'Prior week'], ['month', 'Prior month'], ['ib', 'Initial balance'], ['swing', 'Swings + retracements'], ['conf', 'Confluence']] as const).map(([k, lab]) => (
+              <Check key={k} v={lv.includes(k)} set={(on) => setLv(on ? [...lv, k] : lv.filter((x) => x !== k))} label={lab} />
+            ))}
+            {lv.includes('ib') && (
+              <label>
+                minutes <Num value={ibMin} step={15} min={15} max={720} onChange={setIbMin} w={50} />
+              </label>
+            )}
+            {lv.includes('conf') && (
+              <>
+                <label title="Levels within this distance of each other count as one place">
+                  within % <Num value={confPct} step={0.02} min={0.01} onChange={setConfPct} w={50} />
+                </label>
+                <label title="Fewest levels that make a zone">
+                  at least <Num value={confMin} min={2} max={20} onChange={setConfMin} w={40} />
+                </label>
+              </>
+            )}
+          </div>
+          {lv.some((k) => k === 'day' || k === 'week' || k === 'month') && (
+            <div className="col" style={{ gap: 2 }}>
+              <span className="dim" style={{ fontSize: 10 }}>Which levels</span>
+              {([['hl', 'High, low'], ['oc', 'Open, close'], ['avg', 'Middle'], ['va', 'POC, value area (est.)'], ['vwap', 'VWAP (est.)'], ['peaks', 'Volume peaks, valleys (est.)'], ['delta', 'Largest delta row (est.)']] as const).map(([k, lab]) => (
+                <Check key={k} v={lvKinds.includes(k)} set={(on) => setLvKinds(on ? [...lvKinds, k] : lvKinds.filter((x) => x !== k))} label={lab} />
+              ))}
+            </div>
+          )}
           {Object.entries(studyOptions).filter(([, list]) => !find || list.some((d) => (d.name + ' ' + d.id).toLowerCase().includes(find.toLowerCase()))).map(([cat, list]) => (
             <div key={cat} className="col" style={{ gap: 2 }}>
               <span className="dim" style={{ fontSize: 10 }}>
