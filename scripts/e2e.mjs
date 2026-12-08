@@ -265,6 +265,55 @@ try {
     );
   });
 
+  await test('every panel type opens without crashing', async () => {
+    const reg = fs.readFileSync(path.join(ROOT, 'src/ui/panels/registry.tsx'), 'utf8');
+    const types = [...reg.matchAll(/\{ type: '([a-z0-9]+)', mnemonic: '([A-Z0-9]+)'.*?symbolKind: '(\w+)'/g)].map((m) => ({ type: m[1], key: m[2], kind: m[3] }));
+    if (types.length < 40) throw new Error(`only ${types.length} panel types found`);
+    const id = await main.eval(`window.__veltrixShared.sessions.all().find((x) => x.id.startsWith('BINANCEF:') && x.store.length > 0).id`);
+    const url = (t) => `/?popout=${t.type}&symbol=${encodeURIComponent(id)}`;
+    await main.eval(`window.__pw = window.open(${JSON.stringify(url(types[0]))}, '_blank'); 1`);
+    const popT = await until(async () => (await targets()).find((t) => t.type === 'page' && t.url.includes('popout=')), 15_000);
+    const pop = connect(popT.webSocketDebuggerUrl);
+    await pop.send('Runtime.enable');
+    const bad = [];
+    for (const t of types) {
+      pop.exceptions.length = 0;
+      await pop.eval(`location.href = ${JSON.stringify(url(t))}; 1`).catch(() => {});
+      await sleep(400);
+      const txt = await until(() => pop.eval(`document.readyState === 'complete' && location.search.includes('popout=${t.type}&') && document.querySelector('.panelbody')?.children.length ? document.body.innerText : ''`), 15_000, 200).catch(() => null);
+      await sleep(900);
+      const err = await pop.eval(`[...document.querySelectorAll('.err')].map((e) => e.textContent).filter((x) => /crashed/.test(x)).join('; ')`).catch((e) => String(e));
+      if (txt === null) bad.push(`${t.key}: nothing shown`);
+      if (err) bad.push(`${t.key}: ${err}`);
+      if (pop.exceptions.length) bad.push(`${t.key}: ${pop.exceptions[0].split('\n')[0]}`);
+    }
+    await pop.eval(`window.close(); 1`).catch(() => {});
+    pop.close();
+    if (bad.length) throw new Error(bad.join(' | '));
+    return `${types.length} panels`;
+  });
+
+  await test('spreadsheet reads live prices', async () => {
+    await command('SHEET');
+    await until(() => main.eval(`!!document.querySelector('[aria-label="Template"]')`), 10_000);
+    await main.eval(`(() => { const s = document.querySelector('[aria-label="Template"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'Market monitor'); s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    return until(() => main.eval(`(() => { const v = (a) => document.querySelector('.sheet [data-a="' + a + '"]')?.textContent ?? ''; return +v('B2') > 0 && /%/.test(v('C2')) && /B|M/.test(v('D9')) ? 'BTC ' + v('B2') + ', RSI ' + v('G2') : false; })()`), 30_000);
+  });
+
+  await test('a script runs in its worker and draws', async () => {
+    await command('SCRIPT');
+    await until(() => main.eval(`!!document.querySelector('[aria-label="Open a script"]')`), 10_000);
+    await main.eval(`(() => { const s = document.querySelector('[aria-label="Open a script"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'eBook imbalance'); s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
+    await sleep(500);
+    await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '▶ run').click(); 1`);
+    const st = await until(() => main.eval(`(() => { const t = document.querySelector('[aria-label="Open a script"]').parentElement.innerText; return /running on/.test(t) ? t.match(/running on [^ ]+/)[0] : false; })()`), 30_000);
+    await sleep(2500);
+    const ended = await main.eval(`![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '■ stop')`);
+    if (ended) throw new Error('the script ended by itself');
+    await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '■ stop').click(); 1`);
+    return st;
+  });
+
   await test('replay: downloads history, and step → rewind → step reproduces the same state', async () => {
     await command('REPLAY');
     await until(() => main.eval(`!![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'load')`), 15_000);

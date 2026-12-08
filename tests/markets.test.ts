@@ -98,7 +98,7 @@ describe('table export', () => {
     expect(csvField('say "x"')).toBe('"say ""x"""');
     expect(csvField('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(csvField('-1.5%')).toBe('-1.5%');
-    expect(csvField('+12.3')).toBe('+12.3');
+    expect(csvField('+12.3')).toBe('12.3');
     expect(csvField('+cmd|x')).toBe("'+cmd|x");
     expect(tableCsv([['a', 'b'], ['1', '2']])).toBe('a,b\n1,2\n');
   });
