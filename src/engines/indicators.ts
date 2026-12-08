@@ -514,7 +514,7 @@ export const STUDIES: StudyDef[] = [
   { id: 'st', name: 'SuperTrend', pane: 'overlay', category: 'Trend', params: [P('n', 10), P('mult', 3)], calc: (d, p) => ({ st: supertrend(d.h, d.l, d.c, p.n, p.mult).st }) },
   { id: 'psar', name: 'Parabolic SAR', pane: 'overlay', category: 'Trend', params: [P('step', 0.02), P('max', 0.2)], calc: (d, p) => ({ sar: psar(d.h, d.l, p.step, p.max) }) },
   { id: 'ichi', name: 'Ichimoku', pane: 'overlay', category: 'Trend', params: [P('t', 9), P('k', 26), P('s', 52)], calc: (d, p) => ichimoku(d.h, d.l, p.t, p.k, p.s) },
-  { id: 'vwap', name: 'VWAP (daily)', pane: 'overlay', category: 'Volume', params: [P('k', 2)], calc: (d, p) => { const r = vwapDaily(d); return { vwap: r.vwap, up: r.vwap.map((v, i) => v + p.k * r.sd[i]), dn: r.vwap.map((v, i) => v - p.k * r.sd[i]) }; } },
+  { id: 'vwap', name: 'VWAP (daily)', pane: 'overlay', category: 'Volume', params: [P('k', 3, 'bands up to ±σ')], calc: (d, p) => { const r = vwapDaily(d); return vwapBands(r.vwap, r.sd, p.k); } },
   { id: 'rsi', name: 'RSI', pane: 'sub', category: 'Oscillators', params: [P('n', 14)], calc: (d, p) => ({ rsi: rsi(d.c, p.n) }) },
   { id: 'macd', name: 'MACD', pane: 'sub', category: 'Oscillators', params: [P('fast', 12), P('slow', 26), P('signal', 9)], calc: (d, p) => macd(d.c, p.fast, p.slow, p.signal) },
   { id: 'stoch', name: 'Stochastic', pane: 'sub', category: 'Oscillators', params: [P('n', 14), P('k', 3), P('d', 3)], calc: (d, p) => stochastic(d.h, d.l, d.c, p.n, p.k, p.d) },
@@ -546,6 +546,16 @@ export const STUDIES: StudyDef[] = [
   { id: 'vol', name: 'Volume', pane: 'sub', category: 'Volume', params: [P('n', 20)], calc: (d, p) => ({ vol: d.v, ma: sma(d.v, p.n) }) },
 ];
 
+/** a VWAP with bands at every whole σ below `k` and at `k` itself (up, dn) */
+export function vwapBands(vwap: S, sd: S, k: number): Record<string, S> {
+  const at = (q: number) => vwap.map((v, i) => v + q * sd[i]);
+  const out: Record<string, S> = { vwap };
+  if (!(k > 0)) return out;
+  for (let q = 1; q < Math.min(k, 6); q++) ((out[`+${q}σ`] = at(q)), (out[`−${q}σ`] = at(-q)));
+  out.up = at(k);
+  out.dn = at(-k);
+  return out;
+}
 function vwapDaily(d: { t: S; h: S; l: S; c: S; v: S }) {
   const out: number[] = [],
     sd: number[] = [];

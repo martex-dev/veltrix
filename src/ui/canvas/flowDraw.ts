@@ -72,8 +72,8 @@ export function drawContext(ctx: Ctx, G: FlowGeo, fc: FlowContext, xs: { x: numb
       [...pts].reverse().forEach((p) => ctx.lineTo(p.x, G.YP(fc.vwap[p.i] - fc.sd[p.i])));
       ctx.fillStyle = 'rgba(122,167,217,0.05)';
       ctx.fill();
-      for (const k of [0, 1, -1, 2, -2]) {
-        ctx.strokeStyle = k === 0 ? 'rgba(122,167,217,0.65)' : `rgba(122,167,217,${Math.abs(k) === 1 ? 0.3 : 0.18})`;
+      for (const k of [0, 1, -1, 2, -2, 3, -3]) {
+        ctx.strokeStyle = k === 0 ? 'rgba(122,167,217,0.65)' : `rgba(122,167,217,${[0, 0.3, 0.2, 0.15][Math.abs(k)]})`;
         ctx.setLineDash(k === 0 ? [] : [4, 4]);
         ctx.lineWidth = k === 0 ? 1.4 : 1;
         ctx.beginPath();
@@ -100,7 +100,7 @@ export function vwapLevels(fc: FlowContext | null): { price: number; label: stri
   if (!fc?.vwap.length) return [];
   const v = fc.vwap[fc.vwap.length - 1],
     sd = fc.sd[fc.sd.length - 1];
-  return [0, 1, -1, 2, -2].map((k) => ({ price: v + k * sd, label: k ? `VWAP ${k > 0 ? '+' : '−'}${Math.abs(k)}σ` : 'VWAP' }));
+  return [0, 1, -1, 2, -2, 3, -3].map((k) => ({ price: v + k * sd, label: k ? `VWAP ${k > 0 ? '+' : '−'}${Math.abs(k)}σ` : 'VWAP' }));
 }
 
 // ───────────── liquidity behind the bars ─────────────
@@ -198,7 +198,7 @@ export class FlowHeat {
 
 // ───────────── CVD pane ─────────────
 
-export function drawCvd(ctx: Ctx, r: { x: number; y: number; w: number; h: number; axis: number }, bars: { x: number; w: number; cvd: number; hi: number; lo: number; delta: number }[], hover: number) {
+export function drawCvd(ctx: Ctx, r: { x: number; y: number; w: number; h: number; axis: number }, bars: { x: number; w: number; cvd: number; hi: number; lo: number; delta: number }[], hover: number, style: 'candles' | 'line' = 'candles', divs: { x0: number; v0: number; x1: number; v1: number; col: string }[] = []) {
   ctx.fillStyle = C.bg2;
   ctx.fillRect(r.x, r.y, r.w, r.h);
   hline(ctx, r.y, r.x, r.x + r.w, C.grid2);
@@ -217,8 +217,16 @@ export function drawCvd(ctx: Ctx, r: { x: number; y: number; w: number; h: numbe
   ctx.rect(r.x, r.y, r.w, r.h);
   ctx.clip();
   if (lo < 0 && hi > 0) hline(ctx, Y(0), r.x, r.x + r.w, C.grid2, [3, 3]);
+  if (style === 'line') {
+    ctx.strokeStyle = C.info;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    bars.forEach((b, i) => ctx[i ? 'lineTo' : 'moveTo'](b.x + b.w / 2, Y(b.cvd)));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
   // each bar as a candle of cumulative delta: from the previous close to its own, wick = extremes inside the bar
-  bars.forEach((b, i) => {
+  else bars.forEach((b, i) => {
     const prev = i ? bars[i - 1].cvd : b.cvd - b.delta;
     const up = b.cvd >= prev;
     ctx.fillStyle = up ? C.buyA(i === hover ? 0.95 : 0.55) : C.sellA(i === hover ? 0.95 : 0.55);
@@ -227,6 +235,15 @@ export function drawCvd(ctx: Ctx, r: { x: number; y: number; w: number; h: numbe
     ctx.fillRect(Math.round(cx), Y(b.hi), 1, Math.max(1, Y(b.lo) - Y(b.hi)));
     ctx.fillRect(cx - bw / 2, Math.min(Y(prev), Y(b.cvd)), bw, Math.max(1, Math.abs(Y(prev) - Y(b.cvd))));
   });
+  for (const d of divs) {
+    ctx.strokeStyle = d.col;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(d.x0, Y(d.v0));
+    ctx.lineTo(d.x1, Y(d.v1));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
   ctx.restore();
   // read-out on the axis: the bar under the pointer, else the newest
   const b = bars[hover >= 0 ? hover : bars.length - 1];

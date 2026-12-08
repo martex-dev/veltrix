@@ -4,7 +4,8 @@
  * Formulas are the standard published definitions. Every study is causal (bar i uses bars ≤ i)
  * except those marked "repaints", whose last leg can still change.
  */
-import { atr, ema, highest, linregSlope, lowest, rma, rsi, sma, stdev, trueRange, wma, zigzag, type S, type StudyDef } from './indicators';
+import { atr, ema, highest, linregSlope, lowest, rma, rsi, sma, stdev, trueRange, vwapBands, wma, zigzag, type S, type StudyDef } from './indicators';
+import { sessionSpans } from './sessionProfiles';
 import { candlePatterns, fairValueGaps } from './patterns';
 
 type D = Parameters<StudyDef['calc']>[0];
@@ -553,27 +554,28 @@ export function chandelier(d: D, n = 22, k = 3): Record<string, S> {
   }
   return { long: L, short: Sh };
 }
-function vwapPeriod(d: D, kind: 'day' | 'week' | 'month', k: number): Record<string, S> {
-  const up: S = [],
-    dn: S = [],
+function vwapPeriod(d: D, kind: 'day' | 'week' | 'month' | 'cash', k: number): Record<string, S> {
+  const sd: S = [],
     vw: S = [];
+  // a US session's VWAP runs on until the next one opens
+  const opens = kind === 'cash' && d.t.length ? sessionSpans(d.t[0] - 4 * 86_400_000, d.t[d.t.length - 1], 'rth').map((x) => x.from) : [];
   let pv = 0,
     vv = 0,
     p2 = 0,
+    oi = -1,
     cur = NaN;
   hlc3(d).forEach((tp, i) => {
-    const s = periodStart(d.t[i], kind);
+    while (oi + 1 < opens.length && opens[oi + 1] <= d.t[i]) oi++;
+    const s = kind === 'cash' ? oi : periodStart(d.t[i], kind);
     if (s !== cur) (cur = s), (pv = vv = p2 = 0);
     pv += tp * d.v[i];
     vv += d.v[i];
     p2 += tp * tp * d.v[i];
-    const m = vv > 0 ? pv / vv : NaN,
-      sd = Math.sqrt(Math.max(0, p2 / vv - m * m));
+    const m = vv > 0 ? pv / vv : NaN;
     vw.push(m);
-    up.push(m + k * sd);
-    dn.push(m - k * sd);
+    sd.push(Math.sqrt(Math.max(0, p2 / vv - m * m)));
   });
-  return { vwap: vw, up, dn };
+  return vwapBands(vw, sd, k);
 }
 const shift = (x: S, k: number): S => x.map((_, i) => (i >= k ? x[i - k] : NaN));
 
@@ -680,7 +682,7 @@ export const EXTRA_STUDIES: StudyDef[] = [
   ov('orange', 'Opening Range', 'Levels', [P('min', 60, 'minutes from 00:00 UTC')], (d, p) => openingRange(d, p.min), { step: true }),
   ov('adrt', 'ADR Target', 'Levels', N(14), (d, p) => adrTargets(d, int(p.n)), { step: true }),
   ov('fract', 'Swing High / Low (fractals)', 'Levels', [P('k', 2, 'bars each side')], (d, p) => fractals(d.h, d.l, int(p.k)), { step: true }),
-  ov('wvwap', 'VWAP (weekly / monthly)', 'Volume', [P('period', 1, '0 day · 1 week · 2 month'), P('k', 2)], (d, p) => vwapPeriod(d, kindOf(p.period), p.k)),
+  ov('wvwap', 'VWAP (week, month, US session)', 'Volume', [P('period', 1, '0 day · 1 week · 2 month · 3 US cash open'), P('k', 3, 'bands up to ±σ')], (d, p) => vwapPeriod(d, p.period >= 2.5 ? 'cash' : kindOf(p.period), p.k)),
   ov('zz', 'Zig-Zag (repaints)', 'Trend', [P('pct', 2, 'reversal %')], (d, p) => {
     const o = nan(d.c.length);
     const z = zigzag(d.h, d.l, Math.max(0.01, p.pct) / 100);
