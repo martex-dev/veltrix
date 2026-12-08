@@ -24,7 +24,7 @@ export async function getChain(cur: string, maxAgeMs = 30_000): Promise<Greeked[
   chainCache.set(cur, { t: c?.t ?? 0, data: c?.data ?? [], p });
   return p;
 }
-function useChain(cur: string) {
+export function useChain(cur: string) {
   return useAsync(() => getChain(cur), [cur], 30_000);
 }
 
@@ -56,8 +56,8 @@ function useFlow(cur: string) {
   return { trades: flowCache.get(cur)?.trades ?? [], ver };
 }
 
-const CurPick = ({ v, set }: { v: string; set: (s: string) => void }) => <Seg value={v} options={['BTC', 'ETH', 'SOL']} onChange={set} />;
-const expLabel = (e: number) => fmtDate(e).slice(2) + ` (${Math.max(0, (e - Date.now()) / 86400000).toFixed(e - Date.now() < 3 * 86400000 ? 1 : 0)}d)`;
+export const CurPick = ({ v, set }: { v: string; set: (s: string) => void }) => <Seg value={v} options={['BTC', 'ETH', 'SOL']} onChange={set} />;
+export const expLabel = (e: number) => fmtDate(e).slice(2) + ` (${Math.max(0, (e - Date.now()) / 86400000).toFixed(e - Date.now() < 3 * 86400000 ? 1 : 0)}d)`;
 
 // ─────────────────────────────── OMON ───────────────────────────────
 export function OptionChainPanel({ p, update }: PanelProps) {
