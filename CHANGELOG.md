@@ -4,6 +4,14 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.30.0 (2026-12-08): Spreadsheet with live prices
+
+- Spreadsheet engine
+- Live market formulas
+- Panel: spreadsheet
+- Journal: overview of the day
+- Reminders before economic releases
+
 ## 0.29.0 (2026-12-08): Nearly forty drawing tools
 
 - Geometry of the drawing tools
