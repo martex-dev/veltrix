@@ -47,3 +47,7 @@ Everything here except broker connectivity is reproducible with free crypto data
 
 ## Session-7 attempt
 - Auction Vista: jigsawtrading.com/auction-vista/ and /knowledge-base/ return HTTP 404 (2026-11-29). Not researchable from the public site any more; nothing implemented from it.
+
+## Session-18 additions (read December 2026)
+- **Journalytix** (jigsawtrading.com/journalytix): calendar, My Trades, dashboard, **Day Overview** (open, closed and running P&L, risk, news, economic releases with notifications five minutes before, one minute before and at publication), note prompt on a fill, journal queue, hashtags as filters, Profit Seeker, what-if rules, teams and leaderboards. Names of its metrics are not published. Built in JRNL and ECO; teams and leaderboards are not applicable.
+- dsto, dsappear and the user guide return 404; daytradr.jigsawtrading.com is empty. Nothing more to read in public.

@@ -41,3 +41,7 @@ All non-MBO features reproducible. GEX features reproducible for BTC/ETH using D
 ## Session-7 additions (deepcharts.com feature pages, marketing copy only, read 2026-11-29)
 - Profiles listed: Volume Profile (POC, merging), Volume/Delta Profile (delta outliers on the volume profile), Delta Profile, TPO (single prints, IB letters), **Deep Swing Profile** (volume distribution / dynamic fair value of the most recent long- or short-term swing), Anchored Profile (three clicks). No "Deep Profile" article; inputs undocumented.
 - **DeepGamma**: GEX profile by strike, gamma heatmap (1-min), big flows, hedging profile, gamma envelopes, put/call walls, gamma levels, total GEX — computed from **tagged CBOE market-maker data, SPX only** (paid, from $37/month). Not reproducible from free data; Veltrix's Deribit GEX stays assumption-based (KNOWN_LIMITATIONS).
+
+## Session-18 additions (www.deepcharts.com/helpcenter, read December 2026)
+- Read and built: Instant Speed of Tape, Session Imbalance, Volume / Delta Sprint, Auction Gap Tracker, Confluence Identifier, Volume Swing, Important Levels, Gap Detector, Delta % Highlight, Market Statistics, Deep Delta.
+- Logic not published, so not reproduced: Deep Wall, Deep V-Tracker, Deep-M Effort. Deep Pattern Builder is covered by VFL formulas with the scanner and the back-tests.

@@ -29,7 +29,7 @@ Veltrix replicates the command model: a global command line accepting `BTCUSDT G
 | HIVG / OVDV | Historical IV / vol surface | **OVDV**: vol surface/smile/term structure; **HIVG** IV history (Deribit DVOL index) | ✅ |
 | BETA | Beta calculator | **BETA** in quant module | ✅ |
 | CORR | Correlation calculator | **CORR** correlation matrix | ✅ |
-| ECO | Economic calendar | **ECO**: limited — no free CORS macro calendar; crypto event calendar (option expiries, funding times) instead | ◐ |
+| ECO | Economic calendar | **ECO**: this week's releases (schedule, forecast, previous; no results) and option expiries | ◐ |
 | N / TOP / NSE / CN | News, top news, news search, company news | **N/TOP**: RSS crypto news aggregator with search & filtering | ◐ (public RSS; headlines only) |
 | ALRT | Alerts | **ALRT**: price/indicator/order-flow alerts | ✅ |
 | BLP / NW | Launchpad / custom monitor | Workspace system | ✅ |
@@ -46,3 +46,7 @@ Veltrix replicates the command model: a global command line accepting `BTCUSDT G
 
 ## Explicitly impossible without licensed data
 Bloomberg proprietary news & BI research, consensus estimates, IB chat network, fixed-income pricing (BVAL), fundamentals for equities, macro consensus forecasts.
+
+## Session-18 additions (December 2026)
+- Only one further public command list could be read (NYU popular commands: BETA, GP, EQS, PORT, GC3D, WACC, ANR, BPS, KI, PIB, GRAB); other library guides return 404.
+- Built since: HP, SEAG, BTMM, EMI, FXC, MOV, **ECO** (this week's releases from Forex Factory's public export, with reminders), OVME, GRAB (save any panel as image or CSV), and SHEET, whose BDP / BDH functions follow the idea of the Excel link.

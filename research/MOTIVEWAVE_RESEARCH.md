@@ -66,3 +66,13 @@ Common strategy shell: signals are the study's BUY/SELL on the last complete bar
 - **VIDYA2**: VIDYA α 0.2 and 0.04 (period 20, ratio = σ/MA(σ)); buy VIDYA1 crossing above VIDYA2, sell below.
 - **Fisher Transform** (10, signal lag 2): buy/sell on Fisher crossing its lagged value beyond the guides.
 - Formulas NOT found on the pages read: Twiggs Money Flow, RVI, SMI Ergodic, Starc Bands, Mass Index, DPO, Price Zone ("code on request"), DSS and Dynamic Momentum signal rules.
+
+## Session-18 additions (docs.motivewave.com, read December 2026)
+- **Scanner**: Elliott Wave, harmonic and study scans; study conditions with operators, a look-back in bars, all/any, and result columns. Score of a study scan: signal on the last bar Excellent, 1 bar back Very Good, 2–4 Good, 5+ Fair. Harmonic and Elliott tolerances are not published. Auto Elliott looks at a window of 250 bars.
+- **Harmonic ratios** used by Veltrix are Carney's published ones: Gartley B .618, D .786 XA; Bat B .382–.5, D .886; Butterfly B .786, D 1.27; Crab D 1.618; 5-0: BC 1.618–2.24 of AB, entry at 50 % of BC.
+- **Fair value gaps**: three-candle gap with four ways of counting a gap as filled (touched, half, closed through, traded through).
+- **Speed Gauge**: up to four dials. **Seasonality** and **Lucas time series** exist as studies/tools.
+- **Drawing components**: snap to bar highs/lows (Alt switches it off), Shift constrains to common angles, object viewer, lock and hide, custom tool groups. Ratios of the individual tools are not published.
+- **Alerts**: on price, a study or a drawn component; crosses / crosses above / crosses below / touches; repeat, several per bar; sound, e-mail, message; a Trade tab places a market, limit or stop order with attached exits; expiry date and two daily time windows.
+- **Trade panel**: breakout, fade, break-down/fade-up pairs, break-even with offset, if-touched orders, order presets. **Exit strategies**: one to three brackets, distances in ticks or percent, size from a risk in percent or money, break-even, a table of steps (stop, if-touched, trailing, stop-limit × limit, if-touched), attached to the entry or the last price.
+- **SDK**: Java studies and strategies. Veltrix: JavaScript scripts (SCRIPT) and formulas (VFL).
