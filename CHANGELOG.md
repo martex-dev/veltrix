@@ -4,6 +4,29 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.33.0 (2026-12-08): The order-flow checklist
+
+- History of the best bid and ask
+- Receive and record the best bid and ask
+- Exchange requests are served in order
+- Panel: every trade against bid and ask
+- Tape: trades above the ask or below the bid
+- Volume profiles by session, naked POCs, TPO from candles
+- Candles shared by all panels
+- Profile panel: sessions side by side
+- VWAP by week, month and US session to three deviations
+- Chart: profiles, news flags and VWAPs anchored on them
+- Divergences between price and cumulative delta
+- Footprint: exact unfinished auctions, zones, delta candles
+- Candles over the heatmap
+- Ladder: order buttons and bid/ask balance
+- Alerts on divergences, more replay speeds
+- Windows share instrument, bar size and crosshair
+- Scripts: alerts, recent trades and the book as arrays
+- Styles for the new controls
+- Tests for the checklist
+- End-to-end tests say what the spreadsheet shows
+
 ## 0.32.0 (2026-12-08): New look: heatmap, footprint and Flow Desk
 
 - Charcoal theme, colour only for what stands out
