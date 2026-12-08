@@ -4,6 +4,10 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.31.1 (2026-12-08): Research completed
+
+- Research: read what was still open
+
 ## 0.31.0 (2026-12-08): Scripts
 
 - Scripts in JavaScript on live trades, book and bars
