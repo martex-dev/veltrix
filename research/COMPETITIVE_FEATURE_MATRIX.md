@@ -1,6 +1,6 @@
 # Competitive Feature Matrix
 
-_Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
+_Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
 
 | Feature | Bookmap | Sierra Chart | Jigsaw | MotiveWave | DeepCharts | Bloomberg | Veltrix status | Description / requirements | Data | Dependencies & limitations |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|---|---|---|
@@ -19,7 +19,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Large Lot Tracker (largest single order) | ● |  |  |  | ● |  | Verified | Needs MBO; an MBP heuristic is planned. | MBO | Coinbase only, via polled REST level-3 snapshots (every 20 s); Binance/Bybit/OKX publish MBP only. |
 | Bid × Ask footprint |  | ● | ● | ● | ● |  | Verified | Volume at bid (sell aggressors) × at ask (buy aggressors) per price row. | trades |  |
 | Delta, volume, split-profile and profile display modes |  | ● |  | ● | ● |  | Verified | Five display modes with intensity backgrounds. | trades |  |
-| Bar types: time, tick, volume, range, renko, delta, reversal |  | ● |  | ● | ● |  | Tested | Sierra-style bar construction from ticks. | trades | Renko is trade-anchored (brick opens at first trade after completion). |
+| Bar types: time, tick, volume, range, range met, three kinds of Renko, price changes, delta, reversal |  | ● |  | ● | ● |  | Tested | Sierra-style bar construction from ticks, with its documented Renko rules (standard, flex, aligned). | trades |  |
 | Price grouping (ticks per row, auto) |  | ● |  | ● |  |  | Tested | Row aggregation, automatic ≈0.01% of price. | trades |  |
 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) |  | ● |  | ● | ● |  | Tested | ask[p] vs bid[p−1]; bid[p] vs ask[p+1]. | calculated |  |
 | Stacked imbalance zones |  | ● |  | ● | ● |  | Tested | N consecutive same-side imbalances, extended right. | calculated |  |
@@ -64,13 +64,13 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Anchored volume profile |  |  |  |  | ● |  | Tested | Profile from any anchor time to now; flags when the anchor precedes loaded trades. | trades |  |
 | Split / merged (composite) profiles |  | ● |  | ● | ● |  | Verified | One profile per N-minute period (each scaled to its own max, own POC); merged ranges are drawn as one composite. | trades |  |
 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko |  | ● |  | ● | ● | ● | Verified |  | klines |  |
-| 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) |  | ● |  | ● | ● |  | Tested | Reference-tested; causality-tested. | calculated |  |
+| 142 built-in studies (averages, oscillators, volatility, trend, volume, statistics, levels, order flow) |  | ● |  | ● | ● |  | Tested | Every study not marked "repaints" is checked for look-ahead on every test run; usable as functions in VFL formulas, the scanner, back-tests and the spreadsheet. | klines |  |
 | Custom studies via VFL formula language |  | ● |  | ● |  |  | Tested | Safe vectorised expression language (no eval). | calculated |  |
 | Drawing tools: horizontal, trend, rectangle, Fibonacci | ● | ● |  | ● | ● |  | Verified | Persisted per panel and instrument. | — |  |
 | Log scale, auto/manual price scale, follow |  | ● |  | ● |  |  | Verified |  | — |  |
 | Linked crosshair & symbol across panels | ● |  |  | ● |  | ● | Verified | Colour link groups sync instrument and crosshair time. | — |  |
 | Point & figure, Kagi, three-line break |  | ● |  | ● |  |  | Verified | P&F on a fixed box grid (high/low method, N-box reversal, box rounded to 1/2/2.5/5×10ⁿ); Kagi on closes with yang/yin at shoulders/waists; N-line break on closes. | klines | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
-| Elliott-wave auto analysis / harmonic scanner |  |  |  | ● |  |  | Researched | Zig-zag primitive exists (indicators.zigzag). | calculated |  |
+| Harmonic patterns, Elliott counts, fair value gaps, candlestick patterns |  |  |  | ● |  |  | Verified | Zig-zag swings; eleven harmonic shapes with published Carney ratios (finished and forming), impulse counts under the three hard Elliott rules, gaps with four ways of being filled. | klines | Tolerances are Veltrix’s own: MotiveWave does not publish its. A pattern is a description, not a forecast. |
 | Options chain (OMON) |  |  |  |  |  | ● | Verified | Deribit bid/ask/mark, IV, OI, volume per strike & expiry. | Deribit REST |  |
 | Greeks: delta, gamma, vega, theta, rho, vanna, charm |  |  |  |  |  | ● | Tested | Black-76; finite-difference & parity verified. | calculated |  |
 | Implied volatility solver |  |  |  |  |  | ● | Tested | Safeguarded Newton/bisection; rejects arbitrage-violating prices. | calculated |  |
@@ -120,7 +120,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Funding on perps at real funding times |  |  |  |  |  |  | Tested |  | simulated |  |
 | Risk limits (order size, notional, daily loss, margin) |  |  | ● |  |  |  | Tested |  | simulated |  |
 | Execution log & equity curve |  |  | ● |  |  |  | Verified |  | simulated |  |
-| Real-money execution | ● | ● | ● | ● | ● |  | Planned | Deliberately deprioritised behind analytics & simulation quality. | exchange API keys |  |
+| Real-money execution | ● | ● | ● | ● | ● |  | Researched | Left out by decision: Veltrix analyses and simulates. It holds no exchange keys. | exchange API keys |  |
 | Command line with mnemonics (FN, SYMBOL FN) |  |  |  |  |  | ● | Verified |  | — |  |
 | Command palette (Ctrl+K) with recents & favourites |  |  |  |  |  | ● | Verified |  | — |  |
 | Market monitor (WEI) & heat map (IMAP) |  |  |  |  |  | ● | Verified |  | Binance REST |  |
@@ -128,7 +128,7 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | News aggregator with search & topic tags (N/TOP/NSE) |  |  | ● |  |  | ● | Verified |  | public RSS (proxy) | Headlines/summaries only; needs dev/desktop proxy. |
 | Instrument description (DES) |  |  |  |  |  | ● | Verified |  | Binance exchangeInfo |  |
 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | ● |  | ● | ● |  | ● | Tested |  | live |  |
-| Economic calendar (ECO) |  |  | ● |  |  | ● | Blocked by external limitation | No free CORS-enabled macro calendar with consensus found. | paid |  |
+| Economic calendar with reminders (ECO) |  |  | ● |  |  | ● | Verified | This week’s releases with impact, forecast and previous value; reminders five minutes before, one minute before and at release; option expiries. | public weekly export (proxy) | Schedule only: the source does not contain the results. Current week. |
 | Bloomberg proprietary news, research, chat, fundamentals |  |  |  |  |  | ● | Blocked by external limitation | Licensed content. | licensed |  |
 | Split/tab docking layout with drag-and-drop | ● | ● |  | ● |  | ● | Tested | Drag tabs onto edges (split) or centre (tab). | — |  |
 | Resizable panels |  | ● |  | ● |  | ● | Verified |  | — |  |
@@ -219,16 +219,53 @@ _Generated 2026-12-07 from `src/registry/features.ts`._ ● = capability documen
 | Keeps working while covered or minimised |  |  |  |  |  |  | Verified | Feeds, composite books, alerts, reconnects and paper orders keep full speed while the window is hidden; only drawing stops. Browsers slow hidden pages to one timer tick a second, then one a minute. | — |  |
 | Exchange request limits handled |  |  |  |  |  |  | Tested | After "too many requests" every request to that host waits; a trade backfill that is cut off keeps the part that joins the live trades, and Data Diagnostics states the minutes really covered. | — |  |
 | Orders, positions and alerts stay live without a panel |  |  |  |  |  |  | Verified | Instruments with an open simulated position, a working order or an alert stay connected when no panel shows them; before, they went silent 30 s after the last panel closed. | live |  |
+| 29 further drawing tools |  | ● |  | ● |  |  | Verified | Pitchforks, Fibonacci fans, arcs, time zones and spirals, Gann boxes, Elliott and pattern labels, regression channel, ruler, trade plan, range profile and more. | klines |  |
+| Snapping, common angles, object list, lock, width and dash for drawings |  | ● |  | ● |  |  | Verified | Points snap to bar highs and lows (Alt switches it off), Shift holds common angles. | klines |  |
+| Trade plan drawing that becomes an order |  |  |  | ● |  |  | Verified | Entry, stop and target with risk and reward; places the simulated order with its exits. | simulated |  |
+| Range volume profile drawing |  | ● |  | ● | ● |  | Verified | Volume by price of the bars between two points. | klines | From candles: volume spread over each bar’s range. |
+| Scroll-back through all history |  | ● |  | ● |  |  | Verified | Older bars load as you reach the left edge. | klines |  |
+| Comparison instrument on the chart |  |  |  | ● |  | ● | Implemented | A second instrument as a line on its own scale. | klines |  |
+| Important levels: prior day, week and month, initial balance, swings |  | ● |  | ● | ● |  | Tested | High, low, open, close, middle, VWAP, POC, value area and peaks of the last complete period; initial balance with extensions. | klines | Volume levels come from candles and are approximate. |
+| Confluence zones |  |  |  |  | ● |  | Tested | Places where several levels lie close together, the fullest first. | klines | Arithmetic is Veltrix’s: DeepCharts does not publish its. |
+| Price gap detector |  |  |  |  | ● |  | Tested | Open against the previous close, until price trades back. | klines |  |
+| Market scanner over many markets and bar sizes |  |  |  | ● |  | ● | Verified | Study conditions in VFL with a look-back, harmonic patterns or Elliott counts; MotiveWave’s documented score; repeats on a timer and can alert. | klines |  |
+| Historical price table (HP) |  |  |  |  |  | ● | Verified | Open, high, low, close, volume and delta with CSV export. | klines |  |
+| Seasonality (SEAG) |  |  |  | ● |  | ● | Verified | Returns by month, weekday and hour and the average path through the year, with sample sizes and t-statistics. | klines |  |
+| Rates monitor (BTMM) |  |  |  |  |  | ● | Verified | Dated-futures basis curve and annualised funding across exchanges. | REST |  |
+| Exchange volumes, cross rates, market movers (EMI, FXC, MOV) |  |  |  |  |  | ● | Verified | Volume per exchange, a matrix of cross rates, contributions to the market move. | REST |  |
+| Save any panel as a picture or table (GRAB) | ● |  |  |  |  | ● | Verified | Numbers leave as numbers; text that a spreadsheet would run as a formula is neutralised. | — |  |
+| Spreadsheet with live market formulas |  | ● |  |  |  | ● | Verified | BDP (current values), BDH/HIST (history), VFL (study values), DVOL, simulated position and account, about 50 ordinary functions; copy, paste, fill, undo, formats, templates, CSV. | live + REST | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
+| Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | ● | ● |  | ● |  |  | Verified | Handlers for trades, book, bars and timers; lines over price or in panes, marks, parameters, log, simulated orders (off by default); runs in a worker without network; endless loops are ended. Lines also appear on charts and heatmaps. | live | JavaScript only; book updates ten times a second, 20 levels. |
+| Trading from the chart, heatmap and ladder | ● | ● | ● | ● |  |  | Verified | Buttons, right-click orders at a price, order lines that can be dragged, break-even, reverse, flatten. | simulated |  |
+| Exit strategies: up to three steps, ticks or percent, size from risk |  | ● |  | ● |  |  | Verified | Applied as the entry fills or attached to an open position; targets, stops, trailing, break-even, stop moves when a target fills. | simulated |  |
+| If-touched, trailing, step-trailing and chasing orders, expiry, OCO entry pairs |  | ● |  | ● |  |  | Tested | Breakout and fade pairs; a limit that follows price; day and hour expiry. | simulated |  |
+| Trade journal: dashboard, drill-down, calendar, playbook, what-if rules | ● |  | ● |  |  |  | Verified | Flat-to-flat trades of the simulated account or an imported fills file; notes with hashtags as filters; rules replayed over past trades. | simulated / imported |  |
+| Day overview |  |  | ● |  |  |  | Verified | The day’s result, open positions and what their stops risk, room to the daily limit, releases and headlines. | simulated |  |
+| Alerts that place simulated orders, speak, and keep hours | ● |  |  | ● |  |  | Verified | Buy, sell or close on the simulated account when a rule fires; read aloud; active hours and an end date. | live |  |
+| Speed gauges |  |  | ● | ● |  |  | Verified | Up to four dials: ticks, volume, delta, price change, spread or book imbalance per N seconds. | live | Full scale is the 99th percentile of the last minutes. |
+| Market statistics by trade size |  |  |  |  | ● |  | Verified | Volume and aggressor per size class, cumulative delta per class, speed of tape, distribution of bar values. | trades |  |
+| 62 per-bar statistics (Sierra Calculated Values, Deep Stats) |  | ● |  |  | ● |  | Tested | Chosen and ordered by the user; formulas from Sierra’s documentation. | trades |  |
+| Auction gaps, volume swings, two-sided delta, delta % highlight |  |  |  |  | ● |  | Tested | DeepCharts Auction Gap Tracker, Volume Swing and Deep Delta markers. | trades | Thresholds of the swing marks are Veltrix’s. |
+| Anchored VWAPs on the heatmap | ● |  |  |  |  |  | Verified | Several anchors with bands, renamed and moved at will. | trades |  |
+| Correlation tracker: second instrument over the heatmap | ● |  |  |  |  |  | Verified | Its mid price on its own scale, with the correlation of changes. | L2 |  |
+| Events list of a dragged box | ● |  |  |  |  |  | Verified | Every trade and change of resting size inside the box. | L2 + trades | Book changes are net per sample (a few hundred ms). |
+| Absolute and lower cut-off, smoothing, depth limit, aggregated depth | ● |  |  |  |  |  | Tested |  | L2 |  |
+| Option calculator (OVME) |  |  |  |  |  | ● | Verified | Price, Greeks, implied volatility, probabilities and a profit grid of one option. | Deribit |  |
+| Volatility cone and distribution implied by option prices |  |  |  |  |  | ● | Verified | Realised volatility by horizon against implied; probabilities from a smoothed smile. | Deribit + klines | Implied probabilities are risk-neutral, not forecasts. |
+| Pairs: hedge ratio, cointegration, spread back-test |  |  |  |  |  | ● | Verified | Engle-Granger test, z-score, half-life, costs on both legs. | klines |  |
+| Volatility forecast (GARCH) |  |  |  |  |  | ● | Verified | Fitted by maximum likelihood, simulated price range, scored out of sample against simpler forecasts. | klines |  |
+| Portfolio weights |  |  |  |  |  | ● | Verified | Minimum variance, risk parity, best Sharpe, frontier, common factors, walk-forward test. | klines |  |
+| Event studies |  |  |  |  |  | ● | Verified | What price did after each time a formula was true, against all bars, with confidence bands. | klines |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 63 | 62 | 0 |
-| Sierra Chart | 68 | 67 | 0 |
-| Jigsaw | 36 | 34 | 1 |
-| MotiveWave | 87 | 85 | 0 |
-| DeepCharts | 67 | 65 | 1 |
-| Bloomberg | 40 | 37 | 3 |
+| Bookmap | 72 | 71 | 0 |
+| Sierra Chart | 79 | 78 | 0 |
+| Jigsaw | 40 | 39 | 0 |
+| MotiveWave | 102 | 101 | 0 |
+| DeepCharts | 74 | 72 | 1 |
+| Bloomberg | 54 | 52 | 2 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

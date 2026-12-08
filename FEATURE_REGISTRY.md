@@ -1,18 +1,17 @@
 # Feature Registry
 
-_Generated 2026-12-07 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
+_Generated 2026-12-08 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
 
 Status semantics: **Verified** = exercised in the running app against live exchange data and covered by tests where applicable · **Tested** = engine covered by automated tests and wired into the UI · **Implemented** = works in the UI without a dedicated automated test · **Planned/Researched** = not built · **Blocked** = requires data that is not freely available.
 
 | Status | Count |
 |---|---|
-| Verified | 117 |
-| Tested | 92 |
-| Implemented | 1 |
-| Planned | 1 |
+| Verified | 148 |
+| Tested | 99 |
+| Implemented | 2 |
 | Researched | 1 |
-| Blocked by external limitation | 3 |
-| **Total** | **215** |
+| Blocked by external limitation | 2 |
+| **Total** | **252** |
 
 ## Heatmap
 
@@ -37,6 +36,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F192 | Liquidity Marker (Bookmap): size changes within 5 s | Verified | HM › liq marks · top · ≥ · BBO± | L2 | M | bookmapAddons.test.ts › Liquidity Marker |  |
 | F193 | Max Liquidity Levels (Bookmap) | Tested | HM › max liq N | L2 | S | bookmapAddons.test.ts › max liquidity levels |  |
 | F194 | Outside Liquidity (Bookmap) | Verified | HM › outside | L2 | S | bookmapAddons.test.ts › outside liquidity | Within the recorded ±3 % band. |
+| F243 | Anchored VWAPs on the heatmap | Verified | HM › settings | trades | M | heatTools.test.ts |  |
+| F244 | Correlation tracker: second instrument over the heatmap | Verified | HM › settings › second instrument | L2 | M | heatTools.test.ts |  |
+| F245 | Events list of a dragged box | Verified | HM › events | L2 + trades | M | heatTools.test.ts | Book changes are net per sample (a few hundred ms). |
+| F246 | Absolute and lower cut-off, smoothing, depth limit, aggregated depth | Tested | HM › settings | L2 | M | heatTools.test.ts |  |
 
 ## Footprint
 
@@ -44,7 +47,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 |---|---|---|---|---|---|---|---|
 | F014 | Bid × Ask footprint | Verified | FP › Bid×Ask | trades | L | footprint.test.ts |  |
 | F015 | Delta, volume, split-profile and profile display modes | Verified | FP › mode | trades | M |  |  |
-| F016 | Bar types: time, tick, volume, range, renko, delta, reversal | Tested | FP › bar type · engines/footprint.ts | trades | L | footprint.test.ts | Renko is trade-anchored (brick opens at first trade after completion). |
+| F016 | Bar types: time, tick, volume, range, range met, three kinds of Renko, price changes, delta, reversal | Tested | FP › bar type · engines/footprint.ts | trades | L | footprint.test.ts, fpStats.test.ts |  |
 | F017 | Price grouping (ticks per row, auto) | Tested | FP › rows×tick | trades | S |  |  |
 | F018 | Diagonal & horizontal imbalances (ratio, min volume, zeros-as-ones) | Tested | FP › imb/diag/min | calculated | M | footprint.test.ts |  |
 | F019 | Stacked imbalance zones | Tested | FP › stack | calculated | S |  |  |
@@ -64,6 +67,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F156 | Unfinished-auction extension lines | Tested | FP › UA lines | trades | S | footprint.test.ts |  |
 | F163 | Dynamic POC with ±% envelopes | Tested | FP › dPOC N | trades | S | deepIndicators.test.ts |  |
 | F177 | Developing POC / value area | Verified | FP › devVA | trades | S | engines.test.ts › developing POC / VA |  |
+| F241 | 62 per-bar statistics (Sierra Calculated Values, Deep Stats) | Tested | FP › stats | trades | L | fpStats.test.ts |  |
+| F242 | Auction gaps, volume swings, two-sided delta, delta % highlight | Tested | FP | trades | M | fpStats.test.ts | Thresholds of the swing marks are Veltrix’s. |
 
 ## DOM
 
@@ -126,6 +131,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F187 | Stops & Icebergs accumulation sub-chart (Bookmap) | Tested | DOMP › Stops & Icebergs | L2 + trades | M | bookmapAddons.test.ts | Events are heuristics on MBP data (Bookmap uses MBO). |
 | F199 | Trade Impact (Bookmap) on order-level data | Verified | HM › impact (Coinbase) | trades + L3 (Coinbase) | M | bookmapAddons.test.ts › Trade Impact | Coinbase only (the only free venue with order ids); large-order classes need DOM › MBO polling; orders placed after the last snapshot are unknown. |
 | F209 | MBO Lens (Bookmap Tradermap Pro): order-level filters and transforms | Verified | MBOL (Coinbase) | L3 snapshots (Coinbase) | M | mboLens.test.ts | Coinbase only; cancellations are known at snapshot resolution (20 s); no streaming MBO without authentication. |
+| F239 | Speed gauges | Verified | GAUGE | live | M | gauge.test.ts | Full scale is the 99th percentile of the last minutes. |
+| F240 | Market statistics by trade size | Verified | MSTAT | trades | M | marketStats.test.ts |  |
 
 ## Profiles
 
@@ -150,18 +157,27 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | ID | Feature | Status | Where | Data | Cx | Tests | Limitations |
 |---|---|---|---|---|---|---|---|
 | F060 | Candles / OHLC / line / area / Heikin-Ashi / close-Renko | Verified | GP | klines | M |  |  |
-| F061 | 35 built-in studies (MAs, oscillators, volatility, trend, volume, order flow) | Tested | GP › + study · engines/indicators.ts | calculated | L | indicators.test.ts |  |
+| F061 | 142 built-in studies (averages, oscillators, volatility, trend, volume, statistics, levels, order flow) | Tested | GP › + study · engines/indicators.ts, studyLib.ts | klines | L | indicators.test.ts, session18.test.ts |  |
 | F062 | Custom studies via VFL formula language | Tested | GP › + study › custom · STUDY | calculated | L | indicators.test.ts › formula language |  |
 | F063 | Drawing tools: horizontal, trend, rectangle, Fibonacci | Verified | GP toolbar | — | M | chartAxes.test.ts |  |
 | F064 | Log scale, auto/manual price scale, follow | Verified | GP | — | S | chartAxes.test.ts |  |
 | F065 | Linked crosshair & symbol across panels | Verified | link groups | — | M | chartAxes.test.ts · workspace.test.ts |  |
 | F066 | Point & figure, Kagi, three-line break | Verified | GP › type · box% / rev / lines | klines | M | altCharts.test.ts | Built from candles: intrabar order is unknown (P&F uses each bar's high before its low only when that extends the column). |
-| F067 | Elliott-wave auto analysis / harmonic scanner | Researched | research/MOTIVEWAVE_RESEARCH.md | calculated | XL |  |  |
+| F067 | Harmonic patterns, Elliott counts, fair value gaps, candlestick patterns | Verified | GP › patterns · SCAN | klines | XL | session18.test.ts | Tolerances are Veltrix’s own: MotiveWave does not publish its. A pattern is a description, not a forecast. |
 | F181 | Vortex, Coppock, Elder Ray, Klinger, Center of Gravity, Ease of Movement, VIDYA, Fisher studies | Tested | GP › + study | klines | S | indicators.test.ts › causality; mwStrategies.test.ts |  |
 | F188 | Drawing tools: parallel channel, Fibonacci extension, Gann fan, text notes | Verified | GP toolbar ⫽ FibX Gann ✎ | klines | M |  |  |
 | F190 | Big Trades on the candle chart and footprint | Verified | GP › big trades · FP › big | trades | S |  |  |
 | F195 | Drawing editing: select, move, delete | Verified | GP › click / drag / Delete / Esc | klines | M |  |  |
 | F203 | Drawing endpoint handles, colours, channel-edge alerts | Verified | GP › drag a handle · colour swatches · 🔔 on a channel | klines | M |  |  |
+| F216 | 29 further drawing tools | Verified | GP › more tools… | klines | L | drawMath.test.ts |  |
+| F217 | Snapping, common angles, object list, lock, width and dash for drawings | Verified | GP › snap · objects | klines | S | drawMath.test.ts |  |
+| F218 | Trade plan drawing that becomes an order | Verified | GP › more tools › trade plan › place (SIM) | simulated | M | drawMath.test.ts, exits.test.ts |  |
+| F219 | Range volume profile drawing | Verified | GP › more tools › range profile | klines | M | drawMath.test.ts | From candles: volume spread over each bar’s range. |
+| F220 | Scroll-back through all history | Verified | GP › drag left | klines | S |  |  |
+| F221 | Comparison instrument on the chart | Implemented | GP › compare | klines | S |  |  |
+| F222 | Important levels: prior day, week and month, initial balance, swings | Tested | GP › levels | klines | M | levels.test.ts | Volume levels come from candles and are approximate. |
+| F223 | Confluence zones | Tested | GP › levels › confluence | klines | S | levels.test.ts | Arithmetic is Veltrix’s: DeepCharts does not publish its. |
+| F224 | Price gap detector | Tested | GP › levels › gaps | klines | S | levels.test.ts |  |
 
 ## Options
 
@@ -179,6 +195,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F077 | Options flow (live trades, premium, size/OI, block, unusual score) | Verified | OFLOW | Deribit WS | M |  | Opening/closing unknown. |
 | F078 | Strategy builder & payoff/scenario analysis | Tested | OSB | calculated | M |  |  |
 | F079 | Historical options chains / historical flow | Blocked by external limitation | — | paid | M |  |  |
+| F247 | Option calculator (OVME) | Verified | OVME | Deribit | M | lab.test.ts |  |
+| F248 | Volatility cone and distribution implied by option prices | Verified | CONE | Deribit + klines | L | lab.test.ts | Implied probabilities are risk-neutral, not forecasts. |
 
 ## Derivatives
 
@@ -202,6 +220,10 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F090 | Realised vol estimators (close-close, Parkinson, Garman-Klass) | Tested | QNT | calculated | S |  |  |
 | F091 | Correlation matrix, betas, rolling correlation, COMP | Tested | CORR | calculated | M |  |  |
 | F092 | Data export (CSV) | Tested | QNT › CSV | — | S | session17.test.ts › CSV |  |
+| F249 | Pairs: hedge ratio, cointegration, spread back-test | Verified | PAIR | klines | L | lab.test.ts |  |
+| F250 | Volatility forecast (GARCH) | Verified | VOLF | klines | L | lab.test.ts |  |
+| F251 | Portfolio weights | Verified | ALLOC | klines | L | lab.test.ts |  |
+| F252 | Event studies | Verified | EVNT | klines | M | lab.test.ts |  |
 
 ## Backtesting
 
@@ -250,10 +272,15 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F114 | Funding on perps at real funding times | Tested | paper/instance.ts | simulated | S | coverage.test.ts › perpetual funding on the paper account |  |
 | F115 | Risk limits (order size, notional, daily loss, margin) | Tested | PAPER › Account | simulated | S |  |  |
 | F116 | Execution log & equity curve | Verified | PAPER | simulated | S | session17.test.ts › paper account |  |
-| F117 | Real-money execution | Planned | — | exchange API keys | XL |  |  |
+| F117 | Real-money execution | Researched | — | exchange API keys | XL |  |  |
 | F208 | Trading Statistics (Bookmap): flat-to-flat positions, MAE/MFE, post-trade excursions | Verified | TSTAT | paper + trades | M | tradeStats.test.ts |  |
 | F210 | Order automation (Bookmap Execution Pro): breakeven, trailing stop, cancel all on flat, resize on scale-out, cancel rest after partial fill | Verified | PAPER › Account › Order automation | simulated | M | execPro.test.ts | Payup (chasing a limit) and VWAP orders not implemented — they would send orders on the user’s behalf with fill behaviour the simulator can only guess. |
 | F215 | Orders, positions and alerts stay live without a panel | Verified | data/keepOpen.ts | live | M | session17.test.ts › held open |  |
+| F233 | Trading from the chart, heatmap and ladder | Verified | GP / HM › trade · DOM › trade bar | simulated | L | exits.test.ts |  |
+| F234 | Exit strategies: up to three steps, ticks or percent, size from risk | Verified | PAPER › Exits | simulated | L | exits.test.ts |  |
+| F235 | If-touched, trailing, step-trailing and chasing orders, expiry, OCO entry pairs | Tested | PAPER › ticket | simulated | L | exits.test.ts |  |
+| F236 | Trade journal: dashboard, drill-down, calendar, playbook, what-if rules | Verified | JRNL | simulated / imported | L | journal.test.ts |  |
+| F237 | Day overview | Verified | JRNL › Today | simulated | M | day.test.ts |  |
 
 ## Terminal
 
@@ -266,11 +293,19 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F122 | News aggregator with search & topic tags (N/TOP/NSE) | Verified | N | public RSS (proxy) | M |  | Headlines/summaries only; needs dev/desktop proxy. |
 | F123 | Instrument description (DES) | Verified | DES | Binance exchangeInfo | S |  |  |
 | F124 | Alerts (price, formula, order-flow, funding) + log, sound, desktop notifications | Tested | ALRT | live | M | alertsWiring.test.ts (hooks → rules → hits), alertRules.test.ts |  |
-| F125 | Economic calendar (ECO) | Blocked by external limitation | — | paid | M |  |  |
+| F125 | Economic calendar with reminders (ECO) | Verified | ECO | public weekly export (proxy) | M | markets.test.ts, day.test.ts | Schedule only: the source does not contain the results. Current week. |
 | F126 | Bloomberg proprietary news, research, chat, fundamentals | Blocked by external limitation | — | licensed | XL |  |  |
 | F196 | Alerts on drawn lines (horizontal, trend ray) | Verified | GP › select line › 🔔 alert | live | M | alertRules.test.ts › line alerts |  |
 | F197 | Burst alerts with message templates (Bookmap) | Tested | ALRT › Burst | trades / flow events | M | alertRules.test.ts › burst alerts, templates | Iceberg/stop bursts use MBP heuristics; ${multi} aggregation not used (one alert per burst). |
 | F211 | Large Trades Alert (Bookmap): whole tapes or individual trades ≥ size | Verified | ALRT › Large trades | trades / L3 ids | S | session13.test.ts › Large Trades Alert tracker |  |
+| F225 | Market scanner over many markets and bar sizes | Verified | SCAN | klines | L | session18.test.ts |  |
+| F226 | Historical price table (HP) | Verified | HP | klines | S | markets.test.ts |  |
+| F227 | Seasonality (SEAG) | Verified | SEAG | klines | M | markets.test.ts |  |
+| F228 | Rates monitor (BTMM) | Verified | BTMM | REST | M | markets.test.ts |  |
+| F229 | Exchange volumes, cross rates, market movers (EMI, FXC, MOV) | Verified | EMI · FXC · MOV | REST | M | markets.test.ts |  |
+| F230 | Save any panel as a picture or table (GRAB) | Verified | panel menu › Save image / Save tables | — | S | markets.test.ts |  |
+| F231 | Spreadsheet with live market formulas | Verified | SHEET · quant/sheet.ts | live + REST | L | sheet.test.ts | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
+| F238 | Alerts that place simulated orders, speak, and keep hours | Verified | ALRT | live | M | alertsWiring.test.ts |  |
 
 ## Workspace
 
@@ -292,6 +327,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F198 | Accessibility: keyboard tabs, radio groups, named regions, live alerts | Verified | tabs ←/→ Enter, Seg arrows, Shift+F10 panel menu | — | M |  | Canvas contents (heatmap, footprint, charts) are not described to screen readers. |
 | F204 | Accessible data tables for canvas panels | Verified | DOM / VAP / FP / GP / HM › table | — | M |  |  |
 | F205 | Soak test (resource use over time) | Verified | node scripts/soak.mjs [min] [--packaged] | — | S |  |  |
+| F232 | Scripts in JavaScript (Bookmap API, ACSIL, SDK equivalent) | Verified | SCRIPT · engines/script.ts | live | XL | script.test.ts, e2e | JavaScript only; book updates ten times a second, 20 levels. |
 
 ## Data
 
