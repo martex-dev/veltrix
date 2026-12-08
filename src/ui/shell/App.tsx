@@ -14,6 +14,7 @@ import { useVersion } from '../hooks';
 import { fmtUsd } from '../../core/format';
 import type { Instrument } from '../../core/types';
 import '../../alerts/alerts';
+import { startEcoAlerts } from '../../alerts/eco';
 
 const Logo = () => (
   <div className="logo">
@@ -309,6 +310,7 @@ export default function App() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [setPalette]);
+  useEffect(() => startEcoAlerts(), []);
   useEffect(() => {
     useToasts.getState().push('Welcome to VELTRIX — Ctrl+K for the command palette, / for the command line, HELP for the feature matrix.', '#33e1c2');
   }, []);

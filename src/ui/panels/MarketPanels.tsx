@@ -8,6 +8,7 @@ import { INTERVALS, klinesHistory, knownInstruments, loadInstruments } from '../
 import { klineSymbol } from '../../data/instruments';
 import { perpComparison } from '../../data/crossex';
 import { ecoCalendar, exchangeVolumes, futuresCurve } from '../../data/markets';
+import { ecoAlertCfg, setEcoAlertCfg, type EcoAlertCfg } from '../../alerts/eco';
 import { optionChain } from '../../data/deribit';
 import { annualisedFunding } from '../../engines/derivStats';
 import { byClock, contributions, crossRates, monthlyReturns, yearPath, type Stat } from '../../engines/seasonality';
@@ -586,6 +587,11 @@ export function CalendarPanel({ p, update }: PanelProps) {
   const [impact, setImpact] = useSetting<string[]>(p.settings, update, 'impact', ['High', 'Medium']);
   const [usdOnly, setUsdOnly] = useSetting(p.settings, update, 'usd', true);
   const [cur, setCur] = useSetting<'BTC' | 'ETH'>(p.settings, update, 'cur', 'BTC');
+  const [remind, setRemind] = useState(ecoAlertCfg);
+  const saveRemind = (x: Partial<EcoAlertCfg>) => {
+    setEcoAlertCfg(x);
+    setRemind(ecoAlertCfg());
+  };
   const eco = useAsync(ecoCalendar, [], 3_600_000);
   const exp = useAsync(
     async () => {
@@ -624,6 +630,15 @@ export function CalendarPanel({ p, update }: PanelProps) {
               <Check key={k} v={impact.includes(k)} set={(on) => setImpact(on ? [...impact, k] : impact.filter((x) => x !== k))} label={k} />
             ))}
             <Check v={usdOnly} set={setUsdOnly} label="US only" />
+            <span className="sep" />
+            <span title="Reminders 5 minutes before, 1 minute before and at the release, in every workspace. They cover what the boxes on the left show at the moment you switch them on.">
+              <Check
+                v={remind.on}
+                set={(on) => saveRemind({ on, impact: impact.filter((x) => x !== 'Holiday'), usdOnly })}
+                label={remind.on ? `remind me (${remind.impact.join(', ').toLowerCase()}${remind.usdOnly ? ', US' : ''})` : 'remind me'}
+              />
+            </span>
+            {remind.on && <Check v={remind.voice} set={(voice) => saveRemind({ voice })} label="voice" />}
           </>
         ) : (
           <Seg value={cur} options={['BTC', 'ETH']} onChange={setCur} />
