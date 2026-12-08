@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useLinkedCrosshair, useRaf, useSetting, useVersion } from '../hooks';
+import { useCandles, useCanvas, useFrameSync, useLinkedCrosshair, useRaf, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, timeTicks, vline } from '../canvas/draw';
 import { padRange, panRange, priceScale, priceTicks, zoomRange } from '../canvas/priceScale';
 import { barAt, indexOfTime, mergeBars, timeOfIndex } from '../../engines/timeIndex';
@@ -11,6 +11,10 @@ import { bigTrades } from '../../engines/tape';
 import { elliott, fairValueGaps, harmonics, swings, waveName, CANDLE_LABEL, type ElliottCount, type Fvg, type Harmonic } from '../../engines/patterns';
 import { confluence, initialBalance, priceGaps, priorLevels, swingLevels, type Level, type LevelKind, type Period, type PriceGap, type Zone } from '../../engines/levels';
 import { useSession } from '../hooks';
+import { cvdDivergences, divText, type CvdDivergence } from '../../engines/cvdDiv';
+import { SCOPE_LABEL, sessionProfiles, sessionSpans, type Scope, type SessionProfile } from '../../engines/sessionProfiles';
+import { useChartEvents, type ChartEvent } from '../chartEvents';
+import { drawSessionProfile, drawSideProfile } from '../canvas/profileDraw';
 import { vwapSeries } from '../../engines/profile';
 import { compile, validate } from '../../engines/formula';
 import { INTERVALS, INTERVAL_MS, klines, klinesHistory, parseId, PERP_MARKET_WS } from '../../data/binance';
@@ -59,7 +63,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   const [ctype, setCtype] = useSetting<ChartType>(st, update, 'ctype', 'candles');
   const [studies, setStudies] = useSetting<StudyInst[]>(st, update, 'studies', [
     { id: 'a', sid: 'ema', params: { n: 21 } },
-    { id: 'b', sid: 'vwap', params: { k: 2 } },
+    { id: 'b', sid: 'vwap', params: {} },
     { id: 'c', sid: 'cvd', params: {} },
   ]);
   const [drawings, setDrawings] = useSetting<Drawing[]>(st, update, 'drawings', []);
@@ -71,7 +75,26 @@ export default function ChartPanel({ p, update }: PanelProps) {
   useVersion(() => (showTable ? Math.floor(Date.now() / 2000) : 0), 2000);
   // MotiveWave Big Trades on the candle chart (from the instrument's live + backfilled trades)
   const [bigOn, setBigOn] = useSetting(st, update, 'bigOn', false);
-  const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', '5, 10, 25, 50, 100');
+  const [bigTiers, setBigTiers] = useSetting(st, update, 'bigTiers', 'auto');
+  const bigCache = useRef<{ at: number; key: string; tiers: number[] }>({ at: 0, key: '', tiers: [] });
+  // the bar length shared with the other panels of the link group
+  const [syncTf, setSyncTf] = useSetting(st, update, 'syncTf', false);
+  useFrameSync(p.link, syncTf, interval, (f) => (INTERVALS as readonly string[]).includes(f) && setIntervalV(f));
+  // volume profiles: of what is in view, of sessions, or of the last days together
+  const [vpScope, setVpScope] = useSetting<'off' | 'visible' | 'comp' | Scope>(st, update, 'vpScope', 'off');
+  const [vpDays, setVpDays] = useSetting(st, update, 'vpDays', 5);
+  const [vpNaked, setVpNaked] = useSetting(st, update, 'vpNaked', true);
+  const [vpNodes, setVpNodes] = useSetting(st, update, 'vpNodes', true);
+  const vpLen = vpScope === 'week' || (vpScope === 'comp' && vpDays > 14) ? '15m' : '5m';
+  const vpCount = vpScope === 'off' || (vpScope === 'visible' && (INTERVAL_MS[interval] ?? 0) <= 300_000) ? 0 : vpScope === 'week' ? 63 * 96 : vpScope === 'comp' ? Math.ceil(vpDays + 1) * (vpLen === '15m' ? 96 : 288) : 15 * 288;
+  const vpC = useCandles(vpCount ? symbol : null, vpLen, vpCount, () => poke());
+  const vpCache = useRef<{ key: string; list: SessionProfile[]; naked: SessionProfile[] }>({ key: '', list: [], naked: [] });
+  // scheduled releases and headlines along the time axis
+  const [evOn, setEvOn] = useSetting(st, update, 'events', false);
+  const evs = useChartEvents(evOn, chosen, () => poke());
+  const evHit = useRef<{ x: number; list: ChartEvent[] }[]>([]);
+  const [evMenu, setEvMenu] = useState<null | { x: number; y: number; list: ChartEvent[] }>(null);
+  const [divN, setDivN] = useSetting(st, update, 'divN', 5);
   // simulated trading on the chart: order lines can be dragged, right-click places orders
   const [tradeOn, setTradeOn] = useSetting(st, update, 'trade', false);
   const [tQty, setTQty] = useSetting(st, update, 'tQty', 0.01);
@@ -97,7 +120,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
   // another instrument drawn over the price, rescaled to start at the same point on the left edge
   const [cmp, setCmp] = useSetting<string>(st, update, 'cmp', '');
   const cmpData = useRef<{ id: string; m: Map<number, number>; v: number }>({ id: '', m: new Map(), v: 0 });
-  const patCache = useRef<{ key: string; gaps: Fvg[]; harm: Harmonic[]; pgaps: PriceGap[]; ew?: ElliottCount }>({ key: '', gaps: [], harm: [], pgaps: [] });
+  const patCache = useRef<{ key: string; gaps: Fvg[]; harm: Harmonic[]; pgaps: PriceGap[]; divs: CvdDivergence[]; ew?: ElliottCount }>({ key: '', gaps: [], harm: [], pgaps: [], divs: [] });
   const [gapPct, setGapPct] = useSetting(st, update, 'gapPct', 0.05);
   // important levels (prior periods, initial balance, swings) and their confluence
   const [lv, setLv] = useSetting<string[]>(st, update, 'lv', []);
@@ -328,7 +351,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     20,
   );
   useLinkedCrosshair(linkG, p.id, poke);
-  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel, pats, zzPct, cmp, lv, lvKinds, ibMin, confPct, confMin, gapPct]);
+  useEffect(() => poke(), [studiesKey, log, showVol, drawings, candles, poke, sel, pats, zzPct, cmp, lv, lvKinds, ibMin, confPct, confMin, gapPct, vpScope, vpDays, vpNaked, vpNodes, evOn, divN, bigOn, bigTiers]);
 
   function draw() {
     const ci = canvas.get();
@@ -363,8 +386,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
       for (const o of out)
         if (o.pane === 'overlay')
-          for (const s of Object.values(o.series))
-            for (let i = firstIdx; i <= lastIdx; i++)
+          // bands do not stretch the price axis
+          for (const [k, s] of Object.entries(o.series))
+            for (let i = isBand(o.inst.sid, k) ? Infinity : firstIdx; i <= lastIdx; i++)
               if (isFinite(s[i]) && s[i] > lo * 0.8 && s[i] < hi * 1.2) {
                 lo = Math.min(lo, s[i]);
                 hi = Math.max(hi, s[i]);
@@ -406,6 +430,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     ctx.beginPath();
     ctx.rect(0, 0, plotW, mainH);
     ctx.clip();
+    drawProfiles();
     if (ctype === 'pnf') {
       // X / O marks, one per box
       for (let i = firstIdx; i <= lastIdx; i++) {
@@ -498,10 +523,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
     for (const o of out) {
       if (o.pane !== 'overlay') continue;
       for (const [k, s] of Object.entries(o.series)) {
-        const col = SERIES_COLORS[ci2++ % SERIES_COLORS.length];
+        const band = isBand(o.inst.sid, k);
+        const vw = isBand(o.inst.sid, 'up') && o.series.up ? o.series : null;
+        const col = SERIES_COLORS[(band ? ci2 - 1 : ci2++) % SERIES_COLORS.length];
+        ctx.globalAlpha = !band ? 1 : /1/.test(k) ? 0.65 : /2/.test(k) ? 0.5 : 0.35;
         ctx.strokeStyle = col;
         ctx.lineWidth = k === 'mid' || k === 'vwap' || Object.keys(o.series).length === 1 ? 1.3 : 0.9;
-        ctx.setLineDash(k === 'up' || k === 'dn' || k === 'upper' || k === 'lower' ? [4, 3] : []);
+        ctx.setLineDash(band || k === 'up' || k === 'dn' || k === 'upper' || k === 'lower' ? [4, 3] : []);
         ctx.beginPath();
         let pen = false;
         for (let i = firstIdx; i <= lastIdx; i++) {
@@ -516,6 +544,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
             continue;
           }
           if (pen && o.def?.step && s[i - 1] !== v) pen = false;
+          // a VWAP that starts again (no spread yet) does not continue the old one
+          if (pen && vw && vw.up[i] - vw.vwap[i] < vw.vwap[i] * 1e-9) pen = false;
           if (!pen) {
             ctx.moveTo(X(i), Y(v));
             pen = true;
@@ -523,9 +553,58 @@ export default function ChartPanel({ p, update }: PanelProps) {
         }
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.lineWidth = 1;
+    /** volume profiles from candles: estimates, and said so */
+    function drawProfiles() {
+      if (vpScope === 'off' || PRICE_ONLY.includes(ctype)) return;
+      const src = vpC.current.c,
+        ivl = INTERVAL_MS[interval] ?? 60_000,
+        now = Date.now();
+      const xt = (t: number) => X(indexOfTime(bars, t, ivl));
+      if (vpScope === 'visible' || vpScope === 'comp') {
+        const to = bars[lastIdx].t + ivl;
+        const from = vpScope === 'visible' ? bars[firstIdx].t : Math.floor(now / 86_400_000 - Math.max(1, vpDays) + 1) * 86_400_000;
+        const fine = src.length > 0 && src[0].t <= from;
+        // heikin-ashi bars are averages: the profile wants real highs and lows
+        const real = ctype === 'heikin' ? data.current : bars;
+        const key = `${vpScope}|${symbol}|${from}|${to}|${vpC.current.v}|${fine || ver.current}|${vpDays}`;
+        if (vpCache.current.key !== key) vpCache.current = { key, list: sessionProfiles(vpScope === 'comp' || fine ? src : real, [{ from, to: vpScope === 'comp' ? Infinity : to }], now, 90), naked: [] };
+        const q = vpCache.current.list[0];
+        if (q) drawSideProfile(ctx, q, { Y, plotW, mainH, w: plotW * 0.2, nodes: vpNodes, title: vpScope === 'comp' ? `of ${vpDays} days` : 'in view', x0: vpScope === 'comp' ? Math.max(0, xt(from)) : 0 });
+        return;
+      }
+      if (!src.length) return;
+      const key = `${vpScope}|${symbol}|${vpC.current.v}`;
+      if (vpCache.current.key !== key) {
+        const list = sessionProfiles(src, sessionSpans(src[0].t, now, vpScope), now);
+        vpCache.current = { key, list, naked: list.filter((q) => q.done) };
+      }
+      for (const q of vpCache.current.list) {
+        const x0 = xt(q.from),
+          x1 = xt(Math.min(q.to, now));
+        if (x1 > 0 && x0 < plotW && x1 - x0 > 6) drawSessionProfile(ctx, q, { x0, x1, Y, nodes: vpNodes });
+      }
+      if (!vpNaked) return;
+      ctx.font = `9px ${SANS}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'alphabetic';
+      for (const q of vpCache.current.naked) {
+        const y = Y(q.poc);
+        if (y < 0 || y > mainH) continue;
+        const naked = q.touched === Infinity,
+          x0 = Math.max(0, xt(q.to)),
+          x1 = naked ? plotW : xt(q.touched);
+        if (x1 <= x0 || x0 > plotW) continue;
+        hline(ctx, y, x0, Math.min(plotW, x1), naked ? 'rgba(217,171,88,0.8)' : 'rgba(217,171,88,0.22)', [5, 3]);
+        if (!naked) continue;
+        ctx.fillStyle = C.acc2;
+        ctx.fillText(`naked POC ${new Date(q.from).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' })}`, plotW - 4, y - 3);
+      }
+      ctx.textAlign = 'left';
+    }
     function drawMarks() {
       ctx.font = `9px ${SANS}`;
       ctx.textAlign = 'center';
@@ -545,7 +624,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     function drawPatterns() {
       if (!pats.length || PRICE_ONLY.includes(ctype)) return;
       // recomputed when the bars change, not on every mouse move
-      const key = `${ver.current}|${studiesKey}|${zzPct}|${gapPct}|${pats.join()}`;
+      const key = `${ver.current}|${studiesKey}|${zzPct}|${gapPct}|${divN}|${pats.join()}`;
       if (patCache.current.key !== key) {
         const hs = bars.map((b) => b.h),
           ls = bars.map((b) => b.l);
@@ -555,6 +634,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
           gaps: pats.includes('fvg') ? fairValueGaps({ o: bars.map((b) => b.o), h: hs, l: ls, c: bars.map((b) => b.c) }) : [],
           pgaps: pats.includes('gap') ? priceGaps({ o: bars.map((b) => b.o), h: hs, l: ls, c: bars.map((b) => b.c) }, Math.max(0.001, gapPct) / 100) : [],
           harm: pats.includes('harm') ? harmonics(pv, { recent: 40, last: bars[n - 1].c }).sort((a, b) => b.score - a.score) : [],
+          // the last bar is still forming
+          divs: pats.includes('div') ? cvdDivergences(bars.slice(0, -1).map((b) => ({ h: b.h, l: b.l, delta: b.vb === undefined ? 0 : 2 * b.vb - b.v })), { n: divN, maxGap: 60 }) : [],
           ew: pats.includes('ew') ? elliott(pv).sort((a, b) => b.score - a.score)[0] : undefined,
         };
       }
@@ -579,6 +660,25 @@ export default function ChartPanel({ p, update }: PanelProps) {
           ctx.strokeRect(x0, Y(g.hi), Math.max(2, x1 - x0), Math.max(1, Y(g.lo) - Y(g.hi)));
           ctx.setLineDash([]);
         }
+      for (const d of pc.divs) {
+        if (d.i < firstIdx || d.j > lastIdx) continue;
+        const col = d.side === 'bearish' ? C.sell : C.buy,
+          dy = d.side === 'bearish' ? -6 : 6;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 2]);
+        ctx.beginPath();
+        ctx.moveTo(X(d.j), Y(d.p0) + dy);
+        ctx.lineTo(X(d.i), Y(d.p1) + dy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        ctx.fillStyle = col;
+        ctx.font = `9px ${SANS}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('CVD div', X(d.i), Y(d.p1) + (d.side === 'bearish' ? -12 : 20));
+        ctx.textAlign = 'left';
+      }
       if (!pats.includes('harm') && !pats.includes('ew')) return;
       const path = (q: { i: number; p: number }[], col: string, w: number, dash: number[] = []) => {
         ctx.strokeStyle = col;
@@ -771,10 +871,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
         continue;
       }
       if (d.kind === 'avwap') {
-        // anchored VWAP from the bar containing t1 (typical-price weighting), ±1σ / ±2σ bands
+        // anchored VWAP from the bar containing t1 (typical-price weighting), bands at ±1σ, ±2σ and ±3σ
         const ai = Math.max(0, Math.min(n - 1, Math.round(idxOfT(d.t1)))); // the bar under the click
         const r = vwapSeries(bars.map((b) => b.t), bars.map((b) => b.h), bars.map((b) => b.l), bars.map((b) => b.c), bars.map((b) => b.v), { anchor: bars[ai].t });
-        for (const [k, col, w] of [[0, '#ff6fa8', 1.6], [1, 'rgba(255,111,168,0.55)', 1], [-1, 'rgba(255,111,168,0.55)', 1], [2, 'rgba(255,111,168,0.3)', 1], [-2, 'rgba(255,111,168,0.3)', 1]] as const) {
+        for (const [k, col, w] of [[0, '#ff6fa8', 1.6], [1, 'rgba(255,111,168,0.55)', 1], [-1, 'rgba(255,111,168,0.55)', 1], [2, 'rgba(255,111,168,0.3)', 1], [-2, 'rgba(255,111,168,0.3)', 1], [3, 'rgba(255,111,168,0.2)', 1], [-3, 'rgba(255,111,168,0.2)', 1]] as const) {
           ctx.strokeStyle = col;
           ctx.lineWidth = w;
           ctx.setLineDash(k === 0 ? [] : [3, 3]);
@@ -891,11 +991,18 @@ export default function ChartPanel({ p, update }: PanelProps) {
       }
     }
     if (bigOn && tradeSes && tradeSes.store.length && !PRICE_ONLY.includes(ctype)) {
-      const tiers = bigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+      let tiers = bigTiers.split(/[,\s]+/).map(Number).filter((x) => x > 0);
+      if (!tiers.length) {
+        // automatic: the largest 0.5 % of the trades loaded, then 0.2, 0.05 and 0.01 %
+        const bc = bigCache.current,
+          now = Date.now();
+        if (bc.key !== chosen || now - bc.at > 5000) bigCache.current = { at: now, key: chosen, tiers: autoTiers(bigTrades(tradeSes.store, 0, Infinity, 250, [1e-12]).map((b) => b.size)) };
+        tiers = bigCache.current.tiers;
+      }
       const ivl = INTERVAL_MS[interval] ?? 60000;
-      const bt = bigTrades(tradeSes.store, bars[firstIdx].t, bars[lastIdx].t + ivl, 250, tiers).sort((a, b) => a.tier - b.tier).slice(-500);
+      const bt = bigTrades(tradeSes.store, bars[firstIdx].t, bars[lastIdx].t + ivl, 250, tiers).sort((a, b) => a.size - b.size).slice(-500);
       for (const b of bt) {
-        const r = 3 + (b.tier / Math.max(1, tiers.length - 1)) * 10;
+        const r = Math.min(26, 3.5 * Math.sqrt(b.size / tiers[0])); // area in step with the size
         const x = X(idxOfT(b.t)),
           y = Y(b.price);
         ctx.fillStyle = b.side > 0 ? C.buyA(0.4) : C.sellA(0.4);
@@ -979,6 +1086,48 @@ export default function ChartPanel({ p, update }: PanelProps) {
     });
     drawScripts(ctx, chosen, { X: (t) => X(idxOfT(t)), Y, t0: bars[0].t, t1: Infinity, w: plotW, h: mainH });
     lines.current = drawTradeLines(ctx, { symbol: chosen, Y, x: 0, w: plotW, top: 0, bottom: mainH, tick: tradeSes?.inst.tickSize ?? 0.01, last: bars[bars.length - 1].c, drag: lineDrag.current });
+    // scheduled releases (diamonds) and headlines (dots) along the bottom of the price pane
+    evHit.current = [];
+    if (evOn && !PRICE_ONLY.includes(ctype)) {
+      const ivl = INTERVAL_MS[interval] ?? 60_000;
+      for (const e of evs.current) {
+        if (e.t < bars[0].t) continue;
+        const x = X(idxOfT(Math.floor(e.t / ivl) * ivl));
+        if (x < 0 || x > plotW) continue;
+        const near = evHit.current.find((q) => Math.abs(q.x - x) < 9);
+        if (near) near.list.push(e);
+        else evHit.current.push({ x, list: [e] });
+      }
+      const y = mainH - 9;
+      for (const q of evHit.current) {
+        const eco = q.list.some((e) => e.kind === 'eco'),
+          strong = q.list.some((e) => e.strong);
+        ctx.fillStyle = eco ? (strong ? C.acc2 : 'rgba(217,171,88,0.45)') : strong ? C.info : 'rgba(122,167,217,0.45)';
+        ctx.beginPath();
+        if (eco) {
+          ctx.moveTo(q.x, y - 5);
+          ctx.lineTo(q.x + 5, y);
+          ctx.lineTo(q.x, y + 5);
+          ctx.lineTo(q.x - 5, y);
+        } else ctx.arc(q.x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const at = mouse.current && evAt(mouse.current.x, mouse.current.y);
+      if (at) {
+        vline(ctx, at.x, 0, mainH, 'rgba(217,171,88,0.5)', [2, 3]);
+        const txt = at.list.slice(0, 5).map((e) => `${new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}  ${e.title.slice(0, 80)}`);
+        ctx.font = `11px ${SANS}`;
+        const bw = Math.max(...txt.map((t) => ctx.measureText(t).width)) + 12,
+          bx = Math.max(2, Math.min(plotW - bw - 2, at.x - bw / 2)),
+          by = mainH - 24 - txt.length * 15;
+        ctx.fillStyle = 'rgba(16,19,24,0.95)';
+        ctx.fillRect(bx, by, bw, txt.length * 15 + 6);
+        ctx.fillStyle = C.tx;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        txt.forEach((t, k) => ctx.fillText(t, bx + 6, by + 10 + k * 15));
+      }
+    }
     // axes
     ctx.fillStyle = C.axisBg;
     ctx.fillRect(plotW, 0, AXIS_W, mainH);
@@ -1044,9 +1193,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
       if (o.pane === 'overlay') {
         if (o.marks) continue;
         const col = SERIES_COLORS[ci2 % SERIES_COLORS.length];
-        ci2 += Object.keys(o.series).length;
+        const main = Object.entries(o.series).filter(([k]) => !isBand(o.inst.sid, k));
+        ci2 += main.length;
         ctx.fillStyle = col;
-        ctx.fillText(`${o.name}  ${Object.values(o.series).map((s) => fmtV(s[li])).join(' / ')}`, 8, ly);
+        ctx.fillText(`${o.name}  ${main.map(([, s]) => fmtV(s[li])).join(' / ')}`, 8, ly);
         ly += 13;
       }
   }
@@ -1063,6 +1213,24 @@ export default function ChartPanel({ p, update }: PanelProps) {
     const subs = derived.current.out.filter((o) => o.pane === 'sub').length;
     const mainH = ci.h - 18 - subs * subPaneH(ci.h, subs);
     return { t: timeOfIndex(bars, fi, INTERVAL_MS[interval] ?? 60000), p: priceScale({ lo: V.yLo, hi: V.yHi }, mainH, log).P(y) };
+  };
+  const barTime = (t: number) => derived.current.bars[barAt(derived.current.bars, t)]?.t ?? t;
+  const priceAt = (t: number) => derived.current.bars[Math.max(0, barAt(derived.current.bars, t))]?.c ?? 0;
+  /** the event flag under the pointer */
+  const evAt = (x: number, y: number) => (Math.abs(y - ((geo.current?.mainH ?? -99) - 9)) <= 8 ? evHit.current.find((q) => Math.abs(q.x - x) <= 7) : undefined);
+  /** where an anchored VWAP starts: at an event flag, else at the swing high or low near the pointer (Alt: exactly there) */
+  const anchorAt = (e: React.MouseEvent, d: { t: number; p: number }) => {
+    const ev = evOn ? evAt(e.nativeEvent.offsetX, e.nativeEvent.offsetY) : undefined;
+    if (ev) return { t: barTime(ev.list[0].t), p: d.p };
+    const g = geo.current,
+      bars = derived.current.bars;
+    const i = g ? Math.round(g.idxOfT(d.t)) : -1,
+      b = bars[i];
+    if (!b || !g || !magnetOn || e.altKey) return d;
+    const up = e.nativeEvent.offsetY < g.Y((b.h + b.l) / 2);
+    let k = i;
+    for (let j = Math.max(0, i - 4); j <= Math.min(bars.length - 1, i + 4); j++) if (up ? bars[j].h > bars[k].h : bars[j].l < bars[k].l) k = j;
+    return { t: bars[k].t, p: up ? bars[k].h : bars[k].l };
   };
   /** index of the drawing under (x, y) in canvas pixels, using the last frame's geometry */
   const hitTest = (x: number, y: number): number | null => {
@@ -1221,6 +1389,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
           return;
         }
       }
+      const ev = evOn ? evAt(x, y) : undefined;
+      if (ev) return setEvMenu({ x: e.clientX, y: e.clientY, list: ev.list });
       const hi = hitTest(x, y);
       if (hi !== null) {
         const d = toData(x, y);
@@ -1243,7 +1413,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
         return poke();
       }
       if (tool === 'hline' || tool === 'avwap') {
-        setDrawings([...drawings, { sym: chosen, kind: tool, t1: d.t, p1: d.p }]);
+        const q = tool === 'avwap' ? anchorAt(e, d) : d;
+        setDrawings([...drawings, { sym: chosen, kind: tool, t1: q.t, p1: q.p }]);
         setTool('none');
       } else if (tool === 'note') {
         e.preventDefault(); // the canvas must not take the focus back from the dialog
@@ -1380,6 +1551,11 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <option key={i}>{i}</option>
           ))}
         </select>
+        {p.link > 0 && (
+          <button className={syncTf ? 'on' : 'ghost'} aria-pressed={syncTf} title="Bar size in step with the other panels of this link group that have this button on, in every window" onClick={() => setSyncTf(!syncTf)}>
+            sync
+          </button>
+        )}
         <select value={ctype} onChange={(e) => setCtype(e.target.value as ChartType)} title="Chart type">
           <option value="candles">Candles</option>
           <option value="ohlc">OHLC bars</option>
@@ -1407,10 +1583,26 @@ export default function ChartPanel({ p, update }: PanelProps) {
           </label>
         )}
         <Check v={log} set={setLog} label="log" />
+        <select aria-label="Volume profile" className={vpScope === 'off' ? '' : 'on'} value={vpScope} onChange={(e) => setVpScope(e.target.value as typeof vpScope)} title="Volume profile with point of control, value area (70 %) and volume nodes, estimated from candles. A fixed range: more tools… → Volume profile of a range.">
+          <option value="off">no profile</option>
+          <option value="visible">Profile: visible range</option>
+          {(Object.keys(SCOPE_LABEL) as Scope[]).map((k) => (
+            <option key={k} value={k}>
+              Profile: {k === 'day' ? 'each UTC day' : k === 'week' ? 'each week' : k === 'rth' ? 'US cash hours (RTH)' : 'overnight (ETH)'}
+            </option>
+          ))}
+          <option value="comp">Profile: several days together</option>
+        </select>
+        {vpScope === 'comp' && (
+          <label title="Days in the composite, today included (UTC)">
+            <Num value={vpDays} min={1} max={45} w={40} onChange={setVpDays} /> d
+          </label>
+        )}
+        <Check v={evOn} set={setEvOn} label="events" title="This week's US economic releases (diamonds) and headlines about this market (dots) along the time axis. Click one to anchor a VWAP there." />
         <Check v={showTable} set={setShowTable} label="table" title="Show the last 30 bars and the study values as an accessible data table" />
-        <Check v={bigOn} set={setBigOn} label="big trades" title="MotiveWave Big Trades: merged same-price/same-side prints (250 ms) ≥ the first tier, circles by tier — from the trades loaded in this session" />
+        <Check v={bigOn} set={setBigOn} label="big trades" title="Trades at one price and side within 250 ms count as one order; those at or above the threshold are drawn as circles scaled by size. From the trades loaded in this session (about 20 minutes)." />
         {bigOn && (
-          <label title="size tiers (base units, ascending)">
+          <label title="Smallest size shown, or several tiers; 'auto' takes the largest 0.5 % of the trades">
             <input value={bigTiers} onChange={(e) => setBigTiers(e.target.value)} style={{ width: 96 }} />
           </label>
         )}
@@ -1565,7 +1757,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <span className="dim" style={{ fontSize: 10 }}>Find a study ({STUDIES.length})</span>
             <input autoFocus placeholder="e.g. squeeze" value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 130 }} />
             <span className="dim" style={{ fontSize: 10 }}>Patterns (heuristic)</span>
-            {([['harm', 'Harmonic XABCD'], ['ew', 'Elliott count'], ['fvg', 'Fair value gaps'], ['gap', 'Price gaps']] as const).map(([k, lab]) => (
+            {([['harm', 'Harmonic XABCD'], ['ew', 'Elliott count'], ['fvg', 'Fair value gaps'], ['gap', 'Price gaps'], ['div', 'CVD divergence']] as const).map(([k, lab]) => (
               <Check key={k} v={pats.includes(k)} set={(on) => setPats(on ? [...pats, k] : pats.filter((x) => x !== k))} label={lab} />
             ))}
             <label title="Swing size for harmonic and Elliott patterns">
@@ -1575,6 +1767,18 @@ export default function ChartPanel({ p, update }: PanelProps) {
               <label title="Smallest gap between one bar's close and the next bar's open">
                 gap ≥ <Num value={gapPct} step={0.01} min={0.001} onChange={setGapPct} w={56} /> %
               </label>
+            )}
+            {pats.includes('div') && (
+              <label title={`Bars on either side of a swing: ${divText({ side: 'bearish' } as CvdDivergence)}, or the reverse at lows. Known that many bars later. For an alert: ALERTS, kind "CVD divergence".`}>
+                swing bars <Num value={divN} min={2} max={30} onChange={setDivN} w={44} />
+              </label>
+            )}
+            {vpScope !== 'off' && (
+              <>
+                <span className="dim" style={{ fontSize: 10 }}>Volume profile (est.)</span>
+                <Check v={vpNodes} set={setVpNodes} label="HVN, LVN" title="Strongest high- and low-volume nodes" />
+                <Check v={vpNaked} set={setVpNaked} label="naked POCs" title="Points of control of finished sessions, extended until price trades there again" />
+              </>
             )}
             <span className="dim" style={{ fontSize: 10 }}>Compare with</span>
             <div className="row" style={{ gap: 4 }}>
@@ -1675,6 +1879,24 @@ export default function ChartPanel({ p, update }: PanelProps) {
         {err && <div className="overlay-msg err">{err}</div>}
         {!candles.length && !err && <div className="overlay-msg">Loading history…</div>}
       </div>
+      {evMenu && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setEvMenu(null)} onContextMenu={(e) => (e.preventDefault(), setEvMenu(null))} />
+          <div className="menu" style={{ left: Math.min(evMenu.x, window.innerWidth - 380), top: Math.max(0, Math.min(evMenu.y - 20, window.innerHeight - 60 - Math.min(6, evMenu.list.length) * 70)), maxWidth: 370 }} onClick={() => setEvMenu(null)}>
+            {evMenu.list.slice(0, 6).map((e) => (
+              <div key={e.id} style={{ padding: '4px 8px' }}>
+                <div style={{ fontSize: 11 }}>
+                  <span className="dim">{new Date(e.t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} · {e.from}</span>
+                  <br />
+                  {e.link ? <a href={e.link} target="_blank" rel="noreferrer">{e.title}</a> : e.title}
+                  {e.note && <span className="dim"> {e.note}</span>}
+                </div>
+                <button className="ghost" onClick={() => setDrawings([...drawings, { sym: chosen, kind: 'avwap', t1: barTime(e.t), p1: priceAt(e.t) }])}>Anchor VWAP here</button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {menu && tradeSes && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))} />
@@ -1749,6 +1971,16 @@ function renko(c: Candle[], pct: number): Candle[] {
     }
   }
   return out;
+}
+
+/** VWAP deviation bands: drawn like their VWAP, only fainter */
+const isBand = (sid: string, key: string) => (sid === 'vwap' || sid === 'wvwap') && key !== 'vwap';
+
+/** size tiers at the largest 0.5, 0.2, 0.05 and 0.01 % of `sizes` */
+function autoTiers(sizes: number[]): number[] {
+  if (sizes.length < 200) return [];
+  const s = sizes.sort((a, b) => a - b);
+  return [...new Set([0.995, 0.998, 0.9995, 0.9999].map((q) => s[Math.min(s.length - 1, Math.floor(q * s.length))]))];
 }
 
 /** round a box size to 1, 2, 2.5 or 5 × 10ⁿ so P&F levels are readable prices */

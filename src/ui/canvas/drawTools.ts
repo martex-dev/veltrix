@@ -4,6 +4,7 @@ import { extend, legRatios, pitchfork, regression, riskReward, timeZones, type P
 import { candleProfile } from '../../engines/levels';
 import { fmtDuration, fmtPx, fmtSize } from '../../core/format';
 import { C, MONO, SANS, niceStep } from './draw';
+import { keyNodes } from '../../engines/sessionProfiles';
 
 export interface ToolDef {
   kind: string;
@@ -422,6 +423,15 @@ export function renderTool(ctx: CanvasRenderingContext2D, d: ToolDrawing, e: Too
           line({ x: xs[0], y }, { x: Math.max(xs[1], xs[0] + w), y });
           text(`${lab} ${fmtPx(p)} est.`, Math.max(xs[1], xs[0] + w) + 3, y + 3);
         }
+        const nodes = keyNodes(vp);
+        tone(0.55);
+        for (const [list, lab] of [[nodes.hvn, 'HVN'], [nodes.lvn, 'LVN']] as const)
+          for (const row of list) {
+            const y = e.Y((row + 0.5) * step);
+            ctx.setLineDash(lab === 'HVN' ? [8, 3] : [1, 3]);
+            line({ x: xs[0], y }, { x: xs[0] + w, y }, false);
+            text(lab, xs[0] + w + 3, y + 3);
+          }
         tone(0.4);
         ctx.setLineDash([]);
         for (const x of xs) line({ x, y: e.Y(hi) }, { x, y: e.Y(lo) });
