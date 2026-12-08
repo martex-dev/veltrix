@@ -42,7 +42,7 @@ const port = await new Promise((res) => {
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'veltrix-rc-'));
 const cmd = packaged ? path.join(ROOT, 'release', `Veltrix-${process.platform}-${process.arch}`, process.platform === 'win32' ? 'Veltrix.exe' : 'veltrix') : createRequire(import.meta.url)('electron');
 const args = [...(packaged ? [] : [path.join(ROOT, 'electron/main.cjs')]), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`];
-const env = { ...process.env };
+const env = { ...process.env, VELTRIX_PORT: '0', VELTRIX_NO_UPDATE: '1' };
 delete env.VELTRIX_URL;
 const proc = spawn(cmd, args, { env, stdio: 'ignore' });
 

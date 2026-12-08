@@ -2,6 +2,7 @@
  * End-to-end smoke suite — drives the real desktop app over the Chrome DevTools Protocol.
  *
  *   npm run e2e               → Electron from node_modules against dist/ (run `npm run build` first; the script does)
+ *   node scripts/e2e.mjs --app <exe> → an installed copy
  *   npm run e2e -- --packaged → the portable build in release/ (run `npm run package` first)
  *
  * No extra dependencies (no Playwright download): Electron is started with
@@ -18,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const packaged = process.argv.includes('--packaged');
+/** an installed copy or another build to test */
+const appExe = process.argv.includes('--app') ? process.argv[process.argv.indexOf('--app') + 1] : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function freePort() {
@@ -34,7 +37,10 @@ function freePort() {
 const port = await freePort();
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'veltrix-e2e-'));
 let cmd, args;
-if (packaged) {
+if (appExe) {
+  cmd = appExe;
+  args = [];
+} else if (packaged) {
   // the build folder for this OS/arch (release/ may also hold the .zip from package:zip)
   const dir = [`Veltrix-${process.platform}-${process.arch}`].find((d) => fs.existsSync(path.join(ROOT, 'release', d)) && fs.statSync(path.join(ROOT, 'release', d)).isDirectory());
   if (!dir) throw new Error('no release/ build — run `npm run package`');
@@ -46,7 +52,8 @@ if (packaged) {
   args = [path.join(ROOT, 'electron/main.cjs')];
 }
 args.push(`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`);
-const env = { ...process.env };
+// any free port and no updates: the user's own copy may be running
+const env = { ...process.env, VELTRIX_PORT: '0', VELTRIX_NO_UPDATE: '1' };
 delete env.VELTRIX_URL; // always test the built app
 const proc = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
 let procOut = '';
@@ -114,7 +121,7 @@ async function test(name, fn) {
   }
 }
 
-console.log(`[e2e] ${packaged ? 'packaged build' : 'electron + dist'} · CDP port ${port} · profile ${profile}`);
+console.log(`[e2e] ${appExe ? appExe : packaged ? 'packaged build' : 'electron + dist'} · CDP port ${port} · profile ${profile}`);
 let main;
 try {
   const page = await until(async () => (await targets()).find((t) => t.type === 'page' && !t.url.startsWith('devtools')), 30_000);
