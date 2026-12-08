@@ -81,6 +81,11 @@ export class FPBar {
   lowT: number;
   maxDeltaT: number;
   minDeltaT: number;
+  /** volume at the bid and at the ask on the exact highest / lowest tick of the bar */
+  hiBid = 0;
+  hiAsk = 0;
+  loBid = 0;
+  loAsk = 0;
 
   constructor(ts: number, pi: number) {
     this.t0 = this.t1 = ts;
@@ -107,10 +112,24 @@ export class FPBar {
     const sd = side > 0 ? size : -size;
     this.cotHigh += sd;
     this.cotLow += sd;
-    if (pi > this.h) this.h = pi;
-    if (pi < this.l) this.l = pi;
-    if (pi === this.h) this.highT = ts;
-    if (pi === this.l) this.lowT = ts;
+    if (pi > this.h) {
+      this.h = pi;
+      this.hiBid = this.hiAsk = 0;
+    }
+    if (pi < this.l) {
+      this.l = pi;
+      this.loBid = this.loAsk = 0;
+    }
+    if (pi === this.h) {
+      this.highT = ts;
+      if (side > 0) this.hiAsk += size;
+      else this.hiBid += size;
+    }
+    if (pi === this.l) {
+      this.lowT = ts;
+      if (side > 0) this.loAsk += size;
+      else this.loBid += size;
+    }
     this.c = pi;
     this.vol += size;
     this.trades++;
@@ -467,6 +486,8 @@ export interface ImbalanceOptions {
   zerosAsOnes: boolean;
   /** row step in ticks */
   step: number;
+  /** nothing at all on the opposite side counts as an imbalance (only inside the bar's range) */
+  zeroCounts?: boolean;
 }
 
 /**
@@ -476,17 +497,19 @@ export interface ImbalanceOptions {
  */
 export function diagonalImbalances(b: FPBar, o: ImbalanceOptions): Imbalance[] {
   const out: Imbalance[] = [];
+  const lowRow = Math.floor(b.l / o.step) * o.step,
+    highRow = Math.floor(b.h / o.step) * o.step;
   for (const [r, l] of b.levels) {
     // buy side
     if (l.ask >= o.minVol && l.ask > 0) {
       const below = b.levels.get(r - o.step)?.bid ?? 0;
       const denom = below > 0 ? below : o.zerosAsOnes ? 1 : 0;
-      if (denom > 0 && l.ask / denom >= o.ratio) out.push({ row: r, side: 'buy', ratio: l.ask / denom });
+      if (denom > 0 ? l.ask / denom >= o.ratio : o.zeroCounts && r > lowRow) out.push({ row: r, side: 'buy', ratio: denom > 0 ? l.ask / denom : Infinity });
     }
     if (l.bid >= o.minVol && l.bid > 0) {
       const above = b.levels.get(r + o.step)?.ask ?? 0;
       const denom = above > 0 ? above : o.zerosAsOnes ? 1 : 0;
-      if (denom > 0 && l.bid / denom >= o.ratio) out.push({ row: r, side: 'sell', ratio: l.bid / denom });
+      if (denom > 0 ? l.bid / denom >= o.ratio : o.zeroCounts && r < highRow) out.push({ row: r, side: 'sell', ratio: denom > 0 ? l.bid / denom : Infinity });
     }
   }
   return out.sort((a, c) => a.row - c.row);
@@ -556,6 +579,11 @@ export function unfinishedAuction(b: FPBar, group: number): { high: boolean; low
   return { high: !!H && H.bid > 0 && H.ask > 0, low: !!L && L.bid > 0 && L.ask > 0 };
 }
 
+/** the same on the exact highest and lowest tick, whatever the row size */
+export function unfinishedTick(b: FPBar): { high: boolean; low: boolean } {
+  return { high: b.hiBid > 0 && b.hiAsk > 0, low: b.loBid > 0 && b.loAsk > 0 };
+}
+
 export interface FlowSignal {
   kind: 'absorption' | 'exhaustion' | 'delta-divergence';
   side: 'buy' | 'sell';
@@ -567,12 +595,14 @@ export interface FlowSignal {
  * HEURISTIC signals (not direct observation):
  * - absorption: heavy aggressive volume at an extreme row that failed to
  *   push price further — the bar closes back away from that extreme.
- * - exhaustion: very thin aggressive volume at the extreme row (auction ran out of participants).
+ * - exhaustion: very thin aggressive volume at the extreme row (auction ran out of participants):
+ *   at most `exhaustMax`, or — with `exhaustFrac` — shrinking over the last three rows to at most
+ *   that share of an average row, in a bar that closes in the other half of its range.
  * - delta divergence: bar closes up with negative delta, or down with positive delta.
  */
 export function flowSignals(
   b: FPBar,
-  o: { group: number; absorbMult: number; exhaustMax: number; closeFrac: number },
+  o: { group: number; absorbMult: number; exhaustMax: number; closeFrac: number; exhaustFrac?: number },
 ): FlowSignal[] {
   const out: FlowSignal[] = [];
   if (b.levels.size < 3) return out;
@@ -592,6 +622,14 @@ export function flowSignals(
   const highBuy = H.ask + (b.levels.get(highRow - g)?.ask ?? 0);
   if (highBuy >= o.absorbMult * avg && closePos <= o.closeFrac)
     out.push({ kind: 'absorption', side: 'buy', row: highRow, detail: `buy ${highBuy.toFixed(2)} absorbed at high; close ${(closePos * 100).toFixed(0)}% of range` });
+  if (o.exhaustFrac && rows.length >= 5) {
+    const thin = (side: 'ask' | 'bid', row: number, step: number, avgSide: number) => {
+      const at = (k: number) => b.levels.get(row + k * step)?.[side] ?? 0;
+      return at(0) > 0 && at(0) < at(1) && at(1) < at(2) && at(0) <= o.exhaustFrac! * avgSide;
+    };
+    if (closePos <= 0.5 && thin('ask', highRow, -g, b.buy / rows.length)) out.push({ kind: 'exhaustion', side: 'buy', row: highRow, detail: `buying dried up to ${H.ask.toFixed(3)} at the high` });
+    if (closePos >= 0.5 && thin('bid', lowRow, g, b.sell / rows.length)) out.push({ kind: 'exhaustion', side: 'sell', row: lowRow, detail: `selling dried up to ${L.bid.toFixed(3)} at the low` });
+  }
   if (H.ask > 0 && H.ask <= o.exhaustMax && b.c < b.h) out.push({ kind: 'exhaustion', side: 'buy', row: highRow, detail: `only ${H.ask} bought at high` });
   if (L.bid > 0 && L.bid <= o.exhaustMax && b.c > b.l) out.push({ kind: 'exhaustion', side: 'sell', row: lowRow, detail: `only ${L.bid} sold at low` });
   if (b.c > b.o && b.delta < 0) out.push({ kind: 'delta-divergence', side: 'sell', row: b.c, detail: `up bar, delta ${b.delta.toFixed(2)}` });

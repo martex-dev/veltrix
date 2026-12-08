@@ -64,7 +64,7 @@ export function baseRow(price: number, tick: number): number {
   for (const n of NICE) if (Math.abs(Math.log(n / want)) < Math.abs(Math.log(best / want))) best = n;
   return best;
 }
-export const ROW_STEPS = [1, 2, 4, 10];
+export const ROW_STEPS = [1, 2, 5, 10];
 
 /** keep only labels at least `gap` pixels apart; earlier (more important) entries win */
 export function spread<T extends { y: number }>(items: T[], gap: number): T[] {

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
-import { useCanvas, useLinkedCrosshair, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { useCanvas, useFrameSync, useLinkedCrosshair, useRaf, useSession, useSetting, useVersion } from '../hooks';
+import { INTERVAL_MS } from '../../data/binance';
+import { cvdDivergences, divText, type CvdDivergence } from '../../engines/cvdDiv';
+import { useAlerts } from '../../alerts/alerts';
 import { LOD_VIEW, ROW_STEPS, baseRow, lod, magnet, type LodName } from '../canvas/lod';
 import { FlowHeat, RecentVolume, bookRows, domLayout, drawContext, drawCvd, drawDom, drawHud, hudPrice, vwapLevels, type DomGeo, type FlowGeo, type HudLine } from '../canvas/flowDraw';
 import { historyBars, useFlowContext, type FlowContext } from '../flowContext';
@@ -12,7 +15,7 @@ import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/
 import { cellFill, barColorCtx, COLOR_METHODS, type ColorBy } from '../canvas/fpColors';
 import { bigTrades } from '../../engines/tape';
 import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, developingValueArea, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
-import { deltaPocRow, isRenko, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar, type Imbalance, type StackedZone } from '../../engines/footprint';
+import { deltaPocRow, isRenko, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, unfinishedTick, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar, type Imbalance, type StackedZone } from '../../engines/footprint';
 import { FP_STAT, FP_STATS, FP_STATS_DEFAULT, FpStatCache, auctionGaps, twoSided, volumeSwings } from '../../engines/fpStats';
 import { fmtDuration, fmtPrice } from '../../core/format';
 import { Badge, Check, Num, Seg, SetGroup, SettingsSheet, SymbolPicker, DataTable, Tools } from '../components/common';
@@ -32,6 +35,9 @@ type Mode = 'bidask' | 'delta' | 'volume' | 'trades' | 'diag' | 'dompct' | 'prof
 const AXIS_W = 74;
 /** pinned under the bars unless the user chooses more; everything else is in the hover read-out */
 const FP_PINNED = ['vol', 'delta'];
+const FP_DELTA_TABLE = ['vol', 'delta', 'deltaPct', 'maxDelta', 'minDelta', 'trades'];
+/** bar size in milliseconds as a chart interval, if there is one */
+const frameOf = (ms: number) => Object.entries(INTERVAL_MS).find(([, v]) => v === ms)?.[0] ?? null;
 
 interface BarStudy {
   key: string;
@@ -96,7 +102,19 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [zzRows, setZzRows] = useSetting(st, update, 'zzRows', 8); // zig-zag reversal in footprint rows
   const [showDpoc, setShowDpoc] = useSetting(st, update, 'dpoc', false);
   const [clusterMin, setClusterMin] = useSetting(st, update, 'cluster', 0);
-  const [uaLines, setUaLines] = useSetting(st, update, 'uaLines', false);
+  const [uaLines, setUaLines] = useSetting(st, update, 'uaLines', true);
+  const [uaExact, setUaExact] = useSetting(st, update, 'uaExact', true);
+  const [imbZero, setImbZero] = useSetting(st, update, 'imbZero', false);
+  const [zoneEnd, setZoneEnd] = useSetting<'through' | 'touch'>(st, update, 'zoneEnd', 'through');
+  const [absMult, setAbsMult] = useSetting(st, update, 'absMult', 3);
+  const [exhPct, setExhPct] = useSetting(st, update, 'exhPct', 20);
+  const [cvdStyle, setCvdStyle] = useSetting<'candles' | 'line'>(st, update, 'cvdStyle', 'candles');
+  const [cvdDiv, setCvdDiv] = useSetting(st, update, 'cvdDiv', true);
+  const [cvdDivN, setCvdDivN] = useSetting(st, update, 'cvdDivN', 3);
+  const [syncTf, setSyncTf] = useSetting(st, update, 'syncTf', false);
+  useFrameSync(p.link, syncTf, barType === 'time' ? frameOf(barVal) : null, (f) => INTERVAL_MS[f] && update({ barType: 'time', barVal: INTERVAL_MS[f] }));
+  const divCache = useRef<{ key: string; v: CvdDivergence[] }>({ key: '', v: [] });
+  const zoneCache = useRef<{ key: string; v: { side: 'buy' | 'sell'; from: number; to: number; bar: FPBar; end: FPBar | null }[] }>({ key: '', v: [] });
   const [colorBy, setColorBy] = useSetting<ColorBy>(st, update, 'colorBy', 'volume');
   const [colorThr, setColorThr] = useSetting(st, update, 'colorThr', 0); // "actual" methods: 0 = auto (visible max)
   const [showNaked, setShowNaked] = useSetting(st, update, 'naked', true);
@@ -248,8 +266,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     const G: FlowGeo = { plotW, plotH, rowH, g, tick, Y, YP: (px) => Y(px / tick) + rowH };
     const fs = Math.max(7, Math.min(12, rowH - 3));
     const showText = L.text > 0.03;
-    const imbOpts = { ratio: imbRatio, minVol: imbMin, zerosAsOnes: false, step: g };
-    const akey = `${imbRatio}|${imbMin}|${diag}|${stackN}|${g}`;
+    const imbOpts = { ratio: imbRatio, minVol: imbMin, zerosAsOnes: false, zeroCounts: imbZero, step: g };
+    const akey = `${imbRatio}|${imbMin}|${imbZero}|${diag}|${stackN}|${g}|${uaExact}`;
     /** what a bar contains; finished bars are worked out once */
     const study = (b: FPBar): BarStudy => {
       const c = studyCache.current.get(b);
@@ -268,7 +286,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
       const imbs = (diag ? diagonalImbalances : horizontalImbalances)(b, imbOpts);
       const zones = stackedImbalances(imbs, stackN, g);
-      const v: BarStudy = { key: akey, va: valueArea(vols, 0.7, g), poc: pocRow(b.levels), dpoc: deltaPocRow(b), imbs, zones, imbSet: new Map(imbs.map((m) => [`${m.row}|${m.side}`, zones.some((z) => z.side === m.side && m.row >= z.from && m.row <= z.to)])), ua: unfinishedAuction(b, g), mLv, mD, mT, mS };
+      const v: BarStudy = { key: akey, va: valueArea(vols, 0.7, g), poc: pocRow(b.levels), dpoc: deltaPocRow(b), imbs, zones, imbSet: new Map(imbs.map((m) => [`${m.row}|${m.side}`, zones.some((z) => z.side === m.side && m.row >= z.from && m.row <= z.to)])), ua: uaExact ? unfinishedTick(b) : unfinishedAuction(b, g), mLv, mD, mT, mS };
       studyCache.current.set(b, v);
       return v;
     };
@@ -327,7 +345,6 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         ctx.fillText('candles only, trades from here →', x - 6, 6);
       }
     }
-    const zones: { x: number; side: 'buy' | 'sell'; from: number; to: number; bi: number }[] = [];
     for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
       const b = bars[i];
       const x = xOf(i);
@@ -350,6 +367,19 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       ctx.fillRect(cx - bodyW / 2, Math.min(yo, yc) - 1, bodyW, Math.max(2, Math.abs(yc - yo) + 2));
       const barCx = needBar ? barColorCtx(b, g) : null;
       const half = tw / 2;
+      // value area of the bar: a soft band behind the cells with a bracket on its left edge
+      if (showVA && L.candle < 0.97 && b.levels.size > 2 && isFinite(va.vah)) {
+        const y0 = Y(va.vah),
+          y1 = Y(va.val) + rowH;
+        ctx.globalAlpha = 1 - L.candle;
+        ctx.fillStyle = 'rgba(122,167,217,0.09)';
+        ctx.fillRect(tx, y0, tw, y1 - y0);
+        ctx.fillStyle = 'rgba(122,167,217,0.55)';
+        ctx.fillRect(tx - 2, y0, 1, y1 - y0);
+        ctx.fillRect(tx - 2, y0, 4, 1);
+        ctx.fillRect(tx - 2, y1 - 1, 4, 1);
+        ctx.globalAlpha = 1;
+      }
       if (L.candle < 0.97)
         for (const [r, l] of b.levels) {
           const y = Y(r);
@@ -367,7 +397,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             ctx.fillRect(tx, y + gap / 2, tw, rowH - gap);
           } else if (mode === 'profile') {
             ctx.globalAlpha = 1 - L.candle;
-            ctx.fillStyle = r === poc ? 'rgba(217,171,88,0.5)' : va && r <= va.vah && r >= va.val ? 'rgba(122,167,217,0.4)' : 'rgba(122,167,217,0.2)';
+            ctx.fillStyle = r === poc ? 'rgba(217,171,88,0.5)' : showVA && r <= va.vah && r >= va.val ? 'rgba(122,167,217,0.4)' : 'rgba(122,167,217,0.2)';
             ctx.fillRect(tx, y + gap, (maxLv ? tot / maxLv : 0) * tw, rowH - gap);
           } else {
             // histogram: bid volume to the left of the middle, ask volume to the right; denser rows are also more opaque
@@ -489,8 +519,6 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         }
         ctx.globalAlpha = 1;
       }
-      // stacked imbalances → zones extended to the right
-      for (const z of q.zones) zones.push({ x: tx, side: z.side, from: z.from, to: z.to + g - 1, bi: i });
       // DeepCharts auction gaps: one-sided runs of rows, extended until price comes back through them
       if (gapRun > 0)
         for (const z of auctionGaps(b, g, { minRun: gapRun, maxOpp: gapMax, minVol: 0 })) {
@@ -526,6 +554,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         ctx.fillStyle = C.acc2;
         ctx.font = `bold 9px ${MONO}`;
         ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         if (ua.high) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.h / g) * g) - 5);
         if (ua.low) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.l / g) * g) + rowH + 6);
         // extension lines until price trades beyond the unfinished extreme (DeepCharts)
@@ -539,28 +568,79 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
       // heuristic signals
       if (showSignals && b.closed && V.barW > 40) {
-        for (const sg of flowSignals(b, { group: g, absorbMult: 3, exhaustMax: 0, closeFrac: 0.3 })) {
+        for (const sg of flowSignals(b, { group: g, absorbMult: absMult, exhaustMax: 0, exhaustFrac: exhPct / 100, closeFrac: 0.3 })) {
           const y = Y(sg.row) + rowH / 2;
+          // price went on past that extreme in the next bar: the mark did not hold
+          const next = bars[i + 1];
+          const failed = sg.kind !== 'delta-divergence' && !!next && (sg.side === 'buy' ? next.h > b.h : next.l < b.l);
+          ctx.globalAlpha = failed ? 0.35 : 1;
           ctx.font = `bold 9px ${MONO}`;
           ctx.textAlign = 'right';
           ctx.fillStyle = sg.kind === 'absorption' ? C.hot.cyan : sg.kind === 'exhaustion' ? C.acc2 : C.vio;
           ctx.fillText(sg.kind === 'absorption' ? 'ABS' : sg.kind === 'exhaustion' ? 'EXH' : 'ΔDIV', x + V.barW - 3, sg.kind === 'delta-divergence' ? 9 : y);
         }
+        ctx.globalAlpha = 1;
       }
     }
     // zones
     // Imbalance-tracker zones: FRESH (solid) until a later bar trades through them, then TRIGGERED (dashed, stops there)
-    for (const z of zones) {
+    // (zones of every loaded bar, so that one from far back still reaches into view)
+    const zk = `${akey}|${zoneEnd}|${bars[0].t0}|${last.t0}|${bars.length}`;
+    if (zoneCache.current.key !== zk) {
+      const v: typeof zoneCache.current.v = [];
+      bars.forEach((b, i) => {
+        if (b.closed)
+          for (const z of study(b).zones) {
+            const t = zoneTrigger(bars, i, z.side, z.from, z.to + g - 1, zoneEnd === 'touch');
+            v.push({ side: z.side, from: z.from, to: z.to + g - 1, bar: b, end: t < 0 ? null : bars[t] });
+          }
+      });
+      zoneCache.current = { key: zk, v };
+    }
+    const at = new Map<FPBar, number>();
+    for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) at.set(bars[i], i);
+    const forming = last.closed ? [] : study(last).zones.map((z) => ({ side: z.side, from: z.from, to: z.to + g - 1, bar: last, end: null }));
+    for (const z of [...zoneCache.current.v, ...forming]) {
+      const bi = at.get(z.bar);
+      if (bi === undefined && z.bar.t0 > bars[Math.max(0, Math.min(lastIdx, bars.length - 1))].t0) continue; // right of the view
+      // the forming bar may be the one that ends it
+      const gone = z.end ?? (z.bar !== last && (z.side === 'buy' ? (zoneEnd === 'touch' ? last.l <= z.to : last.l < z.from) : zoneEnd === 'touch' ? last.h >= z.from : last.h > z.to) ? last : null);
+      if (gone && at.get(gone) === undefined && gone.t0 < bars[firstIdx].t0) continue; // left of the view
+      const zx = bi === undefined ? 0 : xOf(bi) + 8;
       const y0 = Y(Math.floor(z.to / g) * g),
         y1 = Y(z.from) + rowH;
-      const trig = zoneTrigger(bars, z.bi, z.side, z.from, z.to);
-      const xe = trig < 0 ? plotW : xOf(trig) + V.barW;
+      if (y1 < 0 || y0 > plotH) continue;
+      const trig = gone ? 1 : -1;
+      const ge = gone ? at.get(gone) : undefined;
+      const xe = ge === undefined ? plotW : xOf(ge) + V.barW;
       ctx.fillStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.09 : 0.03) : C.sellA(trig < 0 ? 0.09 : 0.03);
-      ctx.fillRect(z.x, y0, xe - z.x, y1 - y0);
+      ctx.fillRect(zx, y0, xe - zx, y1 - y0);
       ctx.strokeStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.6 : 0.3) : C.sellA(trig < 0 ? 0.6 : 0.3);
       ctx.setLineDash(trig < 0 ? [] : [3, 3]);
-      ctx.strokeRect(z.x + 0.5, y0 + 0.5, xe - z.x, y1 - y0 - 1);
+      ctx.strokeRect(zx + 0.5, y0 + 0.5, xe - zx, y1 - y0 - 1);
       ctx.setLineDash([]);
+    }
+    // ── price against CVD: higher high with a lower CVD high, lower low with a higher CVD low ──
+    const done = last.closed ? bars.length : bars.length - 1;
+    const dk = `${cvdDivN}|${bars[0].t0}|${last.t0}|${bars.length}`;
+    if (cvdDiv && divCache.current.key !== dk) divCache.current = { key: dk, v: cvdDivergences(bars.slice(0, done), { n: cvdDivN, maxGap: 80 }) };
+    const divs = cvdDiv ? divCache.current.v.filter((d) => d.i >= firstIdx && d.j <= lastIdx) : [];
+    ctx.font = `bold 9px ${MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const d of divs) {
+      const top = d.side === 'bearish';
+      const yAt = (pi: number) => Y(rowKey(pi)) + (top ? -3 : rowH + 3);
+      const x1 = xOf(d.i) + V.barW / 2;
+      ctx.strokeStyle = C.vio;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(xOf(d.j) + V.barW / 2, yAt(d.p0));
+      ctx.lineTo(x1, yAt(d.p1));
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = C.vio;
+      ctx.fillText(top ? 'CVD ▼' : 'CVD ▲', x1, yAt(d.p1) + (top ? -16 : 16));
     }
     // naked POCs
     if (showNaked) {
@@ -790,7 +870,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
       ctx.fillStyle = C.axisBg;
       ctx.fillRect(plotW, plotH, w - plotW, cvdH);
-      drawCvd(ctx, { x: 0, y: plotH, w: plotW, h: cvdH, axis: D.priceX }, cb, hv);
+      const cvdAt = (i: number, top: boolean) => (top ? bars[i].cvdH : bars[i].cvdL);
+      drawCvd(ctx, { x: 0, y: plotH, w: plotW, h: cvdH, axis: D.priceX }, cb, hv, cvdStyle, divs.map((d) => ({ x0: xOf(d.j) + V.barW / 2, x1: xOf(d.i) + V.barW / 2, v0: cvdAt(d.j, d.side === 'bearish'), v1: cvdAt(d.i, d.side === 'bearish'), col: C.vio })));
     }
 
     // ── pinned statistics (volume and delta unless more are chosen) ──
@@ -920,6 +1001,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           if (out.length) out.push(null);
           out.push({ k: 'Volume', v: fq(hb.vol) }, { k: 'Delta', v: `${sgn(hb.delta)}  ${hb.vol ? ((hb.delta / hb.vol) * 100).toFixed(0) : 0}%`, col: hb.delta >= 0 ? C.buy : C.sell }, { k: 'Max / min Δ', v: `${sgn(hb.maxDelta)} / ${sgn(hb.minDelta)}` }, { k: 'CVD', v: sgn(hb.cvd) }, { k: 'Trades', v: hb.trades.toLocaleString() });
           if (isFinite(q.poc)) out.push({ k: 'POC', v: hudPrice(q.poc, tick) });
+          if (q.ua.high || q.ua.low) out.push({ k: 'Unfinished', v: [q.ua.high && 'high', q.ua.low && 'low'].filter(Boolean).join(', '), col: C.acc2 });
+          const dv = divs.find((x) => x.i === hoverI);
+          if (dv) out.push({ k: 'CVD divergence', v: divText(dv), col: C.vio });
         } else {
           const c = hist[hist.length + hoverI];
           if (c) {
@@ -1075,6 +1159,11 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             </option>
           ))}
         </select>
+        {p.link > 0 && (
+          <button className={syncTf ? 'on' : 'ghost'} aria-pressed={syncTf} title="Bar size in step with the other panels of this link group that have this button on, in every window" onClick={() => setSyncTf(!syncTf)}>
+            sync
+          </button>
+        )}
         <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} title="Numbers inside the bars">
           <option value="bidask">Bid × Ask</option>
           <option value="delta">Delta</option>
@@ -1083,12 +1172,13 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           <option value="diag">Diagonal difference</option>
           <option value="dompct">Dominant side %</option>
           <option value="split">Split profile</option>
-          <option value="profile">Profile</option>
+          <option value="profile">Volume profile</option>
         </select>
         <Check v={showProf} set={setShowProf} label="Profile" title="Session volume profile since 00:00 UTC, behind the bars on the left (from one-minute candles: approximate)" />
         <Check v={showVwap} set={setShowVwap} label="VWAP" title="Session VWAP with one and two standard deviations (from one-minute candles)" />
         <Check v={showHeat} set={setShowHeat} label="Heatmap" title="Resting liquidity behind the bars, since Veltrix connected" />
         <Check v={showCvd} set={setShowCvd} label="CVD" title="Cumulative volume delta below the bars" />
+        {showCvd && <Seg value={cvdStyle} options={['candles', 'line']} labels={{ candles: 'Candles', line: 'Line' }} onChange={setCvdStyle} label="CVD style" />}
         <Check v={showDom} set={setShowDom} label="DOM" title="Order book and recent trades on the price axis" />
         <Check v={tradeOn} set={setTradeOn} label="Trade" title="Simulated trading: click the bids or asks to place an order there, drag order lines to move them" />
       </Tools>
@@ -1136,6 +1226,14 @@ export default function FootprintPanel({ p, update }: PanelProps) {
               Stacked from <Num value={stackN} min={2} max={10} w={42} onChange={setStackN} />
             </label>
             <Check v={diag} set={setDiag} label="Diagonal" title="Diagonal (ask[p] vs bid[p−1]) instead of horizontal comparison" />
+            <Check v={imbZero} set={setImbZero} label="Count empty sides" title="Nothing traded on the opposite side also counts (set a minimum volume with it)" />
+            <label title="When a zone of stacked imbalances ends">
+              Zones end{' '}
+              <select value={zoneEnd} onChange={(e) => setZoneEnd(e.target.value as typeof zoneEnd)}>
+                <option value="through">when price trades through</option>
+                <option value="touch">at the first touch</option>
+              </select>
+            </label>
           </SetGroup>
           <SetGroup title="Location">
             <Check v={showLevels} set={setShowLevels} label="Key levels" title="Session POC, value area and open; yesterday's high and low" />
@@ -1144,7 +1242,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             <label title="Dynamic POC: POC of the last N bars with ±0.10/0.25/0.50% envelopes (0 = off)">
               Dynamic POC, bars <Num value={dynN} min={0} max={500} w={46} onChange={setDynN} />
             </label>
-            <Check v={showVA} set={setShowVA} label="Value area in profile bars" />
+            <Check v={showVA} set={setShowVA} label="Value area of each bar" title="The rows around the POC that hold 70 % of the bar's volume" />
             <label title="Seconds of trades in the column next to the asks">
               Recent trades <Num value={recS} min={1} max={3600} w={50} onChange={setRecS} /> s
             </label>
@@ -1153,8 +1251,32 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             <Check v={showBub} set={setShowBub} label="Big-trade bubbles" title="Zoomed out: the largest 0.1 % of trades of the last hour, radius by size" />
             <Check v={fpBig} set={setFpBig} label="Bubbles at fixed sizes" title="MotiveWave Big Trades at every zoom (merged within 250 ms, circles by size tier)" />
             {fpBig && <input value={fpBigTiers} onChange={(e) => setFpBigTiers(e.target.value)} style={{ width: 110 }} title="size tiers (base units, ascending)" />}
-            <Check v={showSignals} set={setShowSignals} label="Absorption and exhaustion" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence. Heuristics." />
-            <Check v={uaLines} set={setUaLines} label="Unfinished auctions" title="Mark unfinished highs and lows and extend them until price trades beyond" />
+            <Check v={showSignals} set={setShowSignals} label="Absorption and exhaustion" title="ABS: heavy selling at the low (or buying at the high) and the bar closes away from it. EXH: buying at the high (or selling at the low) dries up over the last three rows. ΔDIV: the bar's direction against its delta. Faded: the next bar went past that extreme anyway. Heuristics." />
+            {showSignals && (
+              <>
+                <label title="Absorption: volume at the extreme, as a multiple of an average row">
+                  Absorption ≥ <Num value={absMult} min={1} step={0.5} w={46} onChange={setAbsMult} />×
+                </label>
+                <label title="Exhaustion: volume at the extreme, as a share of an average row (0 = off)">
+                  Exhaustion ≤ <Num value={exhPct} min={0} max={100} w={46} onChange={setExhPct} /> %
+                </label>
+              </>
+            )}
+            <Check v={uaLines} set={setUaLines} label="Unfinished auctions" title="Both bid and ask volume at a bar's high or low: marked, and extended until price trades beyond" />
+            {uaLines && <Check v={uaExact} set={setUaExact} label="at the exact tick" title="Off: anywhere in the highest or lowest row" />}
+            <Check v={cvdDiv} set={setCvdDiv} label="CVD divergences" title="Price makes a higher swing high with a lower CVD high, or a lower swing low with a higher CVD low" />
+            {cvdDiv && (
+              <>
+                <label title="A swing: higher (lower) than this many bars on either side. The mark appears that many bars later.">
+                  Swing <Num value={cvdDivN} min={1} max={20} w={42} onChange={setCvdDivN} /> bars
+                </label>
+                {barType === 'time' && frameOf(barVal) && !symbol.startsWith('REPLAY:') && (
+                  <button className="ghost" title="An alert whenever a CVD divergence appears on these bars" onClick={() => useAlerts.getState().add({ symbol, kind: 'cvd-div', value: cvdDivN, interval: frameOf(barVal)!, repeat: true, sound: true })}>
+                    Alert me
+                  </button>
+                )}
+              </>
+            )}
             <Check v={showDpoc} set={setShowDpoc} label="Delta POC" title="Row with the largest |ask − bid| (dashed)" />
             <Check v={showStops} set={setShowStops} label="Stop runs" title="Stop Spotter (heuristic): every enabled rule must pass and the bar body must agree with delta; 0 disables a rule" />
             <Check v={showRej} set={setShowRej} label="Imbalance rejections" title="Heuristic: diagonal imbalance against the move within 1 row of a 10-bar extreme" />
@@ -1211,6 +1333,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             <Check v={showTable} set={setShowTable} label="Text table" title="Show the latest bar as an accessible data table (bid × ask per price)" />
             <button className="ghost" onClick={() => setStatIds(FP_PINNED)}>
               Only volume and delta
+            </button>
+            <button className="ghost" title="Delta, max and min delta, delta %, volume, trades" onClick={() => setStatIds(FP_DELTA_TABLE)}>
+              Delta table
             </button>
             <button className="ghost" onClick={() => setStatIds(FP_STATS_DEFAULT)}>
               Full set
