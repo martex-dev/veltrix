@@ -4,6 +4,11 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 1.0.1 (2026-12-08): Small corrections
+
+- The search button shows the Windows shortcut, Ctrl K
+- Every release is installed and started on a clean Windows before it is published
+
 ## 1.0.0 (2026-12-08): Installer and automatic updates
 
 - Current Electron, and the tools to build an installer
