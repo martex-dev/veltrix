@@ -5,6 +5,9 @@ import { C, MONO, SANS, axisLabel, clear, fmtTimeTick, hline, timeTicks, ticks, 
 import { buildPalette, type PaletteName } from '../../engines/heatmap';
 import { TradeBubbles } from '../../engines/tradeBubbles';
 import { HeatRaster } from '../../engines/heatRaster';
+import { AnchoredVwap, changeCorrelation, midSeries, pocOf, regionEvents, type RegionEvent } from '../../engines/heatTools';
+import { useAlerts } from '../../alerts/alerts';
+import { askText } from '../components/askText';
 import { bigTrades } from '../../engines/tape';
 import { absorptionMarks, sweepMarks, autoThreshold, liquidityChanges, maxLiquidityLevels, outsideLiquidity, type LiquidityChange } from '../../engines/bookmapAddons';
 import { fmtPrice, fmtSize, fmtTime } from '../../core/format';
@@ -22,6 +25,24 @@ const AXIS_W = 66;
 const COB_W = 70;
 const VOL_H = 46;
 const TIME_H = 18;
+const AVW_COLORS = ['#f5b544', '#a78bfa', '#4fc3f7', '#ff8fb1', '#9ccc65', '#ffd166'];
+/** a price level or note placed on the heatmap */
+interface Level {
+  id: string;
+  sym: string;
+  price: number;
+  text: string;
+  alertId?: string;
+}
+/** an anchored VWAP line: at a fixed time, or at the start of each UTC day */
+interface Anchor {
+  id: string;
+  sym: string;
+  t: number | 'day';
+  name: string;
+}
+const rid = () => Math.random().toString(36).slice(2, 8);
+const dayStart = (t: number) => Math.floor(t / 86_400_000) * 86_400_000;
 
 export default function HeatmapPanel({ p, update }: PanelProps) {
   const symbol = useSymbol(p);
@@ -61,6 +82,30 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const [tiPct, setTiPct] = useSetting(st, update, 'tiPct', 99);
   const lmCache = useRef<{ at: number; key: string; data: LiquidityChange[] }>({ at: 0, key: '', data: [] });
   const thrCache = useRef<{ at: number; key: string; abs: number; sw: number }>({ at: 0, key: '', abs: NaN, sw: NaN });
+  // Bookmap colour and depth settings: absolute / lower cut-off, vertical smoothing, depth levels, aggregated depth
+  const [cutAbs, setCutAbs] = useSetting(st, update, 'cutAbs', 0);
+  const [cutLow, setCutLow] = useSetting(st, update, 'cutLow', 0);
+  const [smooth, setSmooth] = useSetting(st, update, 'smooth', 0);
+  const [levelsN, setLevelsN] = useSetting(st, update, 'levelsN', 0);
+  const [aggDepth, setAggDepth] = useSetting(st, update, 'aggDepth', false);
+  const [more, setMore] = useState(false);
+  // anchored VWAP lines, POC of the visible range, levels/notes, second instrument
+  const [anchors, setAnchors] = useSetting<Anchor[]>(st, update, 'anchors', []);
+  const [avwSd, setAvwSd] = useSetting(st, update, 'avwSd', 1);
+  const [pocOn, setPocOn] = useSetting(st, update, 'pocOn', false);
+  const [marks, setMarks] = useSetting<Level[]>(st, update, 'marks', []);
+  const [over, setOver] = useSetting(st, update, 'over', '');
+  const [overMode, setOverMode] = useSetting<'fit' | 'pct'>(st, update, 'overMode', 'fit');
+  const { s: so, err: overErr } = useSession(over || null);
+  const avw = useRef(new Map<string, AnchoredVwap>());
+  const pocCache = useRef({ at: 0, key: '', v: NaN });
+  const corr = useRef({ at: 0, key: '', r: NaN, n: 0 });
+  const geo = useRef<{ t0: number; plotW: number; plotH: number; piTop: number; ppt: number } | null>(null);
+  // Bookmap events list: drag a box, list what happened inside it
+  const [inspect, setInspect] = useState(false);
+  const box = useRef<null | { x0: number; y0: number; x1: number; y1: number }>(null);
+  const [evs, setEvs] = useState<{ events: RegionEvent[]; truncated: boolean; title: string } | null>(null);
+  const [menu, setMenu] = useState<null | { x: number; y: number; t: number; price: number; near?: Level }>(null);
   const [showEvents, setShowEvents] = useSetting(st, update, 'events', true);
   const [span, setSpan] = useSetting(st, update, 'span', 5 * 60_000);
   const [cluster, setCluster] = useSetting<'smart' | 'price' | 'none' | 'big'>(st, update, 'cluster', 'smart');
@@ -84,7 +129,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   const poke = useRaf(
     () => draw(),
     () => {
-      const v = (s?.version ?? 0) + (s?.heat.version ?? 0);
+      const v = (s?.version ?? 0) + (s?.heat.version ?? 0) + (over ? (so?.heat.version ?? 0) : 0);
       if (v !== lastV) {
         lastV = v;
         return true;
@@ -138,9 +183,13 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     const i0 = Math.max(0, hm.lowerBound(t0) - 1),
       i1 = hm.lowerBound(t1);
     const P = pic.current;
-    P.raster.update({ hm, W: IW, H: IH, k: (plotW * dpr) / span, t0, piTop, ppt: V.ppt * dpr, depthLast, now });
+    P.raster.update({ hm, W: IW, H: IH, k: (plotW * dpr) / span, t0, piTop, ppt: V.ppt * dpr, depthLast, now, levels: levelsN, cumulative: aggDepth });
+    geo.current = { t0, plotW, plotH, piTop, ppt: V.ppt };
     // colour only when the raster or a colour setting changed
-    const picKey = `${P.raster.version}|${cut}|${gamma}|${palette}`;
+    // smoothing 'auto' (−1): rows thinner than a few pixels are averaged over more neighbours
+    const rowPx = bt * V.ppt * dpr;
+    const smoothPx = smooth < 0 ? (rowPx < 1.5 ? 3 : rowPx < 3 ? 2 : rowPx < 6 ? 1 : 0) : smooth;
+    const picKey = `${P.raster.version}|${cut}|${gamma}|${palette}|${cutAbs}|${cutLow}|${smoothPx}`;
     if (!P.cv) P.cv = document.createElement('canvas');
     const octx = P.cv.getContext('2d', { alpha: false })!;
     if (!P.im || P.cv.width !== IW || P.cv.height !== IH) {
@@ -159,7 +208,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         P.gkey = gkey;
       }
       // adaptive upper cut-off from the visible distribution
-      P.raster.colour(new Uint32Array(P.im.data.buffer), P.raster.cutoff(cut), P.glut, lut[0]);
+      P.raster.colour(new Uint32Array(P.im.data.buffer), cutAbs > 0 ? cutAbs : P.raster.cutoff(cut), P.glut, lut[0], cutLow > 0 ? P.raster.cutoff(cutLow) : 0, smoothPx);
       octx.putImageData(P.im, 0, 0);
     }
     ctx.imageSmoothingEnabled = false;
@@ -171,6 +220,9 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.save();
       ctx.fillStyle = '#0a0d12';
       ctx.fillRect(0, 0, xNo, plotH);
+      ctx.beginPath();
+      ctx.rect(0, 0, xNo, plotH);
+      ctx.clip();
       ctx.strokeStyle = '#151b24';
       for (let k = -plotH; k < xNo; k += 10) {
         ctx.beginPath();
@@ -509,6 +561,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         ctx.fillRect(xSl(k), vy + VOL_H - 4 - hh, colPx - 0.5, hh - hb);
       }
 
+    drawTools(ctx, { t0, t1, plotW, plotH, tick, now, X, Y, PI });
+
     // flow events (observed + heuristic) markers
     if (showEvents) {
       ctx.font = `9px ${MONO}`;
@@ -704,6 +758,175 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     }
   }
 
+  /** anchored VWAPs, POC, levels, the second instrument and the selection box */
+  function drawTools(ctx: CanvasRenderingContext2D, g: { t0: number; t1: number; plotW: number; plotH: number; tick: number; now: number; X: (t: number) => number; Y: (pi: number) => number; PI: (y: number) => number }) {
+    if (!s) return;
+    const { t0, t1, plotW, plotH, tick, now, X, Y } = g;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, plotH);
+    ctx.clip();
+    ctx.font = `9px ${MONO}`;
+    ctx.textBaseline = 'bottom';
+    // anchored VWAPs
+    anchors.filter((a) => a.sym === symbol).forEach((a, n) => {
+      const key = a.id;
+      let eng = avw.current.get(key);
+      if (!eng) avw.current.set(key, (eng = new AnchoredVwap()));
+      const at = a.t === 'day' ? dayStart(now) : a.t;
+      const pts = eng.update(s.store, at);
+      if (!pts.length) return;
+      // first point in view (points are in time order)
+      let i0 = 0,
+        hi = pts.length;
+      while (i0 < hi) {
+        const m = (i0 + hi) >> 1;
+        if (pts[m].t < t0) i0 = m + 1;
+        else hi = m;
+      }
+      i0 = Math.max(0, i0 - 1);
+      const step = Math.max(1, Math.floor((pts.length - i0) / (plotW * 1.5)));
+      const col = AVW_COLORS[n % AVW_COLORS.length];
+      for (const k of avwSd > 0 ? [0, avwSd, -avwSd] : [0]) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = k ? 0.5 : 1;
+        ctx.setLineDash(k ? [3, 3] : []);
+        ctx.lineWidth = k ? 1 : 1.5;
+        ctx.beginPath();
+        let x = 0;
+        for (let i = i0; i < pts.length; i += step) {
+          const q = pts[i];
+          if (q.t > t1) break;
+          x = X(q.t);
+          const y = Y((q.vwap + k * q.sd) / tick);
+          if (i === i0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        const q = pts[pts.length - 1];
+        if (q.t <= t1) {
+          const y = Y((q.vwap + k * q.sd) / tick);
+          ctx.lineTo(Math.min(plotW, X(now)), y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+      const q = pts[pts.length - 1];
+      ctx.fillStyle = col;
+      ctx.textAlign = 'right';
+      const late = eng.from - at > 60_000;
+      ctx.fillText(`${a.name} ${fmtPrice(q.vwap, tick)}${late ? ` (trades from ${fmtTime(eng.from)})` : ''}`, plotW - 4, Y(q.vwap / tick) - 2);
+    });
+    // point of control of the visible range
+    if (pocOn) {
+      const pc = pocCache.current;
+      const key = `${s.id}|${Math.round(t0 / 2000)}|${Math.round(t1 / 2000)}`;
+      if (pc.key !== key || now - pc.at > 2000) pocCache.current = { at: now, key, v: pocOf(s.store, t0, t1, tick * Math.max(1, Math.round(4 / geo.current!.ppt))) };
+      const v = pocCache.current.v;
+      if (isFinite(v)) {
+        hline(ctx, Y(v / tick), 0, plotW, 'rgba(255,255,255,0.75)', [6, 4]);
+        ctx.fillStyle = '#fff';
+        ctx.textAlign = 'left';
+        ctx.fillText(`POC (view) ${fmtPrice(v, tick)}`, 6, Y(v / tick) - 2);
+      }
+    }
+    // levels and notes
+    for (const m of marks) {
+      if (m.sym !== symbol) continue;
+      const y = Y(m.price / tick);
+      if (y < -10 || y > plotH + 10) continue;
+      hline(ctx, y, 0, plotW, '#e8b4ff', [1, 0]);
+      ctx.fillStyle = '#e8b4ff';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${m.alertId ? '⏰ ' : ''}${m.text || fmtPrice(m.price, tick)}`, 6, y - 2);
+    }
+    // second instrument
+    if (over && so && so.id === over) {
+      const stepMs = Math.max(1000, ((t1 - t0) / plotW) * 2);
+      const b = midSeries(so.heat, so.inst.tickSize, t0, t1, stepMs);
+      if (b.t.length > 1) {
+        const a = midSeries(s.heat, tick, t0, t1, stepMs);
+        let y: (p: number) => number;
+        if (overMode === 'pct' && a.t.length) {
+          // same percentage scale, both starting at the first moment they share
+          const st = Math.max(a.t[0], b.t[0]);
+          const ra = a.p[a.t.findIndex((t) => t >= st)],
+            rb = b.p[b.t.findIndex((t) => t >= st)];
+          y = (p) => Y(((p / rb) * ra) / tick);
+        } else {
+          const lo = Math.min(...b.p),
+            hi = Math.max(...b.p);
+          y = (p) => plotH * 0.9 - ((p - lo) / (hi - lo || 1)) * plotH * 0.8;
+        }
+        ctx.strokeStyle = '#ff5cf0';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        b.t.forEach((t, i) => (i ? ctx.lineTo(X(t), y(b.p[i])) : ctx.moveTo(X(t), y(b.p[i]))));
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        const cc = corr.current;
+        const key = `${s.id}|${so.id}|${t1 - t0}`;
+        if (cc.key !== key || now - cc.at > 2000) corr.current = { at: now, key, ...changeCorrelation(midSeries(s.heat, tick, t0, t1, 1000), midSeries(so.heat, so.inst.tickSize, t0, t1, 1000), 1000) };
+        ctx.fillStyle = '#ff5cf0';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${over} ${fmtPrice(b.p[b.p.length - 1], so.inst.tickSize)} · correlation of 1 s changes in view ${isFinite(corr.current.r) ? corr.current.r.toFixed(2) : '—'} (n ${corr.current.n})`, 6, 30);
+      }
+    }
+    const bx = box.current;
+    if (bx) {
+      ctx.strokeStyle = '#fff';
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
+      ctx.strokeRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
+    }
+    ctx.restore();
+  }
+
+  const at = (x: number, y: number) => {
+    const g = geo.current;
+    if (!g || !s || x > g.plotW || y > g.plotH) return null;
+    return { t: g.t0 + (x / g.plotW) * span, pi: g.piTop - y / g.ppt };
+  };
+  const listEvents = () => {
+    const b = box.current;
+    box.current = null;
+    if (!b || !s || Math.abs(b.x1 - b.x0) < 3 || Math.abs(b.y1 - b.y0) < 3) return;
+    const g = geo.current!;
+    const a = at(Math.max(0, Math.min(b.x0, b.x1)), Math.max(0, Math.min(b.y0, b.y1))),
+      c = at(Math.min(g.plotW, Math.max(b.x0, b.x1)), Math.min(g.plotH, Math.max(b.y0, b.y1)));
+    if (!a || !c) return;
+    const tick = s.inst.tickSize;
+    const r = regionEvents(s.store, s.heat, tick, a.t, c.t, Math.floor(c.pi), Math.ceil(a.pi));
+    setEvs({ ...r, title: `${fmtTime(a.t, true)} – ${fmtTime(c.t, true)} · ${fmtPrice(c.pi * tick, tick)} – ${fmtPrice(a.pi * tick, tick)}` });
+  };
+  const addLevel = async (m: { price: number }, ask: boolean) => {
+    const text = ask ? await askText('Note at this price') : '';
+    if (ask && !text) return;
+    setMarks([...marks, { id: rid(), sym: symbol, price: m.price, text: text ?? '' }]);
+  };
+  const addAlert = (m: { price: number }) => {
+    const before = new Set(useAlerts.getState().rules.map((r) => r.id));
+    useAlerts.getState().add({ symbol, kind: 'line-cross', value: m.price, line: { kind: 'hline', t1: Date.now(), p1: m.price }, note: 'heatmap level', repeat: true, sound: true });
+    const id = useAlerts.getState().rules.find((r) => !before.has(r.id))?.id;
+    setMarks([...marks, { id: rid(), sym: symbol, price: m.price, text: '', alertId: id }]);
+  };
+  const dropLevel = (m: Level) => {
+    if (m.alertId) useAlerts.getState().remove(m.alertId);
+    setMarks(marks.filter((x) => x.id !== m.id));
+  };
+  const addAnchor = (t: number | 'day', name: string) => setAnchors([...anchors, { id: rid(), sym: symbol, t, name }]);
+  const onMenu = (e: React.MouseEvent) => {
+    const a = at(e.nativeEvent.offsetX, e.nativeEvent.offsetY);
+    e.preventDefault();
+    if (!a || !s) return;
+    const tick = s.inst.tickSize,
+      price = Math.round(a.pi) * tick;
+    const near = marks.filter((m) => m.sym === symbol).map((m) => [Math.abs(m.price / tick - a.pi) * geo.current!.ppt, m] as const).filter(([d]) => d < 8).sort((x, y) => x[0] - y[0])[0]?.[1];
+    setMenu({ x: e.clientX, y: e.clientY, t: a.t, price, near });
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     const V = view.current;
     const ci = canvas.get();
@@ -719,13 +942,22 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     const V = view.current;
     const ci = canvas.get();
     if (!ci) return;
+    if (e.button !== 0) return;
     const plotW = ci.w - AXIS_W - (showCob ? COB_W : 0);
+    if (inspect && at(e.nativeEvent.offsetX, e.nativeEvent.offsetY)) {
+      box.current = { x0: e.nativeEvent.offsetX, y0: e.nativeEvent.offsetY, x1: e.nativeEvent.offsetX, y1: e.nativeEvent.offsetY };
+      return;
+    }
     V.drag = { x: e.clientX, y: e.clientY, end: V.end, center: V.center, mode: e.nativeEvent.offsetX > plotW ? 'price' : 'pan' };
   };
   const onMove = (e: React.MouseEvent) => {
     mouse.current = { x: e.nativeEvent.offsetX, y: e.nativeEvent.offsetY };
     const V = view.current;
     const ci = canvas.get();
+    if (box.current) {
+      box.current.x1 = e.nativeEvent.offsetX;
+      box.current.y1 = e.nativeEvent.offsetY;
+    }
     if (V.drag && ci) {
       const dx = e.clientX - V.drag.x,
         dy = e.clientY - V.drag.y;
@@ -742,6 +974,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
   };
   const onUp = () => {
     view.current.drag = null;
+    if (box.current) {
+      listEvents();
+      poke();
+    }
   };
 
   const kind = s?.kind === 'replay' ? 'replay' : 'live';
@@ -855,6 +1091,10 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
  <Check v={depthLast} set={setDepthLast} label="last" title="Show the last sampled size per pixel column instead of the maximum (Sierra Market Depth Historical Graph 'use last quantity')" />
         {showCob && <Check v={cobCum} set={setCobCum} label="cum" title="Cumulative depth: running total of resting size from the best bid/ask outward, with in-view totals and bid share" />}
         <Check v={showEvents} set={setShowEvents} label="events" title="Sweeps ▲▼, iceberg ◇ (heuristic), pulled liquidity ✕, large known order hit ◆ (Coinbase MBO), stop run » (heuristic)" />
+        <Check v={inspect} set={setInspect} label="inspect" title="Bookmap events list: drag a box on the heatmap to list every trade and resting-size change inside it" />
+        <button className={more ? 'on' : ''} onClick={() => setMore(!more)} title="Colour and depth settings, anchored VWAP, point of control, second instrument">
+          lines & colours…
+        </button>
         <span className="grow" />
         <button
           className={view.current.follow ? 'on' : ''}
@@ -868,12 +1108,134 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
           ⟳ follow
         </button>
       </div>
-      <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
+      {more && (
+        <div className="ptools">
+          <label title="Sizes at or above this many units get the hottest colour (0 = use the percentile)">
+            cut at size <Num value={cutAbs} step={1} min={0} w={56} onChange={setCutAbs} />
+          </label>
+          <label title="Hide sizes below this percentile of what is on screen (0.5 = the smaller half)">
+            hide below <Num value={cutLow} step={0.05} min={0} max={0.99} w={48} onChange={setCutLow} />
+          </label>
+          <label title="Vertical smoothing of the picture only; tooltips keep the exact sizes">
+            smooth{' '}
+            <select value={smooth} onChange={(e) => setSmooth(+e.target.value)}>
+              <option value={0}>none</option>
+              <option value={-1}>auto</option>
+              {[1, 2, 3, 5, 8].map((n) => (
+                <option key={n} value={n}>
+                  ±{n} px
+                </option>
+              ))}
+            </select>
+          </label>
+          <label title="Show only this many price rows on each side of the touch (0 = all)">
+            depth rows <Num value={levelsN} min={0} max={5000} w={50} onChange={setLevelsN} />
+          </label>
+          <Check v={aggDepth} set={setAggDepth} label="added-up depth" title="Bookmap aggregated market depth: each row shows the total resting size from the best price out to it" />
+          <span className="sep" />
+          <Check v={pocOn} set={setPocOn} label="POC" title="Price with the most traded volume in the visible time range" />
+          <button onClick={() => addAnchor('day', 'VWAP day')}>+ VWAP day</button>
+          <button onClick={() => addAnchor(Date.now(), `VWAP ${fmtTime(Date.now())}`)}>+ VWAP now</button>
+          <label title="Band around each anchored VWAP, in volume-weighted standard deviations (0 = none)">
+            ±σ <Num value={avwSd} step={0.5} min={0} max={5} w={40} onChange={setAvwSd} />
+          </label>
+          {anchors.filter((a) => a.sym === symbol).map((a, n) => (
+            <span key={a.id} className="mono" style={{ color: AVW_COLORS[n % AVW_COLORS.length] }}>
+              <span
+                style={{ cursor: 'pointer' }}
+                title="Click to rename"
+                onClick={async () => {
+                  const name = await askText('Name of this line', a.name);
+                  if (name) setAnchors(anchors.map((x) => (x.id === a.id ? { ...x, name } : x)));
+                }}
+              >
+                {a.name}
+              </span>
+              {a.t !== 'day' && (
+                <input
+                  type="datetime-local"
+                  step={1}
+                  title="Anchor time"
+                  value={localInput(a.t)}
+                  onChange={(e) => isFinite(+new Date(e.target.value)) && setAnchors(anchors.map((x) => (x.id === a.id ? { ...x, t: +new Date(e.target.value) } : x)))}
+                />
+              )}
+              <button className="ghost" aria-label={`Remove ${a.name}`} onClick={() => (avw.current.delete(a.id), setAnchors(anchors.filter((x) => x.id !== a.id)))}>
+                ×
+              </button>
+            </span>
+          ))}
+          <span className="sep" />
+          <label title="Bookmap Correlation Tracker: the mid price of a second instrument over this one (recorded while this is on)">
+            overlay <SymbolPicker value={over} onChange={setOver} />
+          </label>
+          {over && (
+            <>
+              <select value={overMode} onChange={(e) => setOverMode(e.target.value as 'fit' | 'pct')}>
+                <option value="fit">fit to height</option>
+                <option value="pct">same % scale</option>
+              </select>
+              <button className="ghost" aria-label="Remove overlay" onClick={() => setOver('')}>
+                ×
+              </button>
+              {overErr && <span className="warn-t">{overErr}</span>}
+            </>
+          )}
+        </div>
+      )}
+      <div className="canvas-host" onContextMenu={onMenu} onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={() => ((mouse.current = null), onUp(), linkG && setCross(linkG, null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
         <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label={`Liquidity heatmap of ${symbol}${showTable ? ' — data table below' : " — enable 'table' for a text version"}`} />
         {hover && <div className="legend">{hover}</div>}
         {err && <div className="overlay-msg err">{err}</div>}
         {!s && !err && <div className="overlay-msg">Connecting…</div>}
       </div>
+      {evs && (
+        <div style={{ maxHeight: 180, overflow: 'auto', flex: 'none' }}>
+          <div className="ptools">
+            <b>{evs.events.length} events</b> <span className="dim mono">{evs.title}</span>
+            {evs.truncated && <span className="warn-t">list cut off — draw a smaller box</span>}
+            <span className="dim">trades exact; resting-size changes between book samples ({s?.heat.opts.intervalMs} ms)</span>
+            <span className="grow" />
+            <button className="ghost" aria-label="Close the events list" onClick={() => setEvs(null)}>
+              ×
+            </button>
+          </div>
+          <table className="t">
+            <thead>
+              <tr>
+                {['Time', 'Event', 'Side', 'Price', 'Size', 'Change'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {evs.events.slice(0, 500).map((e, i) => (
+                <tr key={i}>
+                  <td>{fmtTime(e.t, true)}</td>
+                  <td>{e.kind === 'trade' ? 'trade' : 'resting'}</td>
+                  <td className={e.side === 'buy' || e.side === 'bid' ? 'buy-t' : 'sell-t'}>{e.side}</td>
+                  <td>{fmtPrice(e.price, s?.inst.tickSize ?? 0.01)}</td>
+                  <td>{fmtSize(e.size)}</td>
+                  <td>{e.change === undefined ? '' : `${e.change >= 0 ? '+' : '−'}${fmtSize(Math.abs(e.change))}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {evs.events.length > 500 && <div className="pad dim">first 500 of {evs.events.length} shown</div>}
+        </div>
+      )}
+      {menu && (
+        <>
+          <div style={{ position: 'fixed', inset: 0, zIndex: 110 }} onClick={() => setMenu(null)} onContextMenu={(e) => (e.preventDefault(), setMenu(null))} />
+          <div className="menu" style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 200) }} onClick={() => setMenu(null)}>
+            <div className="mi" onClick={() => addLevel(menu, false)}>Level at {fmtPrice(menu.price, s?.inst.tickSize ?? 0.01)}</div>
+            <div className="mi" onClick={() => addLevel(menu, true)}>Note at this price…</div>
+            <div className="mi" onClick={() => addAlert(menu)}>Alert when price crosses</div>
+            <div className="mi" onClick={() => addAnchor(menu.t, `VWAP ${fmtTime(menu.t)}`)}>VWAP from {fmtTime(menu.t)}</div>
+            {menu.near && <div className="mi" onClick={() => dropLevel(menu.near!)}>Remove {menu.near.text || 'this level'}</div>}
+          </div>
+        </>
+      )}
       {showTable && s && s.heat.length > 0 && (() => {
         // one row per 10 s over the last 5 minutes: best bid/ask and resting depth within ±0.25 %
         const tick = s.inst.tickSize;
@@ -892,6 +1254,12 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       })()}
     </>
   );
+}
+
+/** value for a datetime-local input, local time */
+function localInput(t: number) {
+  const d = new Date(t);
+  return new Date(t - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
 function fmtSizeShort(v: number) {
