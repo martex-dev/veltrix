@@ -9,12 +9,15 @@
  */
 import type { TradeStore } from './tradeStore';
 
-export type BarType = 'time' | 'tick' | 'volume' | 'range' | 'renko' | 'delta' | 'reversal';
+export type BarType = 'time' | 'tick' | 'volume' | 'range' | 'rangemet' | 'renko' | 'flexrenko' | 'alignedrenko' | 'delta' | 'reversal' | 'pricechange';
 
 export interface BarSpec {
   type: BarType;
-  /** time: ms · tick: trades · volume: base qty · range/renko/reversal: ticks · delta: |delta| */
+  /** time: ms · tick: trades · volume: base qty · range/renko/reversal: ticks · delta: |delta| · pricechange: changes */
   value: number;
+  /** flexrenko: trend / reversal offset in ticks (0 ≤ offset < value) */
+  trendOff?: number;
+  revOff?: number;
 }
 
 export interface FPLevel {
@@ -55,11 +58,33 @@ export class FPBar {
   closed = false;
   /** cumulative delta at bar close (session/all, set by engine) */
   cvd = 0;
-  /** renko/reversal bars: brick direction */
+  /** renko bars: brick direction */
   dir = 0;
+  /** renko bars: nominal open and close of the finished brick (NaN otherwise) */
+  bo = NaN;
+  bc = NaN;
+  /** the bar has reached its target: the next trade opens a new one */
+  done = false;
+  /** price changes inside the bar (trades at another price than the trade before) */
+  changes = 0;
+  /** volume traded on up ticks / down ticks (an unchanged price keeps the previous direction) */
+  up = 0;
+  down = 0;
+  /** extremes of the cumulative delta during the bar */
+  cvdH = -Infinity;
+  cvdL = Infinity;
+  /** cumulative (trades at ask − trades at bid) and cumulative (up − down volume) at the close */
+  cvdT = 0;
+  cvdUD = 0;
+  /** when the bar's high / low last traded, and when its delta extremes were reached */
+  highT: number;
+  lowT: number;
+  maxDeltaT: number;
+  minDeltaT: number;
 
   constructor(ts: number, pi: number) {
     this.t0 = this.t1 = ts;
+    this.highT = this.lowT = this.maxDeltaT = this.minDeltaT = ts;
     this.o = this.h = this.l = this.c = pi;
   }
 
@@ -84,6 +109,8 @@ export class FPBar {
     this.cotLow += sd;
     if (pi > this.h) this.h = pi;
     if (pi < this.l) this.l = pi;
+    if (pi === this.h) this.highT = ts;
+    if (pi === this.l) this.lowT = ts;
     this.c = pi;
     this.vol += size;
     this.trades++;
@@ -110,8 +137,8 @@ export class FPBar {
       }
     }
     const d = this.buy - this.sell;
-    if (d > this.maxDelta) this.maxDelta = d;
-    if (d < this.minDelta) this.minDelta = d;
+    if (d > this.maxDelta) ((this.maxDelta = d), (this.maxDeltaT = ts));
+    if (d < this.minDelta) ((this.minDelta = d), (this.minDeltaT = ts));
   }
 }
 
@@ -134,6 +161,12 @@ export class FootprintEngine {
   version = 0;
   private cvd = 0;
   private cvdPeriod = -1;
+  private cvdT = 0;
+  private cvdUD = 0;
+  private lastPi = NaN;
+  private tickDir = 0;
+  /** renko: nominal open of the running brick if the trend goes on / turns, and the trend */
+  private rk: { dir: number; trend: number; rev: number } | null = null;
 
   constructor(o: FootprintOptions) {
     this.opts = { maxBars: 2000, minSize: 0, maxSize: 0, cvdResetMs: 0, ...o };
@@ -160,6 +193,53 @@ export class FootprintEngine {
     b.pb = null; // pullback column only exists for the developing bar
   }
 
+  /*
+   * Renko (Sierra rules): a trend brick completes `value` ticks beyond its nominal open — the previous close, moved
+   * back inside the previous brick by the trend offset; a reversal brick opens at the previous brick's open, moved
+   * towards its close by the reversal offset, and completes `value` ticks the other way. With both offsets 0 that is
+   * the classic brick: one size to go on, two to turn. "Aligned" starts on a multiple of the size.
+   */
+  private targets() {
+    const { dir, trend, rev } = this.rk!;
+    const N = this.opts.spec.value;
+    return dir < 0 ? { up: rev + N, dn: trend - N } : { up: trend + N, dn: rev - N };
+  }
+  private brickReached(pi: number) {
+    if (!this.rk) return false;
+    const t = this.targets();
+    return pi >= t.up || pi <= t.dn;
+  }
+  private brickPassed(pi: number) {
+    if (!this.rk) return false;
+    const t = this.targets();
+    return pi > t.up || pi < t.dn;
+  }
+  /** record the finished brick; a jump over several bricks (no trades inside them) leaves only the state behind */
+  private finishBrick(b: FPBar, pi: number) {
+    const N = this.opts.spec.value,
+      flex = this.opts.spec.type === 'flexrenko',
+      clamp = (x = 0) => (flex ? Math.max(0, Math.min(N - 1, Math.round(x))) : 0),
+      to = clamp(this.opts.spec.trendOff),
+      ro = clamp(this.opts.spec.revOff);
+    let first = true;
+    for (let guard = 0; guard < 10_000; guard++) {
+      const t = this.targets();
+      // after the first brick only bricks that lie fully behind the price count as passed
+      const d = first ? (pi >= t.up ? 1 : pi <= t.dn ? -1 : 0) : pi > t.up ? 1 : pi < t.dn ? -1 : 0;
+      if (!d) break;
+      const close = d > 0 ? t.up : t.dn,
+        open = close - d * N;
+      if (first) {
+        b.dir = d;
+        b.bo = open;
+        b.bc = close;
+        b.done = true;
+        first = false;
+      }
+      this.rk = { dir: d, trend: close - d * to, rev: open + d * ro };
+    }
+  }
+
   /** feed one trade; returns true when a new bar was started */
   onTrade(ts: number, price: number, size: number, side: number): boolean {
     const { minSize, maxSize, spec, tick } = this.opts;
@@ -175,7 +255,7 @@ export class FootprintEngine {
       const p = Math.floor(ts / this.opts.cvdResetMs);
       if (p !== this.cvdPeriod) {
         this.cvdPeriod = p;
-        this.cvd = 0;
+        this.cvd = this.cvdT = this.cvdUD = 0;
       }
     }
 
@@ -225,23 +305,32 @@ export class FootprintEngine {
           }
           break;
         }
-        case 'renko': {
-          // Classic renko on close: continue brick at +value, reverse at 2*value from brick open.
-          const B = spec.value;
-          const dir = b.dir;
-          const moveUp = pi - b.o,
-            moveDn = b.o - pi;
-          if ((dir >= 0 && moveUp >= B) || (dir <= 0 && moveDn >= B) || (dir > 0 && moveDn >= 2 * B) || (dir < 0 && moveUp >= 2 * B)) {
-            // close the brick at its theoretical boundary, keep actual h/l
-            b.dir = pi > b.o ? 1 : -1;
+        case 'rangemet':
+          // Sierra "new bar on range met": the trade that completes the range still belongs to the bar
+          if (b.h - b.l >= spec.value) {
             this.closeBar(b);
-            const nb = this.open(ts, pi);
-            nb.dir = b.dir;
-            b = nb;
+            b = this.open(ts, pi);
             started = true;
           }
           break;
-        }
+        case 'pricechange':
+          if (pi !== this.lastPi && b.changes >= spec.value) {
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
+        case 'renko':
+        case 'alignedrenko':
+        case 'flexrenko':
+          // a brick that was passed in one jump closes without this trade, one that was reached exactly included it
+          if (b.done || this.brickPassed(pi)) {
+            if (!b.done) this.finishBrick(b, pi);
+            this.closeBar(b);
+            b = this.open(ts, pi);
+            started = true;
+          }
+          break;
         case 'reversal': {
           // new bar when price reverses `value` ticks from the bar's extreme in the bar's direction
           const R = spec.value;
@@ -255,9 +344,29 @@ export class FootprintEngine {
         }
       }
     }
+    if (started && isRenko(spec.type) && !this.rk) {
+      const o = spec.type === 'alignedrenko' ? Math.round(pi / spec.value) * spec.value : pi;
+      this.rk = { dir: 0, trend: o, rev: o };
+    }
     b.add(ts, pi, row, size, side);
+    if (isRenko(spec.type) && !b.done && this.brickReached(pi)) this.finishBrick(b, pi);
+    if (pi !== this.lastPi) {
+      if (isFinite(this.lastPi)) {
+        this.tickDir = pi > this.lastPi ? 1 : -1;
+        b.changes++;
+      }
+      this.lastPi = pi;
+    }
+    if (this.tickDir > 0) b.up += size;
+    else if (this.tickDir < 0) b.down += size;
     this.cvd += side > 0 ? size : -size;
+    this.cvdT += side > 0 ? 1 : -1;
+    this.cvdUD += this.tickDir * size;
     b.cvd = this.cvd;
+    b.cvdT = this.cvdT;
+    b.cvdUD = this.cvdUD;
+    if (this.cvd > b.cvdH) b.cvdH = this.cvd;
+    if (this.cvd < b.cvdL) b.cvdL = this.cvd;
     this.version++;
     return started;
   }
@@ -265,8 +374,11 @@ export class FootprintEngine {
   /** deterministic rebuild from the trade store (all bars recomputed) */
   rebuild(store: TradeStore, fromTs = 0) {
     this.bars = [];
-    this.cvd = 0;
+    this.cvd = this.cvdT = this.cvdUD = 0;
     this.cvdPeriod = -1;
+    this.lastPi = NaN;
+    this.tickDir = 0;
+    this.rk = null;
     const k0 = fromTs ? store.lowerBound(fromTs) : 0;
     store.forEach((ts, p, s, sd) => this.onTrade(ts, p, s, sd), k0);
     this.version++;
@@ -276,6 +388,8 @@ export class FootprintEngine {
     this.opts = { ...this.opts, ...o };
   }
 }
+
+export const isRenko = (t: BarType) => t === 'renko' || t === 'flexrenko' || t === 'alignedrenko';
 
 export function alignTime(ts: number, ms: number) {
   return Math.floor(ts / ms) * ms;
