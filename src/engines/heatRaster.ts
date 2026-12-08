@@ -24,6 +24,10 @@ export interface RasterView {
   piTop: number;
   ppt: number;
   depthLast: boolean;
+  /** only the N rows nearest the touch on each side (0 = all) */
+  levels?: number;
+  /** each row shows the total resting size from the touch out to it */
+  cumulative?: boolean;
   /** the newest column extends to here */
   now: number;
 }
@@ -46,10 +50,13 @@ export class HeatRaster {
   /** bring the raster up to date with the view; returns true if anything changed */
   update(v: RasterView): boolean {
     const { hm, W, H, k, depthLast } = v;
+    const levels = v.levels ?? 0,
+      cumulative = !!v.cumulative,
+      shaped = levels > 0 || cumulative;
     const bt = hm.opts.bucketTicks;
     const left = Math.floor(v.t0 * k);
     const nowPx = Math.ceil(v.now * k);
-    const key = `${W}|${H}|${k}|${v.piTop}|${v.ppt}|${bt}|${depthLast}`;
+    const key = `${W}|${H}|${k}|${v.piTop}|${v.ppt}|${bt}|${depthLast}|${levels}|${cumulative}`;
     // position of the newest painted column; gone (cleared, rolled off) → full repaint
     let li = Number.isFinite(this.lastTs) ? hm.lowerBound(this.lastTs) : -1;
     if (li >= 0 && (li >= hm.length || hm.tsAt(li) !== this.lastTs)) li = -1;
@@ -89,11 +96,12 @@ export class HeatRaster {
       xa = Math.max(from, xa);
       if (xb <= xa) continue;
       const c = hm.col(i);
+      const sizes = shaped ? shapeColumn(c, levels, cumulative) : null;
       if (depthLast) this.clear(xa, xb);
       for (let x = xa; x < xb; x++) {
         const px = x % W;
         for (let j = 0; j < c.rows.length; j++) {
-          const q = c.bid[j] + c.ask[j];
+          const q = sizes ? sizes[j] : c.bid[j] + c.ask[j];
           if (q <= 0) continue;
           const r = c.rows[j];
           let ya = Math.floor((v.piTop - (r + 1) * bt) * v.ppt),
@@ -133,9 +141,32 @@ export class HeatRaster {
     return n ? quickselect(a, n, Math.min(n - 1, Math.floor(cut * n))) : 1;
   }
 
-  /** colour the view into packed pixels: `lut` maps 0…cap onto its entries */
-  colour(out: Uint32Array, cap: number, lut: Uint32Array, empty: number) {
+  /** pixels averaged over ±r rows; the raster itself keeps the exact sizes */
+  private smoothed(r: number): Float32Array {
     const { W, H, buf } = this;
+    if (this.blur.length !== buf.length) this.blur = new Float32Array(buf.length);
+    const out = this.blur,
+      sum = new Float64Array(W);
+    for (let y = 0; y < Math.min(r, H); y++) for (let x = 0; x < W; x++) sum[x] += buf[y * W + x];
+    for (let y = 0; y < H; y++) {
+      const add = y + r,
+        sub = y - r - 1;
+      const n = Math.min(H - 1, y + r) - Math.max(0, y - r) + 1;
+      for (let x = 0; x < W; x++) {
+        if (add < H) sum[x] += buf[add * W + x];
+        if (sub >= 0) sum[x] -= buf[sub * W + x];
+        const v = sum[x] / n;
+        out[y * W + x] = v > 1e-9 ? v : 0; // rounding left over from the running sum
+      }
+    }
+    return out;
+  }
+  private blur = new Float32Array(0);
+
+  /** colour the view into packed pixels: `lut` maps 0…cap onto its entries; sizes below `floor` count as empty, `smooth` averages over ±N rows */
+  colour(out: Uint32Array, cap: number, lut: Uint32Array, empty: number, floor = 0, smooth = 0) {
+    const { W, H } = this;
+    const buf = smooth > 0 ? this.smoothed(smooth) : this.buf;
     const s = this.left % W;
     const top = lut.length - 1,
       kc = top / cap;
@@ -144,14 +175,35 @@ export class HeatRaster {
       const row = o;
       for (let p = row + s; p < row + W; p++) {
         const v = buf[p];
-        out[o++] = v > 0 ? lut[v >= cap ? top : (v * kc) | 0] : empty;
+        out[o++] = v > floor ? lut[v >= cap ? top : (v * kc) | 0] : empty;
       }
       for (let p = row; p < row + s; p++) {
         const v = buf[p];
-        out[o++] = v > 0 ? lut[v >= cap ? top : (v * kc) | 0] : empty;
+        out[o++] = v > floor ? lut[v >= cap ? top : (v * kc) | 0] : empty;
       }
     }
   }
+}
+
+/**
+ * Sizes of a column's rows (ascending price) with a depth limit and/or added up from the touch:
+ * bids run downwards from the highest, asks upwards from the lowest.
+ */
+export function shapeColumn(c: { rows: Int32Array; bid: Float32Array; ask: Float32Array }, levels: number, cumulative: boolean): Float32Array {
+  const out = new Float32Array(c.rows.length);
+  const side = (a: Float32Array, from: number, to: number, d: number) => {
+    let n = 0,
+      run = 0;
+    for (let j = from; j !== to; j += d) {
+      if (!(a[j] > 0)) continue;
+      if (levels > 0 && ++n > levels) break;
+      run += a[j];
+      out[j] += cumulative ? run : a[j];
+    }
+  };
+  side(c.bid, c.rows.length - 1, -1, -1);
+  side(c.ask, 0, c.rows.length, 1);
+  return out;
 }
 
 /** k-th smallest (0-based) of a[0…n−1]; reorders a */
