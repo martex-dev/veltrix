@@ -1,30 +1,48 @@
 /** Canvas drawing primitives shared by chart, footprint, heatmap, DOM and analytics panels. */
+/**
+ * Colour rules: surfaces are low-glare charcoal, ordinary numbers muted grey, ordinary buying and
+ * selling calm green and red. The `hot` colours are saturated and reserved for anomalies (stacked
+ * imbalances, absorption, icebergs, outsized trades), so that those stand out. An anomaly is never
+ * shown by colour alone: it also gets an outline, a weight or a size.
+ */
 export const C = {
-  bg: '#0c1016',
-  bg2: '#11161e',
-  grid: '#151b24',
-  grid2: '#1b222d',
-  axis: '#66717f',
-  axisBg: '#0a0d12',
-  tx: '#d3dae4',
-  tx2: '#9aa5b5',
-  tx3: '#66717f',
-  acc: '#33e1c2',
-  acc2: '#f5b544',
-  buy: '#2fd6a0',
-  sell: '#ff5470',
-  buyA: (a: number) => `rgba(47,214,160,${a})`,
-  sellA: (a: number) => `rgba(255,84,112,${a})`,
-  accA: (a: number) => `rgba(51,225,194,${a})`,
-  info: '#5aa9ff',
-  vio: '#8f7bff',
-  line: '#273040',
+  bg: '#121417',
+  bg2: '#16191e',
+  grid: '#1d2127',
+  grid2: '#22262e',
+  axis: '#8a93a2',
+  axisBg: '#121417',
+  tx: '#d6dbe3',
+  tx2: '#aab2bf',
+  tx3: '#8a93a2',
+  /** ordinary footprint numbers */
+  num: '#8a93a2',
+  acc: '#62b8ab',
+  acc2: '#d9ab58',
+  buy: '#3cb98e',
+  sell: '#e0667a',
+  buyA: (a: number) => `rgba(60,185,142,${a})`,
+  sellA: (a: number) => `rgba(224,102,122,${a})`,
+  accA: (a: number) => `rgba(98,184,171,${a})`,
+  info: '#7aa7d9',
+  vio: '#9d8fe0',
+  line: '#22262e',
+  hot: {
+    buy: '#2bf5a6',
+    sell: '#ff3f63',
+    /** absorption */
+    cyan: '#2fe3ff',
+    /** icebergs, point of control */
+    yellow: '#ffd23f',
+    buyA: (a: number) => `rgba(43,245,166,${a})`,
+    sellA: (a: number) => `rgba(255,63,99,${a})`,
+  },
 };
 
 export const MONO = '"JetBrains Mono", Consolas, monospace';
 export const SANS = 'Inter, "Segoe UI", sans-serif';
 
-export const SERIES_COLORS = ['#33e1c2', '#f5b544', '#8f7bff', '#5aa9ff', '#ff6fa8', '#b4e05a', '#ff9a4a', '#e0e0e0'];
+export const SERIES_COLORS = ['#62b8ab', '#d9ab58', '#9d8fe0', '#7aa7d9', '#d98aae', '#a8c46a', '#d9925c', '#cfd4dc'];
 
 /** "nice" tick step for a numeric range */
 export function niceStep(range: number, target: number) {

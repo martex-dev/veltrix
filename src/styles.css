@@ -6,28 +6,29 @@
 
 /* ───────────── VELTRIX design tokens ───────────── */
 :root {
-  --bg: #07090d;
-  --bg1: #0c1016;
-  --bg2: #11161e;
-  --bg3: #171d27;
-  --bg4: #1e2632;
-  --line: #1c232e;
-  --line2: #273040;
-  --tx: #d3dae4;
-  --tx2: #9aa5b5;
-  --tx3: #66717f;
-  --tx4: #444d59;
-  --acc: #33e1c2;
-  --acc-d: #1a8f7c;
-  --acc2: #f5b544;
-  --info: #5aa9ff;
-  --buy: #2fd6a0;
-  --buy-d: #1d7f63;
-  --sell: #ff5470;
-  --sell-d: #8f2f40;
-  --warn: #f5b544;
-  --err: #ff5470;
-  --vio: #8f7bff;
+  /* low-glare charcoal; saturated colour is kept for anomalies (see C in ui/canvas/draw.ts) */
+  --bg: #121417;
+  --bg1: #16191e;
+  --bg2: #1b1f25;
+  --bg3: #22262e;
+  --bg4: #2b313b;
+  --line: #22262e;
+  --line2: #323945;
+  --tx: #d6dbe3;
+  --tx2: #aab2bf;
+  --tx3: #8a93a2;
+  --tx4: #626b79;
+  --acc: #62b8ab;
+  --acc-d: #35706a;
+  --acc2: #d9ab58;
+  --info: #7aa7d9;
+  --buy: #3cb98e;
+  --buy-d: #2a6b56;
+  --sell: #e0667a;
+  --sell-d: #7d3a46;
+  --warn: #d9ab58;
+  --err: #e0667a;
+  --vio: #9d8fe0;
   --r: 4px;
   --font: 'Inter', 'Segoe UI', system-ui, sans-serif;
   --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
@@ -49,7 +50,7 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 ::selection {
-  background: rgba(51, 225, 194, 0.25);
+  background: rgba(98, 184, 171, 0.25);
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -75,7 +76,7 @@ button {
 }
 button:hover {
   background: var(--bg4);
-  border-color: #344055;
+  border-color: #434c5a;
 }
 button:focus-visible,
 input:focus-visible,
@@ -86,7 +87,7 @@ select:focus-visible {
 button.on {
   border-color: var(--acc-d);
   color: var(--acc);
-  background: rgba(51, 225, 194, 0.08);
+  background: rgba(98, 184, 171, 0.08);
 }
 button.ghost {
   background: transparent;
@@ -98,12 +99,12 @@ button.ghost:hover {
   color: var(--tx);
 }
 button.buy {
-  background: rgba(47, 214, 160, 0.14);
+  background: rgba(60, 185, 142, 0.14);
   border-color: var(--buy-d);
   color: var(--buy);
 }
 button.sell {
-  background: rgba(255, 84, 112, 0.12);
+  background: rgba(224, 102, 122, 0.12);
   border-color: var(--sell-d);
   color: var(--sell);
 }
@@ -317,7 +318,7 @@ a:hover {
 }
 .gutter:hover,
 .gutter.drag {
-  background: rgba(51, 225, 194, 0.25);
+  background: rgba(98, 184, 171, 0.25);
 }
 .tabs {
   display: flex;
@@ -403,7 +404,7 @@ a:hover {
 }
 .dropzone .z {
   position: absolute;
-  background: rgba(51, 225, 194, 0.16);
+  background: rgba(98, 184, 171, 0.16);
   border: 1px dashed var(--acc);
   border-radius: 4px;
 }
@@ -555,14 +556,14 @@ table.t td:first-child {
 table.t td {
   padding: 2px 6px;
   text-align: right;
-  border-bottom: 1px solid #12171f;
+  border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 table.t tr:hover td {
   background: var(--bg2);
 }
 table.t tr.sel td {
-  background: rgba(51, 225, 194, 0.07);
+  background: rgba(98, 184, 171, 0.07);
 }
 .kv {
   display: grid;
@@ -606,7 +607,7 @@ table.t tr.sel td {
   color: var(--tx3);
   border-left: 2px solid var(--acc2);
   padding: 4px 8px;
-  background: rgba(245, 181, 68, 0.05);
+  background: rgba(217, 171, 88, 0.05);
 }
 .err {
   color: var(--sell);
@@ -655,7 +656,7 @@ table.t tr.sel td {
   cursor: pointer;
 }
 .palette .it.sel {
-  background: rgba(51, 225, 194, 0.1);
+  background: rgba(98, 184, 171, 0.1);
 }
 .palette .it .k {
   font-family: var(--mono);
@@ -757,7 +758,7 @@ table.t tr.sel td {
   border-left: 1px solid var(--line2);
 }
 .seg button.on {
-  background: rgba(51, 225, 194, 0.12);
+  background: rgba(98, 184, 171, 0.12);
 }
 .gauge-label {
   font-size: 10px;
@@ -794,7 +795,7 @@ table.t tr.sel td {
 
 table.t tr.marked th,
 table.t tr.marked td {
-  background: rgba(245, 181, 68, 0.1);
+  background: rgba(217, 171, 88, 0.1);
 }
 
 dialog.ask {
@@ -839,3 +840,26 @@ dialog.ask .row {
 .sheet-c.cur { box-shadow: inset 0 0 0 1px #6aa5ff; }
 .sheet-c.spill { font-style: italic; }
 .sheet-edit { flex: none; box-sizing: border-box; height: 19px; position: relative; z-index: 2; }
+
+/* one-row toolbars: what does not fit waits behind the button and opens over the panel instead of pushing it down */
+.tools { position: relative; flex: none; height: 30px; background: var(--bg1); border-bottom: 1px solid var(--line); z-index: 12; display: flex; }
+.tools > .ptools { flex: 1; min-width: 0; height: 29px; min-height: 0; overflow: hidden; border: none; align-content: flex-start; row-gap: 6px; }
+.tools > .ptools > * { min-height: 23px; align-items: center; }
+.tools > .ptools > .sep { min-height: 17px; align-self: center; }
+.tools.open > .ptools { position: absolute; left: 0; right: 0; top: 0; height: auto; max-height: min(60vh, 420px); overflow: auto; padding-right: calc(var(--end, 86px) + 6px); padding-bottom: 8px; background: var(--bg2); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45); border-bottom: 1px solid var(--line2); }
+.tools-end { flex: none; margin-left: auto; display: flex; align-items: center; gap: 4px; padding: 0 5px; position: relative; z-index: 1; }
+.tools-end button { height: 21px; padding: 1px 7px; font-size: 11px; }
+/* grouped settings sheet of the footprint and heatmap */
+.sheet-set { position: absolute; right: 6px; top: 34px; width: min(440px, calc(100% - 12px)); max-height: calc(100% - 46px); overflow: auto; z-index: 14; background: var(--bg2); border: 1px solid var(--line2); border-radius: 8px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5); padding: 4px 12px 12px; }
+.sheet-set h5 { margin: 12px 0 6px; font-size: 11px; font-weight: 600; color: var(--tx2); }
+.sheet-set .g { display: flex; flex-wrap: wrap; gap: 7px 14px; align-items: center; }
+.sheet-set label { color: var(--tx2); font-size: 11.5px; display: flex; align-items: center; gap: 5px; }
+.sheet-set select, .sheet-set input, .sheet-set button { height: 23px; padding: 1px 6px; font-size: 11.5px; }
+.fp-rows { position: absolute; top: 3px; left: var(--axis-x, auto); width: 74px; display: flex; justify-content: center; gap: 1px; }
+.fp-rows button { padding: 0; width: 17px; height: 17px; font: 500 9.5px var(--font); color: var(--tx3); background: var(--bg2); border-color: transparent; border-radius: 3px; }
+.fp-rows button:hover { background: var(--bg4); color: var(--tx); }
+.fp-rows button.on { color: var(--bg); background: var(--acc); }
+.fp-rows button:last-child { width: 20px; }
+.rowcross { position: absolute; left: 0; right: 0; pointer-events: none; background: rgba(217, 171, 88, 0.16); outline: 1px solid rgba(217, 171, 88, 0.55); }
+.rowcross.own { background: rgba(214, 219, 227, 0.08); outline-color: rgba(214, 219, 227, 0.35); }
+.rowcross span { position: absolute; right: 4px; bottom: 100%; font: 10px var(--mono); white-space: pre; color: var(--tx); background: rgba(27, 31, 37, 0.92); padding: 1px 5px; border-radius: 3px; }
