@@ -16,7 +16,7 @@ import { provenance } from '../../data/provenance';
 type TickCache = { t: number; spot: any[]; perp: any[]; funding: Map<string, number>; hours: Map<string, number> | null };
 let tickCache: TickCache | null = null;
 let tickP: Promise<TickCache> | null = null;
-async function getTickers(): Promise<TickCache> {
+export async function getTickers(): Promise<TickCache> {
   if (tickCache && Date.now() - tickCache.t < 15_000) return tickCache;
   if (tickP) return tickP;
   tickP = (async () => {
@@ -47,7 +47,7 @@ interface Row {
   range: number;
 }
 
-function rows(tc: TickCache, venue: 'perp' | 'spot'): Row[] {
+export function rows(tc: TickCache, venue: 'perp' | 'spot'): Row[] {
   const src = venue === 'perp' ? tc.perp : tc.spot;
   return src
     .filter((t: any) => t.symbol.endsWith('USDT') && +t.quoteVolume > 0)
