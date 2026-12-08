@@ -4,6 +4,19 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 1.0.0 (2026-12-08): Installer and automatic updates
+
+- Current Electron, and the tools to build an installer
+- Icon for the program and the desktop
+- Desktop app remembers everything: one fixed local address
+- Automatic updates
+- Version and updates in the status bar
+- Windows installer
+- Test that saved data survives a restart
+- Test scripts leave the installed copy alone
+- Build and publish releases on GitHub
+- Screenshot
+
 ## 0.33.0 (2026-12-08): The order-flow checklist
 
 - History of the best bid and ask
