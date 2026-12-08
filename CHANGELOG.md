@@ -4,6 +4,14 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.31.0 (2026-12-08): Scripts
+
+- Scripts in JavaScript on live trades, book and bars
+- Scripts run in a sandbox
+- Connect scripts to the market and the simulated account
+- Panel: scripts
+- Lines and marks of scripts on chart and heatmap
+
 ## 0.30.0 (2026-12-08): Spreadsheet with live prices
 
 - Spreadsheet engine
