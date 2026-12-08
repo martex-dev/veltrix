@@ -322,7 +322,7 @@ export default function App() {
         <Logo />
         <CommandLine />
         <button className="ghost" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">
-          ⌘K
+          Ctrl K
         </button>
         <span className="grow" />
         <LinkBar />
