@@ -4,6 +4,12 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 0.29.0 (2026-12-08): Nearly forty drawing tools
+
+- Geometry of the drawing tools
+- 29 more drawing tools
+- Chart: snapping and a list of drawings
+
 ## 0.28.0 (2026-12-08): Trading from the chart, exit strategies
 
 - Trailing, chasing and if-touched orders
