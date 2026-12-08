@@ -5,12 +5,13 @@ import { C, MONO, axisLabel, clear, hline, vline, fmtTimeTick } from '../canvas/
 import { cellFill, barColorCtx, COLOR_METHODS, type ColorBy } from '../canvas/fpColors';
 import { bigTrades } from '../../engines/tape';
 import { dynamicPoc, divergences, stopSpotter, imbalanceRejections, developingValueArea, DEFAULT_STOP_RULES } from '../../engines/deepIndicators';
-import { deltaTrades, deltaPocRow, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
+import { deltaPocRow, isRenko, zoneTrigger, uaRevisit, FootprintEngine, diagonalImbalances, horizontalImbalances, stackedImbalances, unfinishedAuction, pocRow, valueArea, nakedPocs, flowSignals, type BarType, type FPBar } from '../../engines/footprint';
+import { FP_STAT, FP_STATS, FP_STATS_DEFAULT, FpStatCache, auctionGaps, twoSided, volumeSwings } from '../../engines/fpStats';
 import { fmtDuration, fmtPrice } from '../../core/format';
 import { Badge, Check, Num, SymbolPicker, DataTable } from '../components/common';
 import { setPanelSymbol, useSymbol } from '../../workspace/store';
 
-type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
+type Mode = 'bidask' | 'delta' | 'volume' | 'trades' | 'diag' | 'dompct' | 'profile' | 'split';
 /**
  * Cell background colouring methods (subset of Sierra Chart Numbers Bars methods):
  *  volume    — total volume vs max visible row ("Based on Volume - Actual", relative)
@@ -22,7 +23,6 @@ type Mode = 'bidask' | 'delta' | 'volume' | 'profile' | 'split';
  *  none      — transparent
  */
 const AXIS_W = 66;
-const STATS_ROWS = ['Volume', 'Delta', 'Delta %', 'CVD', 'Max Δ', 'Min Δ', 'COT H', 'COT L', 'Trades', 'Δ Trades', 'Vol/s', 'Duration'];
 
 function fq(v: number) {
   const a = Math.abs(v);
@@ -48,6 +48,16 @@ export default function FootprintPanel({ p, update }: PanelProps) {
   const [diag, setDiag] = useSetting(st, update, 'diag', true);
   const [stackN, setStackN] = useSetting(st, update, 'stackN', 3);
   const [showStats, setShowStats] = useSetting(st, update, 'stats', true);
+  const [statIds, setStatIds] = useSetting<string[]>(st, update, 'statRows', FP_STATS_DEFAULT);
+  const statCache = useRef(new FpStatCache());
+  const [menu, setMenu] = useState(false);
+  const [flexT, setFlexT] = useSetting(st, update, 'flexT', 0);
+  const [flexR, setFlexR] = useSetting(st, update, 'flexR', 0);
+  const [gapRun, setGapRun] = useSetting(st, update, 'gapRun', 0); // auction gaps: rows, 0 = off
+  const [gapMax, setGapMax] = useSetting(st, update, 'gapMax', 0);
+  const [dPct, setDPct] = useSetting(st, update, 'dPctMark', 0); // %, 0 = off
+  const [twoThr, setTwoThr] = useSetting(st, update, 'twoThr', 0);
+  const [swingRows, setSwingRows] = useSetting(st, update, 'swingRows', 0); // zig-zag reversal in rows, 0 = off
   const [showPB, setShowPB] = useSetting(st, update, 'pullback', true);
   // DeepCharts-style overlays (heuristics)
   const [dynN, setDynN] = useSetting(st, update, 'dynPocN', 0); // bars, 0 = off
@@ -94,8 +104,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       g = nice.find((n) => n >= g) ?? g;
     }
     setEffGroup(g);
-    const e = new FootprintEngine({ spec: { type: barType, value: barVal }, tick, group: g, maxBars: 1500, minSize, cvdResetMs: 86400_000 });
+    const e = new FootprintEngine({ spec: { type: barType, value: barVal, trendOff: flexT, revOff: flexR }, tick, group: g, maxBars: 1500, minSize, cvdResetMs: 86400_000 });
     e.rebuild(s.store);
+    statCache.current = new FpStatCache();
     eng.current = e;
     const off1 = s.on('trade', (t) => e.onTrade(t.ts, t.price, t.size, t.side === 'buy' ? 1 : -1));
     const off2 = s.on('reset', () => e.rebuild(s.store));
@@ -105,7 +116,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       off2();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s, barType, barVal, group, minSize, priceKnown, s?.backfill.state === 'done']);
+  }, [s, barType, barVal, flexT, flexR, group, minSize, priceKnown, s?.backfill.state === 'done']);
 
   const canvas = useCanvas(() => poke());
   let lastV = -1;
@@ -137,7 +148,8 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     const V = view.current;
     const tick = s.inst.tickSize;
     const g = effGroup;
-    const statsH = showStats ? STATS_ROWS.length * 13 + 6 : 0;
+    const stats = statIds.map((id) => FP_STAT.get(id)).filter((x): x is NonNullable<typeof x> => !!x);
+    const statsH = showStats && stats.length ? Math.min(stats.length * 13 + 6, h * 0.6) : 0;
     const timeH = 16;
     const plotW = w - AXIS_W;
     const plotH = h - statsH - timeH;
@@ -221,7 +233,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           const a = maxD ? Math.min(1, Math.abs(d) / maxD) : 0;
           ctx.fillStyle = d >= 0 ? C.buyA(0.08 + a * 0.55) : C.sellA(0.08 + a * 0.55);
           ctx.fillRect(tx, y + 0.5, tw, rowH - 1);
-        } else if (mode === 'volume' || mode === 'bidask') {
+        } else if (mode !== 'profile' && mode !== 'split') {
           const fill = cellFill(colorBy, l, r, b, g, colorCx, barCx);
           if (typeof fill === 'string') {
             ctx.fillStyle = fill;
@@ -292,6 +304,27 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ctx.textAlign = 'center';
           ctx.fillStyle = C.tx;
           ctx.fillText(fq(tot), tx + tw / 2, cy);
+        } else if (mode === 'trades') {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = C.tx;
+          ctx.fillText(`${l.bt} × ${l.at}`, tx + tw / 2, cy);
+        } else if (mode === 'dompct') {
+          const v = tot > 0 ? (l.ask >= l.bid ? l.ask : -l.bid) / tot : 0;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = v >= 0 ? C.buy : C.sell;
+          ctx.fillText((v * 100).toFixed(0) + '%', tx + tw / 2, cy);
+        } else if (mode === 'diag') {
+          // left: ask one row up − bid here; right: ask here − bid one row down (nothing to compare with = 0)
+          const upL = b.levels.get(r + g),
+            dnL = b.levels.get(r - g);
+          const lv = upL ? upL.ask - l.bid : 0,
+            rv = dnL ? l.ask - dnL.bid : 0;
+          ctx.textAlign = 'right';
+          ctx.fillStyle = lv >= 0 ? C.buy : C.sell;
+          ctx.fillText(fq(lv) || '0', tx + tw / 2 - 4, cy);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = rv >= 0 ? C.buy : C.sell;
+          ctx.fillText(fq(rv) || '0', tx + tw / 2 + 4, cy);
         } else if (mode === 'split') {
           ctx.textAlign = 'right';
           ctx.fillStyle = bi ? '#fff' : C.tx2;
@@ -309,6 +342,36 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
       // stacked imbalances → zones extended to the right
       for (const z of stackedImbalances(imbs, stackN, g)) zones.push({ x: tx, side: z.side, from: z.from, to: z.to + g - 1, bi: i });
+      // DeepCharts auction gaps: one-sided runs of rows, extended until price comes back through them
+      if (gapRun > 0)
+        for (const z of auctionGaps(b, g, { minRun: gapRun, maxOpp: gapMax, minVol: 0 })) {
+          const y0 = Y(z.to),
+            y1 = Y(z.from) + rowH;
+          const hit = zoneTrigger(bars, i, z.side, z.from, z.to + g - 1, true);
+          const xe = hit < 0 ? plotW : xOf(hit) + V.barW / 2;
+          ctx.fillStyle = z.side === 'buy' ? C.buyA(hit < 0 ? 0.13 : 0.04) : C.sellA(hit < 0 ? 0.13 : 0.04);
+          ctx.fillRect(tx + tw, y0, Math.max(0, xe - tx - tw), y1 - y0);
+          ctx.strokeStyle = z.side === 'buy' ? C.buy : C.sell;
+          ctx.strokeRect(tx - 1.5, y0 + 0.5, tw + 3, y1 - y0 - 1);
+        }
+      // nominal renko brick
+      if (isRenko(barType) && isFinite(b.bo)) {
+        ctx.strokeStyle = b.dir > 0 ? C.buyA(0.8) : C.sellA(0.8);
+        const yb0 = Y(Math.max(b.bo, b.bc) - g),
+          yb1 = Y(Math.min(b.bo, b.bc) - g);
+        ctx.strokeRect(x - 0.5, yb0, cw + 1, yb1 - yb0);
+      }
+      // markers above the bar: delta % and two-sided delta
+      {
+        const ratio = b.vol ? b.delta / b.vol : 0;
+        const marks = [dPct > 0 && Math.abs(ratio) * 100 >= dPct ? `Δ${(ratio * 100).toFixed(0)}%` : '', twoSided(b, twoThr) ? '⇅Δ' : ''].filter(Boolean);
+        if (marks.length) {
+          ctx.font = `bold 9px ${MONO}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = ratio >= 0 ? C.buy : C.sell;
+          ctx.fillText(marks.join(' '), tx + tw / 2, Y(Math.floor(b.h / g) * g) - 16);
+        }
+      }
       // unfinished auctions
       if (ua.high || ua.low) {
         ctx.fillStyle = C.acc2;
@@ -444,6 +507,26 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ctx.fillText('◀R', x, y + 3);
         }
     }
+    if (swingRows > 0) {
+      ctx.textAlign = 'center';
+      for (const z of volumeSwings(bars, swingRows * g)) {
+        if (z.to < firstIdx || z.from > lastIdx) continue;
+        const yAt = (p: number) => Y(Math.floor(p / g) * g) + rowH / 2;
+        const x0 = xOf(z.from) + V.barW / 2,
+          x1 = xOf(z.to) + V.barW / 2;
+        ctx.strokeStyle = z.dir > 0 ? C.buyA(0.75) : C.sellA(0.75);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x0, yAt(z.p0));
+        ctx.lineTo(x1, yAt(z.p1));
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.font = `9.5px ${MONO}`;
+        ctx.fillStyle = z.dir > 0 ? C.buy : C.sell;
+        const ly = yAt(z.p1) + (z.dir > 0 ? -rowH - 26 : rowH + 12);
+        [`V ${fq(z.vol)}  Δ ${fq(z.delta) || '0'}`, `${fq(z.volPerTick)}/t  ${Math.abs(z.p1 - z.p0)}t ${z.mark}`].forEach((q, k) => ctx.fillText(q, x1, ly + k * 11));
+      }
+    }
     if (showDiv) {
       ctx.font = `bold 9px ${MONO}`;
       ctx.textAlign = 'center';
@@ -525,38 +608,38 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       ctx.fillRect(0, sy, plotW, statsH);
       ctx.font = `9.5px ${MONO}`;
       ctx.textBaseline = 'middle';
-      let maxVol = 0,
-        maxAbsD = 0;
-      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
-        maxVol = Math.max(maxVol, bars[i].vol);
-        maxAbsD = Math.max(maxAbsD, Math.abs(bars[i].delta));
-      }
-      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
-        const b = bars[i];
-        const x = xOf(i);
-        const vals = [fq(b.vol), fq(b.delta), ((b.delta / (b.vol || 1)) * 100).toFixed(1) + '%', fq(b.cvd), fq(b.maxDelta), fq(b.minDelta), fq(b.cotHigh), fq(b.cotLow), String(b.trades), String(deltaTrades(b)), fq(b.vol / Math.max(1, (b.t1 - b.t0) / 1000)), fmtDuration(b.t1 - b.t0)];
-        vals.forEach((v, k) => {
-          const y = sy + 4 + k * 13 + 6;
-          if (k === 0) {
-            ctx.fillStyle = `rgba(90,169,255,${0.1 + (b.vol / maxVol) * 0.4})`;
-            ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
-          }
-          if (k === 1) {
-            const a = maxAbsD ? Math.abs(b.delta) / maxAbsD : 0;
-            ctx.fillStyle = b.delta >= 0 ? C.buyA(0.1 + a * 0.5) : C.sellA(0.1 + a * 0.5);
-            ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
-          }
-          ctx.fillStyle = [1, 2, 3, 6, 7, 9].includes(k) ? (parseFloat(v) >= 0 ? C.buy : C.sell) : C.tx2;
-          ctx.textAlign = 'center';
-          ctx.fillText(v, x + V.barW / 2, y);
-        });
-      }
-      // labels on axis side
+      const shown: number[] = [];
+      for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) shown.push(i);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, sy, w, statsH);
+      ctx.clip();
       ctx.fillStyle = C.axisBg;
       ctx.fillRect(plotW, sy, AXIS_W, statsH);
-      ctx.fillStyle = C.tx3;
-      ctx.textAlign = 'left';
-      STATS_ROWS.forEach((l, k) => ctx.fillText(l, plotW + 5, sy + 4 + k * 13 + 6));
+      stats.forEach((d, k) => {
+        const y = sy + 4 + k * 13 + 6;
+        if (y > sy + statsH) return;
+        const vals = shown.map((i) => statCache.current.get(d.id, bars, i, g));
+        const top = Math.max(1e-12, ...vals.filter((v) => isFinite(v)).map(Math.abs));
+        const heat = d.id === 'vol' || d.id === 'delta';
+        ctx.textAlign = 'center';
+        shown.forEach((i, j) => {
+          const v = vals[j];
+          if (!isFinite(v)) return;
+          const x = xOf(i);
+          if (heat) {
+            const a = Math.abs(v) / top;
+            ctx.fillStyle = !d.signed ? `rgba(90,169,255,${0.1 + a * 0.4})` : v >= 0 ? C.buyA(0.1 + a * 0.5) : C.sellA(0.1 + a * 0.5);
+            ctx.fillRect(x + 1, y - 6, V.barW - 2, 12);
+          }
+          ctx.fillStyle = d.signed ? (v >= 0 ? C.buy : C.sell) : C.tx2;
+          ctx.fillText(d.fmt === 'pct' ? (v * 100).toFixed(1) + '%' : d.fmt === 'int' ? String(v) : d.fmt === 'price' ? fmtPrice(v * tick, tick) : d.fmt === 'ms' ? fmtDuration(v) : fq(v) || '0', x + V.barW / 2, y);
+        });
+        ctx.fillStyle = C.tx3;
+        ctx.textAlign = 'left';
+        ctx.fillText(d.label, plotW + 5, y);
+      });
+      ctx.restore();
     }
     // time labels
     ctx.fillStyle = C.axisBg;
@@ -616,7 +699,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     poke();
   };
 
-  const presets: Record<BarType, number[]> = { time: [15e3, 60e3, 300e3, 900e3, 3600e3], tick: [100, 250, 500, 1000, 2500], volume: [10, 50, 100, 500, 1000], range: [10, 25, 50, 100, 250], renko: [10, 25, 50, 100], delta: [10, 25, 50, 100, 250], reversal: [10, 25, 50, 100] };
+  const presets: Record<BarType, number[]> = { time: [15e3, 60e3, 300e3, 900e3, 3600e3], tick: [100, 250, 500, 1000, 2500], volume: [10, 50, 100, 500, 1000], range: [10, 25, 50, 100, 250], rangemet: [10, 25, 50, 100, 250], renko: [10, 25, 50, 100], flexrenko: [10, 25, 50, 100], alignedrenko: [10, 25, 50, 100], pricechange: [50, 100, 250, 500, 1000], delta: [10, 25, 50, 100, 250], reversal: [10, 25, 50, 100] };
   const valLabel = (v: number) => (barType === 'time' ? (v >= 3600e3 ? v / 3600e3 + 'h' : v >= 60e3 ? v / 60e3 + 'm' : v / 1e3 + 's') : String(v));
   return (
     <>
@@ -630,7 +713,11 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           <option value="tick">Tick (trades)</option>
           <option value="volume">Volume</option>
           <option value="range">Range (ticks)</option>
+          <option value="rangemet">Range met (ticks)</option>
           <option value="renko">Renko (ticks)</option>
+          <option value="flexrenko">Flex Renko (ticks)</option>
+          <option value="alignedrenko">Aligned Renko (ticks)</option>
+          <option value="pricechange">Price changes</option>
           <option value="delta">Delta</option>
           <option value="reversal">Reversal (ticks)</option>
         </select>
@@ -641,6 +728,12 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             </option>
           ))}
         </select>
+        <Num value={barVal} min={1} w={64} title={barType === 'time' ? 'Bar length in milliseconds' : 'Bar size'} onChange={(v) => setBarVal(Math.max(barType === 'time' ? 1000 : 1e-6, v))} />
+        {barType === 'flexrenko' && (
+          <label title="Trend offset and reversal offset in ticks, below the bar size: how far a new brick opens inside the previous one. 0 and 0 is classic Renko.">
+            offsets <Num value={flexT} min={0} w={44} onChange={setFlexT} /> <Num value={flexR} min={0} w={44} onChange={setFlexR} />
+          </label>
+        )}
         <label title="Ticks per row (0 = auto)">
           rows×tick <Num value={group} min={0} w={52} onChange={setGroup} />
         </label>
@@ -650,10 +743,13 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           <option value="bidask">Bid × Ask</option>
           <option value="delta">Delta</option>
           <option value="volume">Volume</option>
+          <option value="trades">Trades (bid × ask)</option>
+          <option value="diag">Diagonal difference</option>
+          <option value="dompct">Dominant side %</option>
           <option value="split">Split profile</option>
           <option value="profile">Profile</option>
         </select>
-        {(mode === 'bidask' || mode === 'volume') && (
+        {mode !== 'delta' && mode !== 'profile' && mode !== 'split' && (
           <select value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)} title="Cell background colouring method (Sierra Chart Numbers Bars names; formulas are Veltrix interpretations)">
             {COLOR_METHODS.map((m) => (
               <option key={m.id} value={m.id}>
@@ -662,7 +758,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             ))}
           </select>
         )}
-        {(mode === 'bidask' || mode === 'volume') && COLOR_METHODS.find((m) => m.id === colorBy)?.actual && (
+        {mode !== 'delta' && mode !== 'profile' && mode !== 'split' && COLOR_METHODS.find((m) => m.id === colorBy)?.actual && (
           <label title="Threshold for the 'actual' colouring methods: full colour at this value (0 = auto: largest visible value)">
             thr <Num value={colorThr} step={0.5} min={0} w={48} onChange={setColorThr} />
           </label>
@@ -684,6 +780,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         <Check v={showNaked} set={setShowNaked} label="nPOC" title="Naked POC lines" />
         <Check v={showSignals} set={setShowSignals} label="signals" title="ABS absorption / EXH exhaustion / ΔDIV delta divergence — HEURISTICS" />
         <Check v={showStats} set={setShowStats} label="stats" />
+        <button className={menu ? 'on' : 'ghost'} aria-expanded={menu} onClick={() => setMenu(!menu)} title="Choose the statistics rows and extra markers">
+          rows &amp; markers…
+        </button>
         <Check v={showPB} set={setShowPB} label="pullback" />
         <Check v={showTable} set={setShowTable} label="table" title="Show the latest bar as an accessible data table (bid × ask per price)" />
         <Check v={fpBig} set={setFpBig} label="big" title="MotiveWave Big Trades inside the bars (merged within 250 ms, circles by size tier)" />
@@ -729,6 +828,34 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           ⟳ follow
         </button>
       </div>
+      {menu && (
+        <div className="ptools" style={{ maxHeight: '45%', overflow: 'auto', alignItems: 'flex-start' }}>
+          <label title="DeepCharts Auction Gap Tracker: at least this many adjacent rows of a bar traded on one side only (0 = off)">
+            auction gap ≥ <Num value={gapRun} min={0} max={50} w={40} onChange={setGapRun} /> rows
+          </label>
+          {gapRun > 0 && (
+            <label title="Volume still allowed on the empty side">
+              other side ≤ <Num value={gapMax} min={0} step={0.01} w={50} onChange={setGapMax} />
+            </label>
+          )}
+          <label title="DeepCharts Delta % highlight: mark bars whose |delta| ÷ volume reaches this percentage (0 = off)">
+            mark delta ≥ <Num value={dPct} min={0} max={100} w={40} onChange={setDPct} /> %
+          </label>
+          <label title="DeepCharts Deep Delta marker: mark bars whose highest AND lowest delta both reached this size (0 = off)">
+            two-sided delta ≥ <Num value={twoThr} min={0} w={50} onChange={setTwoThr} />
+          </label>
+          <label title="DeepCharts Volume Swing: zig-zag with the volume, delta, volume per tick and length of each swing; reversal in rows (0 = off). NOE: further on under 0.7× the volume of the last swing that way; NOR: over 1.3× the volume, no further (Veltrix's thresholds).">
+            volume swings, reversal <Num value={swingRows} min={0} max={500} w={46} onChange={setSwingRows} /> rows
+          </label>
+          <span className="sep" />
+          <button className="ghost" onClick={() => setStatIds(FP_STATS_DEFAULT)}>
+            default rows
+          </button>
+          {FP_STATS.map((d) => (
+            <Check key={d.id} v={statIds.includes(d.id)} set={(on) => setStatIds(on ? FP_STATS.filter((x) => x.id === d.id || statIds.includes(x.id)).map((x) => x.id) : statIds.filter((x) => x !== d.id))} label={d.label} title={d.title} />
+          ))}
+        </div>
+      )}
       <div className="canvas-host" onWheel={onWheel} onMouseDown={onDown} onMouseMove={onMove} onMouseUp={() => (view.current.drag = null)} onMouseLeave={() => ((mouse.current = null), (view.current.drag = null), poke())} onDoubleClick={() => ((view.current.follow = true), (view.current.center = NaN), poke())}>
         <canvas ref={canvas.ref} style={{ cursor: 'crosshair' }} role="img" aria-label="Footprint chart — enable 'table' for a text version of the latest bar" />
         {err && <div className="overlay-msg err">{err}</div>}
