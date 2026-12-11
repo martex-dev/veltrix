@@ -1,4 +1,5 @@
 /** GAUGE — up to four speed gauges with a one-minute history (MotiveWave Speed Gauge functional equivalent). */
+import { X as XIcon } from 'lucide-react';
 import { useRef } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useInterval, useRaf, useSession, useSetting } from '../hooks';
@@ -151,7 +152,7 @@ export default function GaugePanel({ p, update }: PanelProps) {
             {!isBookStat(g.stat) && <Num value={g.secs} min={1} max={60} onChange={(v) => set(i, { secs: Math.max(1, Math.min(60, Math.round(v))) })} w={40} title="Seconds" />}
             {gs.length > 1 && (
               <button className="ghost" aria-label={`Remove gauge ${i + 1}`} onClick={() => setGs(gs.filter((_, k) => k !== i))}>
-                ✕
+                <XIcon />
               </button>
             )}
           </span>

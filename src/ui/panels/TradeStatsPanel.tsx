@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 /**
  * TSTAT — Bookmap-style Trading Statistics for the SIMULATED account: flat-to-flat positions,
  * global P&L / win-loss-scratch counts, per-position MAE/MFE and post-trade MAE/MFE.
@@ -43,7 +44,7 @@ export default function TradeStatsPanel({ p, update }: PanelProps) {
           post <Num value={postSec} min={1} max={86400} w={56} onChange={setPostSec} />s
         </label>
         <button onClick={csv} disabled={!pos.length} title="Export the position table as CSV">
-          ⤓ CSV
+          <Download /> CSV
         </button>
         <span className="dim">MAE/MFE show "—" unless the symbol's loaded trades cover the whole position</span>
       </Tools>
@@ -68,7 +69,7 @@ export default function TradeStatsPanel({ p, update }: PanelProps) {
       </div>
       <div className="grow scroll">
         <table className="t">
-          <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>Positions from flat to flat (simulated fills), newest first</caption>
+          <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>Positions from flat to flat (simulated fills), newest first</caption>
           <thead>
             <tr>
               {['PID', 'Symbol', 'Side', 'Entry', 'Held', 'Avg in', 'Avg out', 'Max size', 'Fills', 'P&L', 'MAE', 'MFE', `MAE +${postSec}s`, `MFE +${postSec}s`, `LTP +${postSec}s`].map((h) => (

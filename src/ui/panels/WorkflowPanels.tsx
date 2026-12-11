@@ -1,4 +1,5 @@
 import { isAggregate } from '../../data/instruments';
+import { X, SkipBack, StepForward, Play, Pause } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSession, useSetting, useVersion, useAsync } from '../hooks';
@@ -121,7 +122,7 @@ export function PaperPanel({ p, update }: PanelProps) {
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind="simulated" title="Paper trading — no order ever reaches an exchange" />
         <span className="mono">
-          equity <b style={{ color: '#fff' }}>{fmtUsd(eq)}</b>
+          equity <b style={{ color: 'var(--tx)' }}>{fmtUsd(eq)}</b>
         </span>
         <span className="mono dim">bal {fmtUsd(paper.balance)}</span>
         <span className={'mono ' + (eq - paper.cfg.startBalance >= 0 ? 'buy-t' : 'sell-t')}>P&L {fmtUsd(eq - paper.cfg.startBalance)}</span>
@@ -175,7 +176,7 @@ export function PaperPanel({ p, update }: PanelProps) {
             <label title="Chasing limit: follows price when it moves away, at most this far (0 = stays)">
               chase <Num value={chase} min={0} step={s?.inst.tickSize ?? 0.1} w={60} onChange={setChase} />
             </label>
-            {chase > 0 && <Check v={chaseTouch} set={setChaseTouch} label="after touch" title="Start chasing only once price has reached the limit" />}
+            {chase > 0 && <Check v={chaseTouch} set={setChaseTouch} label="After touch" title="Start chasing only once price has reached the limit" />}
           </>
         )}
         <label title="Bracket take-profit (OCO)">
@@ -191,8 +192,8 @@ export function PaperPanel({ p, update }: PanelProps) {
           <option value="DAY">Day (UTC)</option>
           <option value="HOUR">This hour</option>
         </select>
-        <Check v={post} set={setPost} label="post" />
-        <Check v={ro} set={setRo} label="reduce" />
+        <Check v={post} set={setPost} label="Post" />
+        <Check v={ro} set={setRo} label="Reduce" />
         <button className={side} onClick={submit} disabled={!s}>
           {side === 'buy' ? 'BUY' : 'SELL'} {qty} {s?.inst.base}
         </button>
@@ -281,7 +282,7 @@ export function PaperPanel({ p, update }: PanelProps) {
                   <td>{o.stopPx ?? ''}</td>
                   <td className="dim">{o.queueAhead !== undefined && o.type === 'limit' ? o.queueAhead.toFixed(3) : ''}</td>
                   <td title={o.reason}>{o.status}</td>
-                  <td>{['working', 'partial', 'pending-trigger'].includes(o.status) && <button className="ghost" onClick={() => paper.cancel(o.id, Date.now())}>✕</button>}</td>
+                  <td>{['working', 'partial', 'pending-trigger'].includes(o.status) && <button className="ghost" aria-label="Cancel order" title="Cancel order" onClick={() => paper.cancel(o.id, Date.now())}><X /></button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -403,15 +404,15 @@ export function PaperPanel({ p, update }: PanelProps) {
               </span>
               <span>When flat</span>
               <span>
-                <Check v={au.cancelAllOnFlat} set={(b) => ((au.cancelAllOnFlat = b), force())} label="cancel all orders on the symbol" />
+                <Check v={au.cancelAllOnFlat} set={(b) => ((au.cancelAllOnFlat = b), force())} label="Cancel all orders on the symbol" />
               </span>
               <span>When scaling out</span>
               <span>
-                <Check v={au.resizeOnScaleOut} set={(b) => ((au.resizeOnScaleOut = b), force())} label="shrink exit orders to the position" />
+                <Check v={au.resizeOnScaleOut} set={(b) => ((au.resizeOnScaleOut = b), force())} label="Shrink exit orders to the position" />
               </span>
               <span>After a partial fill</span>
               <span>
-                <Check v={au.cancelRestOnPartial} set={(b) => ((au.cancelRestOnPartial = b), force())} label="cancel the rest of a resting entry" />
+                <Check v={au.cancelRestOnPartial} set={(b) => ((au.cancelRestOnPartial = b), force())} label="Cancel the rest of a resting entry" />
               </span>
             </div>
             <button onClick={() => confirm('Reset the simulated account? All simulated orders, fills and positions are cleared.') && paper.reset()}>Reset simulated account</button>
@@ -536,8 +537,8 @@ export function AlertsPanel({ p }: PanelProps) {
             </label>
           </>
         )}
-        <Check v={repeat} set={setRepeat} label="repeat" />
-        <Check v={say} set={setSay} label="voice" title="Read the alert aloud" />
+        <Check v={repeat} set={setRepeat} label="Repeat" />
+        <Check v={say} set={setSay} label="Voice" title="Read the alert aloud" />
         <button className={more ? 'on' : 'ghost'} onClick={() => setMore(!more)} title="Order to place, active hours, end time">more</button>
         {more && (
           <>
@@ -586,7 +587,7 @@ export function AlertsPanel({ p }: PanelProps) {
                   <td>{r.symbol.split(':')[1]}</td>
                   <td>
                     {r.kind === 'formula' ? `${r.formula} [${r.interval}]` : r.kind === 'flow' ? `${r.flowKind}${r.minSize ? ' ≥ ' + r.minSize : ''}` : r.kind === 'burst' ? `${r.burstKind} ≥ ${r.value} in ${r.windowMs} ms${r.burstKind === 'sweep' ? ` on ≥${r.levels} lv` : ''}` : r.kind === 'cvd-div' ? `CVD divergence [${r.interval ?? '1m'}], swing ${r.value} bars` : r.kind === 'large' ? `large ${r.unit ?? 'tape'} ≥ ${r.value}` : r.kind === 'line-cross' ? `crosses ${r.note ?? 'drawn line'}` : `${r.kind} ${r.value}`}
-                    {r.repeat ? ' ↻' : ''}
+                    {r.repeat ? <span className="dim"> repeats</span> : ''}
                     {r.trade && <span className="warn-t"> → SIM {r.trade.side === 'flat' ? 'close' : `${r.trade.side} ${r.trade.qty}`}</span>}
                     {r.hours && <span className="dim"> {fmtHours(r.hours)}</span>}
                     {r.until && <span className="dim"> until {fmtDateTime(r.until)}</span>}
@@ -595,7 +596,7 @@ export function AlertsPanel({ p }: PanelProps) {
                   <td className="dim">{r.lastFired ? fmtTime(r.lastFired) : '—'}</td>
                   <td>
                     <button className="ghost" onClick={() => remove(r.id)}>
-                      ✕
+                      <X />
                     </button>
                   </td>
                 </tr>
@@ -697,13 +698,25 @@ export function ReplayPanel({ p }: PanelProps) {
           <span className="mono">{ctl.meta.label}</span>
           {!ctl.hasBook && <span className="warn-t">trades only — no order-book history</span>}
           <span className="sep" />
-          <button onClick={() => ctl.seek(ctl.t0)} title="Rewind">⏮</button>
-          <button onClick={() => ctl.step('trade')} title="Step one trade">⏵|</button>
+          <button onClick={() => ctl.seek(ctl.t0)} title="Rewind" aria-label="Rewind">
+            <SkipBack />
+          </button>
+          <button onClick={() => ctl.step('trade')} title="Step one trade" aria-label="Step one trade">
+            <StepForward />
+          </button>
           <button onClick={() => ctl.step(60_000)} title="Step one minute">+1m</button>
           <button onClick={() => ctl.step({ trades: 100 })} title="Jump forward 100 trades (Sierra 'jump by number of trades')">+100tr</button>
-          {ctl.playing ? <button onClick={() => ctl.pause()}>❚❚</button> : <button className="on" onClick={() => ctl.play()}>▶</button>}
+          {ctl.playing ? (
+            <button onClick={() => ctl.pause()} aria-label="Pause" title="Pause">
+              <Pause />
+            </button>
+          ) : (
+            <button className="primary" onClick={() => ctl.play()} aria-label="Play" title="Play">
+              <Play />
+            </button>
+          )}
           <Seg value={ctl.speed} options={[0.25, 1, 2, 5, 10, 20, 64, 256, 1024, 4096]} onChange={(v) => ctl.setSpeed(v)} label="Speed" labels={{ '0.25': '¼×', '1': '1×', '2': '2×', '5': '5×', '10': '10×', '20': '20×', '64': '64×', '256': '256×', '1024': '1k×', '4096': '4k×' }} />
-          <Check v={ctl.skipGaps} set={(v) => ctl.setSkipGaps(v)} label="skip gaps" title="Skip empty periods of 65 s or more while playing (Sierra Chart Replay)" />
+          <Check v={ctl.skipGaps} set={(v) => ctl.setSkipGaps(v)} label="Skip gaps" title="Skip empty periods of 65 s or more while playing (Sierra Chart Replay)" />
           <input type="range" min={0} max={1000} value={Math.round(ctl.progress * 1000)} onChange={(e) => ctl.seek(ctl.t0 + (+e.target.value / 1000) * (ctl.t1 - ctl.t0))} style={{ width: 200 }} />
           <span className="mono">{fmtDateTime(ctl.time)}</span>
           <span className="dim mono">
@@ -736,7 +749,7 @@ export function ReplayPanel({ p }: PanelProps) {
                 <td>
                   <button onClick={() => load(() => replayFromRecording(r))}>replay</button>{' '}
                   <button className="ghost" onClick={async () => (await deleteSession(r.id), refresh())}>
-                    ✕
+                    <X />
                   </button>
                 </td>
               </tr>
@@ -762,7 +775,7 @@ export function DiagnosticsPanel() {
       <div className="row pad wrap" style={{ gap: 8 }}>
         {ss.map((s) => (
           <div key={s.id} className="card mono" style={{ fontSize: 11 }}>
-            <div style={{ color: '#fff' }}>{s.id}</div>
+            <div style={{ color: 'var(--tx)' }}>{s.id}</div>
             <div className="dim">
               {s.kind} · refs {s.refs} · ws {s.status} · {s.feed?.socket ? `${s.feed.socket.messages.toLocaleString()} msgs, latency ~${isFinite(s.feed.socket.latency) ? s.feed.socket.latency.toFixed(0) : '—'}ms, reconnects ${s.feed.socket.reconnects}` : ''}
             </div>
@@ -774,7 +787,7 @@ export function DiagnosticsPanel() {
         {mem && <div className="card mono">JS heap {(mem.usedJSHeapSize / 1e6).toFixed(0)} / {(mem.jsHeapSizeLimit / 1e6).toFixed(0)} MB</div>}
       </div>
       <table className="t" aria-label="Render cost per panel">
-        <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>
+        <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>
           Canvas render cost per panel, last second — draws only, not React or GC ({rates.reduce((a, r) => a + r.msPerSec, 0).toFixed(0)} ms/s in total ≈ {(rates.reduce((a, r) => a + r.msPerSec, 0) / 10).toFixed(1)} % of one core). Panels in background tabs or hidden windows do not draw.
         </caption>
         <thead>
@@ -896,7 +909,7 @@ export function FeatureRegistryPanel({ p, update }: PanelProps) {
             <tbody>
               {list.map((f) => (
                 <tr key={f.id} title={f.desc}>
-                  <td style={{ color: '#fff', whiteSpace: 'normal', minWidth: 160 }}>{f.name}</td>
+                  <td style={{ color: 'var(--tx)', whiteSpace: 'normal', minWidth: 160 }}>{f.name}</td>
                   <td style={{ textAlign: 'left' }} className="dim">
                     {f.category}
                   </td>

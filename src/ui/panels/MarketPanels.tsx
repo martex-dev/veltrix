@@ -104,7 +104,7 @@ export function HistPricePanel({ p, update }: PanelProps) {
                     <td>{fmtPx(x.o)}</td>
                     <td>{fmtPx(x.h)}</td>
                     <td>{fmtPx(x.l)}</td>
-                    <td style={{ color: '#fff' }}>{fmtPx(x.c)}</td>
+                    <td style={{ color: 'var(--tx)' }}>{fmtPx(x.c)}</td>
                     <td className={sideCls(ch)}>{isFinite(ch) ? fmtPct(ch) : ''}</td>
                     <td>{fmtPct(x.h / x.l - 1, 2, false)}</td>
                     <td>{fmtSize(x.v)}</td>
@@ -207,7 +207,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
               <tbody>
                 {[...months.rows].reverse().map((r) => (
                   <tr key={r.year}>
-                    <td style={{ color: '#fff' }}>{r.year}</td>
+                    <td style={{ color: 'var(--tx)' }}>{r.year}</td>
                     {r.m.map((v, i) => {
                       const run = `${r.year}-${i}` === months.running;
                       return (
@@ -238,7 +238,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
               </tbody>
             </table>
           )}
-          <div className="pad dim" style={{ fontSize: 10.5 }}>
+          <div className="pad dim" style={{ fontSize: 11 }}>
             * month in progress, not in the averages. A handful of years is a small sample: below |t| ≈ 2 an average cannot be told from chance.
           </div>
         </div>
@@ -266,7 +266,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
                       <td className={sideCls(s.mean)}>{fmtPct(s.mean, 3)}</td>
                       <td>{fmtPct(s.median, 3)}</td>
                       <td>{fmtPct(s.hit, 0, false)}</td>
-                      <td style={{ color: Math.abs(s.t) >= 2 ? '#fff' : undefined }}>{isFinite(s.t) ? s.t.toFixed(1) : '—'}</td>
+                      <td style={{ color: Math.abs(s.t) >= 2 ? 'var(--tx)' : undefined }}>{isFinite(s.t) ? s.t.toFixed(1) : '—'}</td>
                       <td className="dim">{s.n}</td>
                     </tr>
                   ))}
@@ -344,7 +344,7 @@ export function RatesPanel({ p, update }: PanelProps) {
           <tbody>
             {c.map((x) => (
               <tr key={x.name}>
-                <td style={{ ...L, color: '#fff' }}>{x.name}</td>
+                <td style={{ ...L, color: 'var(--tx)' }}>{x.name}</td>
                 <td>{((x.expiry - Date.now()) / DAY).toFixed(1)}</td>
                 <td>{fmtPx(x.mark)}</td>
                 <td>{fmtPx(x.index)}</td>
@@ -375,7 +375,7 @@ export function RatesPanel({ p, update }: PanelProps) {
               const f = a.filter((v) => isFinite(v));
               return (
                 <tr key={b}>
-                  <td style={{ ...L, color: '#fff' }}>{b}</td>
+                  <td style={{ ...L, color: 'var(--tx)' }}>{b}</td>
                   {a.map((v, i) => (
                     <td key={i} className={sideCls(v)}>
                       {isFinite(v) ? fmtPct(v, 1) : '—'}
@@ -433,7 +433,7 @@ export function ExchangeVolumePanel({ p }: PanelProps) {
           <tbody>
             {d?.rows.map((r) => (
               <tr key={r.exchange + r.type + r.market}>
-                <td style={{ ...L, color: '#fff' }}>{r.exchange}</td>
+                <td style={{ ...L, color: 'var(--tx)' }}>{r.exchange}</td>
                 <td className="dim">{r.market}</td>
                 <td>{r.type}</td>
                 <td>{fmtPx(r.last)}</td>
@@ -492,7 +492,7 @@ export function CrossRatePanel({ p, update }: PanelProps) {
           <tbody>
             {coins.map((r, i) => (
               <tr key={r}>
-                <td style={{ color: '#fff' }}>{r}</td>
+                <td style={{ color: 'var(--tx)' }}>{r}</td>
                 {coins.map((c, j) => {
                   const x = (1 + (chg.get(r) ?? NaN)) / (1 + (chg.get(c) ?? NaN)) - 1;
                   const v = m[i][j];
@@ -557,7 +557,7 @@ export function MoversPanel({ p, update }: PanelProps) {
           <tbody>
             {m?.rows.slice(0, 60).map((r) => (
               <tr key={r.id} style={{ cursor: 'pointer' }} title="Show on link group 1" onClick={() => setLink(1, r.id)}>
-                <td style={{ ...L, color: '#fff' }}>{r.sym}</td>
+                <td style={{ ...L, color: 'var(--tx)' }}>{r.sym}</td>
                 <td className={sideCls(r.chg)}>{fmtPct(r.chg)}</td>
                 <td>{fmtPct(r.weight, 1, false)}</td>
                 <td className={sideCls(r.contrib)}>{fmtPct(r.contrib, 3)}</td>
@@ -638,7 +638,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
                 label={remind.on ? `remind me (${remind.impact.join(', ').toLowerCase()}${remind.usdOnly ? ', US' : ''})` : 'remind me'}
               />
             </span>
-            {remind.on && <Check v={remind.voice} set={(voice) => saveRemind({ voice })} label="voice" />}
+            {remind.on && <Check v={remind.voice} set={(voice) => saveRemind({ voice })} label="Voice" />}
           </>
         ) : (
           <Seg value={cur} options={['BTC', 'ETH']} onChange={setCur} />
@@ -677,7 +677,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
                     <td className="dim">{left(e.ts)}</td>
                     <td>{e.country}</td>
                     <td className={e.impact === 'High' ? 'sell-t' : e.impact === 'Medium' ? 'warn-t' : 'dim'}>{e.impact}</td>
-                    <td style={{ ...L, color: '#fff' }}>{e.title}</td>
+                    <td style={{ ...L, color: 'var(--tx)' }}>{e.title}</td>
                     <td>{e.forecast}</td>
                     <td className="dim">{e.previous}</td>
                   </tr>
@@ -686,7 +686,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
             </table>
             {eco.data && !ev.length && <div className="pad dim">Nothing matches this week.</div>}
             {eco.data && (
-              <div className="pad dim" style={{ fontSize: 10.5 }}>
+              <div className="pad dim" style={{ fontSize: 11 }}>
                 Current week only · source: Forex Factory weekly export · fetched {new Date(eco.data.at).toLocaleTimeString()}
               </div>
             )}
@@ -708,7 +708,7 @@ export function CalendarPanel({ p, update }: PanelProps) {
               <tbody>
                 {(exp.data?.cur === cur ? exp.data.rows : []).map(([t, x]) => (
                   <tr key={t}>
-                    <td style={{ ...L, color: '#fff' }}>{new Date(t).toLocaleString([], { ...stamp, year: '2-digit' })}</td>
+                    <td style={{ ...L, color: 'var(--tx)' }}>{new Date(t).toLocaleString([], { ...stamp, year: '2-digit' })}</td>
                     <td>{left(t)}</td>
                     <td>{fmtSize(x.c)}</td>
                     <td>{fmtSize(x.p)}</td>

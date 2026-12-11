@@ -608,7 +608,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         <label title="Recent traded timeout (s)">
           rec <Num value={recentS} min={1} w={40} onChange={setRecentS} />s
         </label>
-        <Check v={comp} set={setComp} label="net of fills" title="Subtract executed volume from size decreases so fills are not counted as pulling" />
+        <Check v={comp} set={setComp} label="Net of fills" title="Subtract executed volume from size decreases so fills are not counted as pulling" />
         <label title="Highlight depth ≥">
           hl≥ <Num value={hl} min={0} step={0.1} w={50} onChange={setHl} />
         </label>
@@ -618,13 +618,13 @@ export default function DomPanel({ p, update }: PanelProps) {
         <label title="DOM Pro range size: the VPS/VPB/VPD split profile resets when price leaves a range of this many ticks (0 = whole session)">
           range <Num value={rangeTicks} min={0} max={100000} step={10} w={56} onChange={setRangeTicks} />t
         </label>
-        <Check v={showTable} set={setShowTable} label="table" title="Show the ladder as an accessible data table (20 levels each side, updated every second)" />
+        <Check v={showTable} set={setShowTable} label="Table" title="Show the ladder as an accessible data table (20 levels each side, updated every second)" />
         <label title="DOM Pro click offset: limit orders are placed this many ticks further from the market than the clicked price (stops unaffected)">
           off <Num value={clickOff} min={0} max={1000} w={40} onChange={setClickOff} />t
         </label>
         <Check v={oneClickMove} set={setOneClickMove} label="1-click move" title="DOM Pro single-click move: at most one working order per side and type — a new click moves it (cancel + replace)" />
         <span className="sep" />
-        <Check v={bar} set={setBar} label="trade buttons" title="Market orders, breakeven, flatten, quantity and OCO bracket above the ladder. Clicking the bids or asks of the ladder places an order there. All simulated." />
+        <Check v={bar} set={setBar} label="Trade buttons" title="Market orders, breakeven, flatten, quantity and OCO bracket above the ladder. Clicking the bids or asks of the ladder places an order there. All simulated." />
         {s?.feed?.setMbo && (
           <button className={mboOn ? 'on' : ''} onClick={() => (s.feed!.setMbo!(!mboOn), setMboOn(!mboOn))} title="Poll the Coinbase market-by-order book (every resting order) every 20 s for the #Ord and MaxOrd columns. About 6 MB per poll for BTC-USD.">
             MBO {mboOn ? 'on' : 'off'}
@@ -684,7 +684,7 @@ export default function DomPanel({ p, update }: PanelProps) {
           <label title="Bar under the ladder: resting size on this many price levels of each side (0 = off)">
             balance, top <Num value={balN} min={0} max={500} w={46} onChange={(v) => setBalN(Math.max(0, Math.round(v)))} />
           </label>
-          <Check v={meters} set={setMeters} label="power meters" />
+          <Check v={meters} set={setMeters} label="Power meters" />
           <label title="Levels used by the depth and snapshot meters">
             meter lvls <Num value={meterLv} min={1} max={50} w={42} onChange={setMeterLv} />
           </label>

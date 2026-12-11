@@ -55,7 +55,7 @@ export default function MarketStatsPanel({ p, update }: PanelProps) {
         )}
         {(view === 'sizes' || view === 'cvd') && (
           <>
-            <Check v={merge} set={setMerge} label="whole orders" title="Count fills with the same time and aggressor as one order" />
+            <Check v={merge} set={setMerge} label="Whole orders" title="Count fills with the same time and aggressor as one order" />
             <label title="Lower bounds of the size classes, separated by commas; empty = automatic">
               classes <input value={custom} placeholder="auto" onChange={(e) => setCustom(e.target.value)} style={{ width: 110 }} />
             </label>

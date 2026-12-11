@@ -1,4 +1,5 @@
 /** SCAN — MotiveWave-style market scanner: study conditions (VFL), harmonic patterns, Elliott counts over many markets. */
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useSetting } from '../hooks';
@@ -196,11 +197,11 @@ export default function ScanPanel({ p, update }: PanelProps) {
                   />
                   {conds.length > 1 && (
                     <button className="ghost" aria-label="Remove condition" onClick={() => setConds(conds.filter((_, k) => k !== i))}>
-                      ✕
+                      <X />
                     </button>
                   )}
                   {errs[i] && (
-                    <span className="err" style={{ fontSize: 10.5 }}>
+                    <span className="err" style={{ fontSize: 11 }}>
                       {errs[i]}
                     </span>
                   )}
@@ -214,7 +215,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
             <label title="How many bars back a match may be (0 = the latest bar)">
               lookback <Num value={lookback} min={0} max={50} onChange={setLookback} w={46} />
             </label>
-            <Check v={closed} set={setClosed} label="closed bars" title="Ignore the bar that is still forming" />
+            <Check v={closed} set={setClosed} label="Closed bars" title="Ignore the bar that is still forming" />
           </>
         ) : (
           <>
@@ -232,7 +233,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
                 <label title="Allowed error of each ratio">
                   tolerance % <Num value={tol} min={1} max={20} onChange={setTol} w={46} />
                 </label>
-                <Check v={forming} set={setForming} label="include forming" />
+                <Check v={forming} set={setForming} label="Include forming" />
               </>
             ) : (
               [2, 3, 4, 5].map((w) => (
@@ -245,14 +246,14 @@ export default function ScanPanel({ p, update }: PanelProps) {
                 />
               ))
             )}
-            <Check v={closed} set={setClosed} label="closed bars" />
+            <Check v={closed} set={setClosed} label="Closed bars" />
           </>
         )}
         <span className="grow" />
         <label title="Repeat the scan automatically (0 = off)">
           every <Num value={autoMin} min={0} max={240} onChange={setAutoMin} w={46} /> min
         </label>
-        {autoMin > 0 && <Check v={alertNew} set={setAlertNew} label="alert new" />}
+        {autoMin > 0 && <Check v={alertNew} set={setAlertNew} label="Alert new" />}
         {prog ? (
           <button
             onClick={() => {
@@ -285,7 +286,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
           <tbody>
             {found.map((h, i) => (
               <tr key={i} style={{ cursor: 'pointer' }} title="Show on link group 1" onClick={() => setLink(1, h.id)}>
-                <td style={{ color: '#fff' }}>{h.sym}</td>
+                <td style={{ color: 'var(--tx)' }}>{h.sym}</td>
                 <td>{h.tf}</td>
                 <td style={{ textAlign: 'left' }} className={h.dir > 0 ? 'buy-t' : h.dir < 0 ? 'sell-t' : ''}>
                   {h.text}
@@ -300,7 +301,7 @@ export default function ScanPanel({ p, update }: PanelProps) {
         </table>
         {!found.length && !prog && <div className="pad dim">{info ? 'No market matches.' : 'Choose conditions and press Scan.'}</div>}
         {info && (
-          <div className="pad dim" style={{ fontSize: 10.5 }}>
+          <div className="pad dim" style={{ fontSize: 11 }}>
             {found.length} matches · {info}
           </div>
         )}

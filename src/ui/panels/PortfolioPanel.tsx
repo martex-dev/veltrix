@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react';
 /**
  * PORT — portfolio-level (multi-asset) bar backtest: one strategy, several assets,
  * capital sleeves with weights, optional rebalancing, correlation of sleeve returns.
@@ -133,7 +134,7 @@ export default function PortfolioPanel({ p, update }: PanelProps) {
           fee <Num value={fee} min={0} step={0.5} w={40} onChange={setFee} />bp
         </label>
         <button className="on" onClick={() => run()} disabled={!!busy && !busy.startsWith('error')}>
-          ▶ Run
+          <Play /> Run
         </button>
         <button onClick={optimise} disabled={!!busy && !busy.startsWith('error')} title="Grid of the first two strategy parameters (5 × 5) run on the whole portfolio, ranked by portfolio Sharpe — in-sample">
           Optimise
@@ -166,7 +167,7 @@ export default function PortfolioPanel({ p, update }: PanelProps) {
       </div>
       {opt && (
         <div style={{ padding: 4, maxHeight: 200, overflow: 'auto' }}>
-          <div className="warn-t" style={{ fontSize: 10.5, marginBottom: 2 }}>
+          <div className="warn-t" style={{ fontSize: 11, marginBottom: 2 }}>
             In-sample ranking over the loaded history — the best row is fitted to the past; check it out of sample (walk-forward in BT) before trusting it. Click a row to run it.
           </div>
           <table className="t" style={{ width: 'auto' }}>

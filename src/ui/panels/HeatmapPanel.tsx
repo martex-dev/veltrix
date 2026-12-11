@@ -996,7 +996,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       hline(ctx, y, 0, plotW, '#e8b4ff', [1, 0]);
       ctx.fillStyle = '#e8b4ff';
       ctx.textAlign = 'left';
-      ctx.fillText(`${m.alertId ? '⏰ ' : ''}${m.text || fmtPrice(m.price, tick)}`, 6, y - 2);
+      ctx.fillText(`${m.alertId ? 'alert · ' : ''}${m.text || fmtPrice(m.price, tick)}`, 6, y - 2);
     }
     // second instrument
     if (over && so && so.id === over) {

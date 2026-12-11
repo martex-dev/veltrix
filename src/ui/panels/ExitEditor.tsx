@@ -1,4 +1,5 @@
 /** Exit strategies of the simulated account: edit, switch on for new entries, attach to the position. */
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { MarketSession } from '../../data/session';
 import { paper } from '../../paper/instance';
@@ -62,7 +63,7 @@ export function ExitEditor({ s }: { s: MarketSession | null }) {
         <button onClick={copy}>Copy</button>
         <button onClick={remove}>Delete</button>
         <span className="sep" />
-        <Check v={paper.exitOn === x.name} set={(b) => ((paper.exitOn = b ? x.name : ''), commit())} label="add to new entries" title="Every entry from the order ticket, ladder, chart or heatmap gets these stops and targets" />
+        <Check v={paper.exitOn === x.name} set={(b) => ((paper.exitOn = b ? x.name : ''), commit())} label="Add to new entries" title="Every entry from the order ticket, ladder, chart or heatmap gets these stops and targets" />
         {(['entry', 'last'] as const).map((from) => (
           <button key={from} title="Add these stops and targets to the position held now" onClick={() => s && !paper.attach(s.id, x, from, s.inst.tickSize, s.now()) && useToasts.getState().push('No position', 'var(--sell)')}>
             Attach from {from === 'entry' ? 'entry price' : 'last price'}
@@ -122,7 +123,7 @@ export function ExitEditor({ s }: { s: MarketSession | null }) {
                   </select>
                 </td>
                 <td className="dim mono">{s && l && k.pct > 0 && (k.stop > 0 || k.target > 0) ? `${l.stop !== undefined ? fmtPrice(l.stop, s.inst.tickSize) : '—'} / ${l.target !== undefined ? fmtPrice(l.target, s.inst.tickSize) : '—'}` : ''}</td>
-                <td>{x.steps.length > 1 && <button className="ghost" aria-label={`Remove step ${i + 1}`} onClick={() => set({ steps: x.steps.filter((_, j) => j !== i) })}>✕</button>}</td>
+                <td>{x.steps.length > 1 && <button className="ghost" aria-label={`Remove step ${i + 1}`} onClick={() => set({ steps: x.steps.filter((_, j) => j !== i) })}><X /></button>}</td>
               </tr>
             );
           })}
@@ -134,7 +135,7 @@ export function ExitEditor({ s }: { s: MarketSession | null }) {
         <label title="Stops go to the entry price once price has moved this far in favour (0 = off)">
           breakeven after <Num value={x.breakeven} min={0} step={st} w={60} onChange={(v) => set({ breakeven: v })} /> {unit}
         </label>
-        <Check v={x.breakevenOnTarget} set={(b) => set({ breakevenOnTarget: b })} label="breakeven when a target fills" />
+        <Check v={x.breakevenOnTarget} set={(b) => set({ breakevenOnTarget: b })} label="Breakeven when a target fills" />
         <label title="How far beyond the entry price the breakeven stop goes, for example to cover fees">
           plus <Num value={x.breakevenPlus} step={st} w={56} onChange={(v) => set({ breakevenPlus: v })} /> {unit}
         </label>

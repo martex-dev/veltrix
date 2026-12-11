@@ -133,7 +133,7 @@ export function PairsPanel({ p, update }: PanelProps) {
             ]}
           />
           <Plot
-            label="z-score of the spread and the back-test equity"
+            label="Z-score of the spread and the back-test equity"
             deps={[bt, data]}
             draw={(ctx, w, h) => {
               const t = data.t;
@@ -222,7 +222,7 @@ export function VolForecastPanel({ p, update }: PanelProps) {
           {m.score && (
             <div className="scroll" style={{ maxHeight: 140, flex: 'none' }}>
               <table className="t">
-                <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>Forecasts of the last {m.score.n} bars from a model fitted on the bars before them; best first</caption>
+                <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>Forecasts of the last {m.score.n} bars from a model fitted on the bars before them; best first</caption>
                 <thead>
                   <tr>
                     <th scope="col">Method</th>
@@ -371,7 +371,7 @@ export function AllocPanel({ p, update }: PanelProps) {
           />
           <div className="scroll" style={{ maxHeight: 190, flex: 'none' }}>
             <table className="t">
-              <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>
+              <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>
                 Weights from the last {win} days (share of the risk in brackets), and how each method did walking forward over {data.t.length - 1 - win} days
               </caption>
               <thead>
@@ -457,8 +457,8 @@ export function EventStudyPanel({ p, update }: PanelProps) {
           follow <Num value={H} min={1} max={300} w={46} onChange={setH} />
         </label>
         <Seg value={dir} options={['up', 'down']} labels={{ up: 'as a buy', down: 'as a sell' }} onChange={setDir} label="Direction" />
-        <Check v={edge} set={setEdge} label="first bar only" title="Count only the first bar of each run of bars on which the condition is true" />
-        <Check v={apart} set={setApart} label="no overlap" title="Leave out events that fall inside the window of the one before" />
+        <Check v={edge} set={setEdge} label="First bar only" title="Count only the first bar of each run of bars on which the condition is true" />
+        <Check v={apart} set={setApart} label="No overlap" title="Leave out events that fall inside the window of the one before" />
       </Tools>
       <div className="ptools">
         <input value={txt} onChange={(e) => setTxt(e.target.value)} onBlur={() => setSrc(txt)} onKeyDown={(e) => e.key === 'Enter' && setSrc(txt)} style={{ flex: 1, minWidth: 220, fontFamily: MONO }} aria-label="Condition (Veltrix formula)" spellCheck={false} />

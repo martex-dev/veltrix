@@ -189,7 +189,7 @@ export default function TickBacktestPanel({ p, update }: PanelProps) {
         <label title="walk-forward folds (segments = folds + 1)">
           <Num value={wfFolds} min={2} max={12} w={36} onChange={setWfFolds} />f
         </label>
-        <Check v={wfAnchored} set={setWfAnchored} label="anch" title="Anchored in-sample windows (grow from the start) instead of rolling" />
+        <Check v={wfAnchored} set={setWfAnchored} label="Anch" title="Anchored in-sample windows (grow from the start) instead of rolling" />
         <button onClick={runBatch} disabled={working} title="Run this configuration on every recording of the same instrument">
           Batch
         </button>

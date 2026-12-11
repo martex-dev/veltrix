@@ -1,4 +1,5 @@
 /** SCRIPT — write and run JavaScript against the live market (Bookmap API / ACSIL / MotiveWave SDK, functional equivalent). */
+import { Play, Square } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting, useVersion } from '../hooks';
@@ -122,11 +123,13 @@ export default function ScriptPanel({ p, update }: PanelProps) {
       <Tools>
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         {live ? (
-          <button className="on" onClick={() => run.stop()}>
-            ■ stop
+          <button className="on" aria-label="Stop script" onClick={() => run.stop()}>
+            <Square /> Stop
           </button>
         ) : (
-          <button onClick={() => go()}>▶ run</button>
+          <button aria-label="Run script" onClick={() => go()}>
+            <Play /> Run
+          </button>
         )}
         {live && ranCode.current !== null && ranCode.current !== code && <button onClick={() => go()}>restart with the changes</button>}
         <select value="" aria-label="Open a script" onChange={(e) => load(e.target.value)}>
@@ -150,7 +153,7 @@ export default function ScriptPanel({ p, update }: PanelProps) {
               <optgroup label="Delete">
                 {Object.keys(lib).map((k) => (
                   <option key={k} value={'x' + k}>
-                    ✕ {k}
+                    {k}
                   </option>
                 ))}
               </optgroup>
@@ -206,7 +209,7 @@ export default function ScriptPanel({ p, update }: PanelProps) {
         {edit && (
           <textarea
             className="mono"
-            style={{ flex: chart ? '0 0 45%' : 1, resize: 'none', tabSize: 2, whiteSpace: 'pre', overflow: 'auto', fontSize: 11.5, lineHeight: 1.45 }}
+            style={{ flex: chart ? '0 0 45%' : 1, resize: 'none', tabSize: 2, whiteSpace: 'pre', overflow: 'auto', fontSize: 12, lineHeight: 1.45 }}
             aria-label="Script"
             spellCheck={false}
             value={code}
@@ -228,7 +231,7 @@ export default function ScriptPanel({ p, update }: PanelProps) {
         {chart && (
           <div className="canvas-host" style={{ flex: 1, minHeight: 80 }}>
             <canvas ref={cv.ref} role="img" aria-label="Script output" />
-            {!run && <div className="empty" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>Press ▶ run. Price lines and marks also appear on charts and heatmaps of the same market.</div>}
+            {!run && <div className="empty" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>Press Run. Price lines and marks also appear on charts and heatmaps of the same market.</div>}
           </div>
         )}
         {run && run.logs.length > 0 && (

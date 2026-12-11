@@ -1,4 +1,5 @@
 /** SHEET — spreadsheet with live market functions (Bloomberg Excel link / Sierra spreadsheet, functional equivalent). */
+import { Download } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useSetting, useVersion } from '../hooks';
@@ -343,7 +344,7 @@ export default function SheetPanel({ p, update }: PanelProps) {
           functions
         </button>
         <button className="ghost" onClick={csv}>
-          ⤓ CSV
+          <Download /> CSV
         </button>
         <Badge kind="delayed" title="24-hour figures are polled every 15 s, bars every minute. The last price is live for markets some panel is showing." />
         <span className="grow" />

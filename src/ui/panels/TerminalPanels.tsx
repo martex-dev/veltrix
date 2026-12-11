@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RotateCw } from 'lucide-react';
 import { annualisedFunding, liquidationTotals, oiWeightedFunding8h } from '../../engines/derivStats';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting, useSession, useVersion } from '../hooks';
@@ -82,7 +83,7 @@ export function MarketMonitorPanel({ p, update }: PanelProps) {
             const a = Math.min(1, Math.abs(r.chg) / 0.08);
             return (
               <div key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer', borderRadius: 4, padding: '8px 6px', background: r.chg >= 0 ? `rgba(60,185,142,${0.1 + a * 0.55})` : `rgba(224,102,122,${0.1 + a * 0.55})`, minHeight: 30 + Math.log10(r.volUsd) * 4 }}>
-                <div style={{ fontWeight: 600, color: '#fff' }}>{r.base}</div>
+                <div style={{ fontWeight: 600, color: 'var(--tx)' }}>{r.base}</div>
                 <div className="mono">{fmtPct(r.chg)}</div>
                 <div className="mono dim" style={{ fontSize: 10 }}>
                   {fmtUsd(r.volUsd, 1)}
@@ -110,7 +111,7 @@ export function MarketMonitorPanel({ p, update }: PanelProps) {
             <tbody>
               {list.map((r) => (
                 <tr key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer' }}>
-                  <td style={{ color: '#fff', fontWeight: 500 }}>{r.base}</td>
+                  <td style={{ color: 'var(--tx)', fontWeight: 500 }}>{r.base}</td>
                   <td>{fmtNum(r.last, r.last < 1 ? 5 : r.last < 100 ? 3 : 2)}</td>
                   <td className={r.chg >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.chg)}</td>
                   <td className="dim">{fmtNum(r.high, r.high < 1 ? 5 : 2)}</td>
@@ -188,7 +189,7 @@ export function ScreenerPanel({ p, update }: PanelProps) {
           <tbody>
             {list.slice(0, 400).map((r) => (
               <tr key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer' }}>
-                <td style={{ color: '#fff' }}>{r.sym}</td>
+                <td style={{ color: 'var(--tx)' }}>{r.sym}</td>
                 <td>{r.last < 1 ? r.last.toPrecision(5) : fmtNum(r.last, 2)}</td>
                 <td className={r.chg >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.chg)}</td>
                 <td>{fmtPct(r.range, 1, false)}</td>
@@ -228,7 +229,9 @@ export function NewsPanel({ p, update }: PanelProps) {
         {FEEDS.map((f) => (
           <Check key={f.id} v={feeds.includes(f.id)} label={f.name.split(' ')[0]} set={(on) => setFeeds(on ? [...feeds, f.id] : feeds.filter((x) => x !== f.id))} />
         ))}
-        <button onClick={reload}>↻</button>
+        <button onClick={reload} aria-label="Reload" title="Reload">
+          <RotateCw />
+        </button>
       </Tools>
       {err && <div className="pad err">{err}</div>}
       {data?.errors.length ? <div className="note" style={{ margin: 4 }}>Unavailable feeds: {data.errors.join('; ')}</div> : null}
@@ -238,19 +241,19 @@ export function NewsPanel({ p, update }: PanelProps) {
           {items.map((i) => (
             <div key={i.id} onClick={() => setSel(i)} style={{ padding: '6px 8px', borderBottom: '1px solid var(--line)', cursor: 'pointer', background: sel?.id === i.id ? 'var(--bg2)' : undefined }}>
               <div className="row" style={{ gap: 6 }}>
-                <span className="mono dim" style={{ fontSize: 10.5 }}>
+                <span className="mono dim" style={{ fontSize: 11 }}>
                   {fmtTime(i.ts).slice(0, 5)}
                 </span>
-                <span className="acc-t" style={{ fontSize: 10.5 }}>
+                <span className="acc-t" style={{ fontSize: 11 }}>
                   {i.source}
                 </span>
                 {i.tags.map((t) => (
-                  <span key={t} className="badge calculated" style={{ fontSize: 9 }}>
+                  <span key={t} className="tag">
                     {t}
                   </span>
                 ))}
               </div>
-              <div style={{ color: '#fff', marginTop: 2 }}>{i.title}</div>
+              <div style={{ color: 'var(--tx)', marginTop: 2 }}>{i.title}</div>
             </div>
           ))}
         </div>
@@ -259,7 +262,7 @@ export function NewsPanel({ p, update }: PanelProps) {
             <h4>
               {sel.source} · {new Date(sel.ts).toLocaleString()}
             </h4>
-            <div style={{ color: '#fff', fontSize: 13, fontWeight: 500, marginBottom: 6 }}>{sel.title}</div>
+            <div style={{ color: 'var(--tx)', fontSize: 13, fontWeight: 500, marginBottom: 6 }}>{sel.title}</div>
             <div className="dim2" style={{ lineHeight: 1.5 }}>
               {sel.summary}
             </div>
@@ -360,7 +363,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
             <tbody>
               {xex.data?.rows.map((r) => (
                 <tr key={r.exchange}>
-                  <td style={{ color: '#fff' }}>{r.exchange}</td>
+                  <td style={{ color: 'var(--tx)' }}>{r.exchange}</td>
                   <td>{fmtPx(r.mark)}</td>
                   <td className="dim">{fmtPx(r.index)}</td>
                   <td className={r.basis >= 0 ? 'buy-t' : 'sell-t'}>{fmtPct(r.basis, 3)}</td>
@@ -438,7 +441,7 @@ function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpS
             {rows.map((l, i) => (
               <tr key={i}>
                 <td className="dim">{fmtTime(l.ts)}</td>
-                <td style={{ color: '#fff' }}>{l.symbol}</td>
+                <td style={{ color: 'var(--tx)' }}>{l.symbol}</td>
                 <td className={l.side === 'sell' ? 'sell-t' : 'buy-t'}>{l.side === 'sell' ? 'LONG' : 'SHORT'}</td>
                 <td>{l.price}</td>
                 <td>{l.size}</td>

@@ -1,4 +1,5 @@
 import { Suspense, useRef, useState, Component, type ReactNode } from 'react';
+import { X, Plus } from 'lucide-react';
 import { useWS, LINK_COLORS, type LayoutNode, type PanelState, type LinkGroup } from '../../workspace/store';
 import { PANEL_BY_TYPE, PANELS } from '../panels/registry';
 import { PanelCtx } from '../renderStats';
@@ -18,7 +19,7 @@ class Boundary extends Component<{ children: ReactNode; name: string }, { err: s
       return (
         <div className="empty">
           <div className="err">Panel “{this.props.name}” crashed</div>
-          <div className="mono dim" style={{ fontSize: 10.5 }}>
+          <div className="mono dim" style={{ fontSize: 11 }}>
             {this.state.err}
           </div>
           <button onClick={() => this.setState({ err: null })}>Reload panel</button>
@@ -141,15 +142,15 @@ function Tabs({ node, panels }: { node: Extract<LayoutNode, { kind: 'tabs' }>; p
               )}
               <span className="mn">{def?.mnemonic}</span>
               <span>{def?.title ?? p.type}</span>
-              {sym && <span className="dim mono" style={{ fontSize: 10 }}>{sym}</span>}
-              <span className="x" onClick={(e) => (e.stopPropagation(), closePanel(pid))} title="Close">
-                ✕
+              {sym && <span className="dim mono" style={{ fontSize: 11 }}>{sym}</span>}
+              <span className="x" role="button" aria-label="Close panel" onClick={(e) => (e.stopPropagation(), closePanel(pid))} title="Close">
+                <X />
               </span>
             </div>
           );
         })}
-        <button className="ghost" style={{ height: 20, padding: '0 6px', marginLeft: 2 }} title="Add panel to this stack" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
-          +
+        <button className="ghost add" title="Add panel to this stack" aria-label="Add panel to this stack" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY })}>
+          <Plus />
         </button>
       </div>
       <div className="panelbody">{active && panels[active] && <PanelHost key={active} p={panels[active]} />}</div>

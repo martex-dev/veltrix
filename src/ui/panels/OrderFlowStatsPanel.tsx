@@ -131,7 +131,7 @@ export default function OrderFlowStatsPanel({ p, update }: PanelProps) {
                 </div>
               )}
               {share.map((x) => (
-                <div key={x.venue} className="row mono" style={{ fontSize: 10.5, gap: 4 }}>
+                <div key={x.venue} className="row mono" style={{ fontSize: 11, gap: 4 }}>
                   <span style={{ width: 62 }}>{x.venue.split(':')[0]}</span>
                   <div style={{ flex: 1, height: 5, background: 'var(--bg)', borderRadius: 3 }}>
                     <div style={{ width: `${((x.bid + x.ask) / shareTot) * 100}%`, height: 5, background: 'var(--info)', borderRadius: 3 }} />

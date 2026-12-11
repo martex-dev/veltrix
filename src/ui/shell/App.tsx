@@ -3,7 +3,8 @@ import { useWS, LINK_COLORS, activeWorkspace, MENU_PRESETS, nid, onPopoutSymbol,
 import { COMMANDS, runCommandLine, resolveSymbol, searchCommands } from '../../workspace/commands';
 import { Node, PanelHost } from './Layout';
 import { UpdateStatus } from './UpdateStatus';
-import { Toasts, useToasts, allInstruments, SymbolPicker } from '../components/common';
+import { Search, X, Plus, Star } from 'lucide-react';
+import { Toasts, useToasts, allInstruments, SymbolPicker, Badge } from '../components/common';
 import { askText } from '../components/askText';
 import { loadInstruments } from '../../data/binance';
 import { VENUE_SHORT, venueOf } from '../../data/instruments';
@@ -20,11 +21,11 @@ import { startEcoAlerts } from '../../alerts/eco';
 const Logo = () => (
   <div className="logo">
     <svg width="20" height="20" viewBox="0 0 32 32">
-      <rect width="32" height="32" rx="7" fill="#121417" stroke="#22303d" />
-      <path d="M7 9l9 15 9-15" fill="none" stroke="#62b8ab" strokeWidth="3.2" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M12.5 9h7" stroke="#d9ab58" strokeWidth="2.4" strokeLinecap="round" />
+      <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="#1b1f25" stroke="rgba(214,219,227,0.12)" />
+      <path d="M8 10l8 13 8-13" fill="none" stroke="#62b8ab" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+      <path d="M13 10h6" stroke="#d9ab58" strokeWidth="2.4" strokeLinecap="round" />
     </svg>
-    VELTRIX
+    Veltrix
   </div>
 );
 
@@ -48,7 +49,7 @@ function CommandLine() {
       <input
         ref={ref}
         value={v}
-        placeholder="ETHUSDT FP · OMON BTC · HM · BT · WEI · HELP"
+        placeholder="Symbol or function, e.g. ETH FP"
         onFocus={() => void Promise.allSettled([loadInstruments('perp'), loadInstruments('spot')])} // to recognise mistyped symbols
         onChange={(e) => (setV(e.target.value), setErr(''))}
         onKeyDown={(e) => {
@@ -60,8 +61,9 @@ function CommandLine() {
           if (e.key === 'Escape') (setErr(''), (e.target as HTMLInputElement).blur());
         }}
       />
+      <span className="kbd">/</span>
       {err && (
-        <div className="menu" style={{ position: 'absolute', top: 30, left: 0, right: 0 }}>
+        <div className="menu" style={{ position: 'absolute', top: 32, left: 0, right: 0 }}>
           <span className="err">{err}</span>
         </div>
       )}
@@ -98,7 +100,7 @@ function Palette() {
     for (const c of searchCommands(Q)) out.push({ k: c.key, t: c.title, d: c.group, g: 'Functions', run: () => runCommandLine(c.key) });
     for (const w of st.workspaces) if (!Q || w.name.toUpperCase().includes(Q)) out.push({ k: 'WS', t: w.name, d: 'switch workspace', g: 'Workspaces', run: () => st.setActive(w.id) });
     if (Q.length >= 2) for (const i of inst.filter((i) => i.symbol.startsWith(Q) || i.base === Q).slice(0, 12)) out.push({ k: VENUE_SHORT[venueOf(i.id)], t: i.symbol, d: 'set link group 1', g: 'Instruments', run: () => st.setLink(1, i.id) });
-    if (Q.includes(' ')) out.unshift({ k: '⏎', t: `Run "${Q}"`, d: 'command line', g: 'Command', run: () => runCommandLine(Q) });
+    if (Q.includes(' ')) out.unshift({ k: 'Enter', t: `Run "${Q}"`, d: 'command line', g: 'Command', run: () => runCommandLine(Q) });
     return out.slice(0, 80);
   }, [q, inst, recent, favs]);
   // keep the keyboard selection in view
@@ -119,7 +121,7 @@ function Palette() {
       <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
         <input
           autoFocus
-          placeholder="Search functions, panels, instruments, workspaces…  (e.g. footprint, OMON, ETH, backtest)"
+          placeholder="Search functions, panels, symbols and workspaces"
           value={q}
           onChange={(e) => (setQ(e.target.value), setSel(0))}
           onKeyDown={(e) => {
@@ -141,11 +143,11 @@ function Palette() {
                   <span className="d">{it.d}</span>
                   {COMMANDS.some((c) => c.key === it.k) && (
                     <span
-                      className={favs.includes(it.k) ? 'warn-t' : 'dim'}
-                      title="favourite"
+                      className={'fav' + (favs.includes(it.k) ? ' on' : '')}
+                      title={favs.includes(it.k) ? 'Remove from favourites' : 'Add to favourites'}
                       onClick={(e) => (e.stopPropagation(), useWS.getState().toggleFavorite(it.k))}
                     >
-                      ★
+                      <Star fill={favs.includes(it.k) ? 'currentColor' : 'none'} />
                     </span>
                   )}
                 </div>
@@ -175,14 +177,28 @@ function StatusBar() {
   }, []);
   return (
     <div className="statusbar">
-      <span>
-        <span className="dot" style={{ background: bad ? 'var(--sell)' : resync ? 'var(--warn)' : ok ? 'var(--buy)' : 'var(--tx3)' }} /> streams {ok} ok{resync ? ` · ${resync} syncing` : ''}
-        {bad ? ` · ${bad} down` : ''}
+      <span className="row">
+        <span className="dot" style={{ background: bad ? 'var(--sell)' : resync ? 'var(--warn)' : ok ? 'var(--buy)' : 'var(--tx3)' }} />
+        <span>
+          streams <b>{ok}</b> ok{resync ? ` · ${resync} syncing` : ''}
+          {bad ? ` · ${bad} down` : ''}
+        </span>
       </span>
-      <span>sessions {ss.length}</span>
-      <span>msgs {msgs.toLocaleString()}</span>
-      <span title="exchange event time → local receive (includes clock offset)">latency {lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) + 'ms' : '—'}</span>
-      <span style={{ color: '#ff6fa8' }} title="Simulated paper account">SIM equity {fmtUsd(eq)}</span>
+      <span>
+        sessions <b>{ss.length}</b>
+      </span>
+      <span>
+        msgs <b>{msgs.toLocaleString()}</b>
+      </span>
+      <span title="exchange event time → local receive (includes clock offset)">
+        latency <b>{lat.length ? Math.round(lat.reduce((a, b) => a + b, 0) / lat.length) + ' ms' : '—'}</b>
+      </span>
+      <span className="row" title="Simulated paper account">
+        <Badge kind="simulated" title="Simulated paper account" />
+        <span>
+          equity <b>{fmtUsd(eq)}</b>
+        </span>
+      </span>
       <span className="grow" />
       <span>free public data · no exchange keys</span>
       <UpdateStatus />
@@ -214,18 +230,18 @@ function WsTabs() {
         >
           {w.name}
           {workspaces.length > 1 && w.id === active && (
-            <span className="dim" style={{ marginLeft: 8 }} onClick={(e) => (e.stopPropagation(), confirm(`Close workspace "${w.name}"?`) && removeWorkspace(w.id))}>
-              ✕
+            <span className="x" role="button" aria-label="Close workspace" title="Close workspace" onClick={(e) => (e.stopPropagation(), confirm(`Close workspace "${w.name}"?`) && removeWorkspace(w.id))}>
+              <X />
             </span>
           )}
         </div>
       ))}
       <div style={{ position: 'relative' }}>
-        <div className="wstab" role="button" tabIndex={0} aria-label="New workspace" aria-expanded={menu} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setMenu(!menu))} onClick={() => setMenu(!menu)}>
-          ＋
+        <div className="wstab add" role="button" tabIndex={0} aria-label="New workspace" title="New workspace" aria-expanded={menu} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setMenu(!menu))} onClick={() => setMenu(!menu)} style={{ height: '100%' }}>
+          <Plus />
         </div>
         {menu && (
-          <div className="menu" style={{ position: 'absolute', top: 24, left: 0 }} onMouseLeave={() => setMenu(false)}>
+          <div className="menu" style={{ position: 'absolute', top: 32, left: 0 }} onMouseLeave={() => setMenu(false)}>
             <div className="mh">New from preset</div>
             {MENU_PRESETS.map((p) => (
               <div key={p} className="mi" role="menuitem" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (addWorkspace(p, p), setMenu(false))} onClick={() => (addWorkspace(p, p), setMenu(false))}>
@@ -279,9 +295,9 @@ function LinkBar() {
   const links = useWS((s) => s.links);
   const setLink = useWS((s) => s.setLink);
   return (
-    <div className="row" style={{ gap: 4 }}>
+    <div className="row" style={{ gap: 8 }}>
       {[1, 2, 3, 4].map((g) => (
-        <div key={g} className="row" style={{ gap: 3 }} title={`Link group ${g}`}>
+        <div key={g} className="row" style={{ gap: 4 }} title={`Link group ${g}`}>
           <span className="linkdot" style={{ background: LINK_COLORS[g] }} />
           <SymbolPicker value={links[g] ?? ''} onChange={(id) => setLink(g, id)} />
         </div>
@@ -314,15 +330,20 @@ export default function App() {
   }, [setPalette]);
   useEffect(() => startEcoAlerts(), []);
   useEffect(() => {
-    useToasts.getState().push('Welcome to VELTRIX — Ctrl+K for the command palette, / for the command line, HELP for the feature matrix.', '#62b8ab');
+    useToasts.getState().push('Ctrl K opens the command palette, / the command line. HELP lists every feature and its data source.', '#62b8ab');
   }, []);
   return (
     <div className="app">
       <div className="topbar">
         <Logo />
         <CommandLine />
-        <button className="ghost" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">
-          Ctrl K
+        <button className="ghost palette-btn" onClick={() => setPalette(true)} title="Command palette (Ctrl+K)">
+          <Search />
+          Commands
+          <span className="row" style={{ gap: 2 }}>
+            <span className="kbd">Ctrl</span>
+            <span className="kbd">K</span>
+          </span>
         </button>
         <span className="grow" />
         <LinkBar />
@@ -364,7 +385,7 @@ export function PopoutApp({ type, symbol, settings, shared, link = 0 }: { type: 
           title={p.link ? `Link group ${p.link}: symbol, crosshair and synced bar size follow the other windows (click to cycle)` : 'Unlinked (click to link with the other windows)'}
           onClick={() => setP((x) => ({ ...x, link: ((x.link + 1) % 5) as LinkGroup, symbol: sym }))}
         />
-        {shared ? '⇄ shared feed' : '● own feed'}
+        {shared ? 'shared feed' : 'own feed'}
       </div>
       <Toasts />
     </div>

@@ -141,7 +141,7 @@ try {
     ));
 
   await test('every workspace renders without crashed panels', async () => {
-    const names = await main.eval(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim()).filter((n) => n && n !== '＋')`);
+    const names = await main.eval(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim()).filter((n) => n)`);
     const crashed = [];
     for (let i = 0; i < names.length; i++) {
       await main.eval(`[...document.querySelectorAll('.wstab')][${i}].click(); 1`);
@@ -156,13 +156,13 @@ try {
 
   await test('every other preset can be created and renders', async () => {
     const have = await main.eval(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim())`);
-    await main.eval(`[...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); 1`);
+    await main.eval(`document.querySelector('.wstab[aria-label="New workspace"]').click(); 1`);
     const presets = await main.eval(`[...document.querySelectorAll('.menu .mh')][0] ? [...document.querySelectorAll('.menu .mh')[0].parentElement.querySelectorAll('.mi')].map((m) => m.textContent.trim()).filter((t) => !/…|Import|Export/.test(t)) : []`);
-    await main.eval(`document.querySelector('.menu')?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); [...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); 1`);
+    await main.eval(`document.querySelector('.menu')?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); document.querySelector('.wstab[aria-label="New workspace"]').click(); 1`);
     const todo = presets.filter((p) => !have.includes(p));
     const crashed = [];
     for (const p of todo) {
-      await main.eval(`(() => { if (!document.querySelector('.menu')) [...document.querySelectorAll('.wstab')].find((t) => t.textContent.trim() === '＋').click(); return 1; })()`);
+      await main.eval(`(() => { if (!document.querySelector('.menu')) document.querySelector('.wstab[aria-label="New workspace"]').click(); return 1; })()`);
       await sleep(150);
       await main.eval(`[...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.trim() === ${JSON.stringify(p)}).click(); 1`);
       await sleep(3000);
@@ -315,12 +315,12 @@ try {
     await until(() => main.eval(`!!document.querySelector('[aria-label="Open a script"]')`), 10_000);
     await main.eval(`(() => { const s = document.querySelector('[aria-label="Open a script"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'eBook imbalance'); s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`);
     await sleep(500);
-    await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '▶ run').click(); 1`);
+    await main.eval(`document.querySelector('button[aria-label="Run script"]').click(); 1`);
     const st = await until(() => main.eval(`(() => { const t = document.querySelector('[aria-label="Open a script"]').parentElement.innerText; return /running on/.test(t) ? t.match(/running on [^ ]+/)[0] : false; })()`), 30_000);
     await sleep(2500);
-    const ended = await main.eval(`![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '■ stop')`);
+    const ended = await main.eval(`!document.querySelector('button[aria-label="Stop script"]')`);
     if (ended) throw new Error('the script ended by itself');
-    await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '■ stop').click(); 1`);
+    await main.eval(`document.querySelector('button[aria-label="Stop script"]').click(); 1`);
     return st;
   });
 
@@ -341,17 +341,17 @@ try {
     await sleep(300);
     await main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'load').click(); 1`);
     const id = await until(() => main.eval(`(window.__veltrixShared.sessions.all().find((s) => s.id.startsWith('REPLAY:'))?.id) || false`), 90_000, 1000);
-    const click = (label) => main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)}).click(); 1`);
+    const click = (label) => main.eval(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)} || b.getAttribute('aria-label') === ${JSON.stringify(label)}).click(); 1`);
     const state = () =>
       main.eval(`(() => { const s = window.__veltrixShared.sessions.get(${JSON.stringify(id)}); const n = s.store.length; return n + '|' + (n ? s.store.price[s.store.idx(n - 1)] : '') + '|' + s.tape.prints.length + '|' + s.now(); })()`);
     await until(() => main.eval(`!![...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '+1m')`), 10_000);
-    await click('⏮');
+    await click('Rewind');
     await sleep(300);
     await click('+1m');
     await click('+1m');
     await sleep(500);
     const a = await state();
-    await click('⏮');
+    await click('Rewind');
     await sleep(300);
     await click('+1m');
     await click('+1m');

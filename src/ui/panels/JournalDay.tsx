@@ -116,7 +116,7 @@ export function JournalDay({ write }: { write: () => void }) {
               <span className="mono">{hm(e.ts)}</span> <span className={e.impact === 'High' ? 'sell-t' : 'warn-t'}>{e.country}</span> {e.title} <span className="dim">{e.ts > now ? `in ${ago(e.ts - now)}` : `${ago(now - e.ts)} ago`}</span>
             </div>
           ))}
-          <div className="dim" style={{ fontSize: 10.5 }}>High impact anywhere, medium impact in the US. Reminders: ECO panel.</div>
+          <div className="dim" style={{ fontSize: 11 }}>High impact anywhere, medium impact in the US. Reminders: ECO panel.</div>
         </div>
         <div style={{ flex: '1 1 260px' }}>
           <div className="gauge-label">Headlines</div>

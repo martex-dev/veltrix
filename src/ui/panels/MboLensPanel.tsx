@@ -87,7 +87,7 @@ export default function MboLensPanel({ p, update }: PanelProps) {
       ) : mode === 'dist' ? (
         <div className="grow scroll">
           <table className="t">
-            <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>Distribution of resting orders by size (log bins), bids and asks</caption>
+            <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>Distribution of resting orders by size (log bins), bids and asks</caption>
             <thead>
               <tr>
                 <th scope="col">Order size</th>
@@ -111,7 +111,7 @@ export default function MboLensPanel({ p, update }: PanelProps) {
       ) : (
         <div className="grow scroll">
           <table className="t">
-            <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>
+            <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '2px 4px' }}>
               Resting orders per price after filters (level-3 snapshot every 20 s; cancellations only known at snapshot resolution)
             </caption>
             <thead>

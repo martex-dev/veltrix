@@ -81,7 +81,7 @@ await evalJ(`[...document.querySelectorAll('.wstab')].find((t) => t.textContent.
 await sleep(300);
 await evalJ(`[...document.querySelectorAll('.menu .mi')].find((m) => m.textContent.trim() === 'Multibook')?.click(); 1`);
 await sleep(500);
-const names = (await evalJ(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim()).filter((n) => n !== '＋')`)) ?? [];
+const names = (await evalJ(`[...document.querySelectorAll('.wstab')].map((t) => t.textContent.replace('✕', '').trim()).filter((n) => n)`)) ?? [];
 const size = await evalJ(`innerWidth + '×' + innerHeight`);
 console.log(`[render-cost] ${packaged ? 'packaged' : 'electron + dist'} · window ${size} · ${secs} s per workspace`);
 

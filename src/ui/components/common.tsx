@@ -4,6 +4,7 @@ import { KIND_LABEL } from '../../data/provenance';
 import { loadVenue, VENUE_LABEL, VENUE_SHORT, venueOf, type Venue } from '../../data/instruments';
 import type { Instrument } from '../../core/types';
 import { create } from 'zustand';
+import { X, Ellipsis } from 'lucide-react';
 
 export function Badge({ kind, title }: { kind: DataKind; title?: string }) {
   return (
@@ -132,7 +133,7 @@ export function Tools({ children, end, label }: { children: React.ReactNode; end
                 setOpen(!open);
               }}
             >
-              {open ? '✕' : '⋯'}
+              {open ? <X /> : <Ellipsis />}
             </button>
           )}
         </div>
@@ -213,18 +214,16 @@ export function SymbolPicker({ value, onChange, onlyPerp }: { value: string; onC
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <span className="sym" onClick={() => setOpen(!open)} title={value ? `${VENUE_LABEL[v] ?? v} — change instrument` : 'Choose an instrument'}>
-        {sym || 'choose…'}
-        <span className="dim" style={{ marginLeft: 5, fontSize: 9.5 }}>
-          {VENUE_SHORT[v] ?? v}
-        </span>
+        {sym || 'Choose…'}
+        <span className="venue">{VENUE_SHORT[v] ?? v}</span>
       </span>
       {open && (
         <div className="menu" style={{ position: 'fixed', top: Math.max(8, Math.min((at?.bottom ?? 0) + 4, window.innerHeight - 300)), left: Math.max(8, Math.min(at?.left ?? 0, window.innerWidth - 340)), width: 330, maxHeight: Math.min(400, window.innerHeight - 40), overflow: 'auto' }}>
-          <input autoFocus placeholder="Search symbol (e.g. ETH, SOLUSDT, BTC-USD)" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 4 }} onKeyDown={(e) => e.key === 'Enter' && res[0] && (onChange(res[0].id), setOpen(false))} />
+          <input autoFocus placeholder="Symbol, e.g. ETH or SOLUSDT" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%', marginBottom: 4 }} onKeyDown={(e) => e.key === 'Enter' && res[0] && (onChange(res[0].id), setOpen(false))} />
           <div className="row wrap" style={{ gap: 2, marginBottom: 4 }}>
             {(['', ...VENUES] as const).map((x) => (
-              <button key={x} className={venue === x ? 'on' : 'ghost'} style={{ fontSize: 10, padding: '1px 5px' }} onClick={() => setVenue(x)}>
-                {x ? VENUE_SHORT[x] : 'ALL'}
+              <button key={x} className={venue === x ? 'on' : 'ghost'} style={{ fontSize: 11, padding: '2px 6px' }} onClick={() => setVenue(x)}>
+                {x ? VENUE_SHORT[x] : 'All'}
               </button>
             ))}
           </div>
@@ -294,7 +293,7 @@ export function DataTable({ caption, columns, rows, mark }: { caption: string; c
   return (
     <div className="scroll" style={{ maxHeight: 220, borderTop: '1px solid var(--line)' }}>
       <table className="t" aria-live="off">
-        <caption style={{ textAlign: 'left', fontSize: 10.5, color: 'var(--tx3)', padding: '2px 4px' }}>{caption}</caption>
+        <caption style={{ textAlign: 'left', fontSize: 11, color: 'var(--tx3)', padding: '4px 8px' }}>{caption}</caption>
         <thead>
           <tr>
             {columns.map((c) => (

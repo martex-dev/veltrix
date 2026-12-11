@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Trash, X as XIcon, Plus, RotateCw } from 'lucide-react';
 import type { PanelProps } from './registry';
 import { useCandles, useCanvas, useFrameSync, useLinkedCrosshair, useRaf, useSetting, useVersion } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, axisLabel, clear, fmtTimeTick, hline, timeTicks, vline } from '../canvas/draw';
@@ -832,7 +833,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       for (const [t, pp] of [[d.t1, d.p1], ...(d.pts ? d.pts.slice(d.kind === 'brush' ? d.pts.length : 1).map((q) => [q.t, q.p]) : d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
       if (d.alertId) {
         ctx.font = `11px ${SANS}`;
-        ctx.fillText('🔔', X(idxOfT(d.t1)) + 6, Y(d.p1) + 14);
+        ctx.fillText('alert', X(idxOfT(d.t1)) + 6, Y(d.p1) + 14);
       }
     }
     const riskMoney = (Math.max(0, paper.equity()) * rrPct) / 100;
@@ -1553,7 +1554,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         </select>
         {p.link > 0 && (
           <button className={syncTf ? 'on' : 'ghost'} aria-pressed={syncTf} title="Bar size in step with the other panels of this link group that have this button on, in every window" onClick={() => setSyncTf(!syncTf)}>
-            sync
+            Sync
           </button>
         )}
         <select value={ctype} onChange={(e) => setCtype(e.target.value as ChartType)} title="Chart type">
@@ -1582,9 +1583,9 @@ export default function ChartPanel({ p, update }: PanelProps) {
             lines <input type="number" min={1} step={1} value={lbN} onChange={(e) => setLbN(Math.max(1, Math.round(+e.target.value || 3)))} style={{ width: 40 }} />
           </label>
         )}
-        <Check v={log} set={setLog} label="log" />
+        <Check v={log} set={setLog} label="Log" />
         <select aria-label="Volume profile" className={vpScope === 'off' ? '' : 'on'} value={vpScope} onChange={(e) => setVpScope(e.target.value as typeof vpScope)} title="Volume profile with point of control, value area (70 %) and volume nodes, estimated from candles. A fixed range: more tools… → Volume profile of a range.">
-          <option value="off">no profile</option>
+          <option value="off">No profile</option>
           <option value="visible">Profile: visible range</option>
           {(Object.keys(SCOPE_LABEL) as Scope[]).map((k) => (
             <option key={k} value={k}>
@@ -1598,16 +1599,16 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <Num value={vpDays} min={1} max={45} w={40} onChange={setVpDays} /> d
           </label>
         )}
-        <Check v={evOn} set={setEvOn} label="events" title="This week's US economic releases (diamonds) and headlines about this market (dots) along the time axis. Click one to anchor a VWAP there." />
-        <Check v={showTable} set={setShowTable} label="table" title="Show the last 30 bars and the study values as an accessible data table" />
-        <Check v={bigOn} set={setBigOn} label="big trades" title="Trades at one price and side within 250 ms count as one order; those at or above the threshold are drawn as circles scaled by size. From the trades loaded in this session (about 20 minutes)." />
+        <Check v={evOn} set={setEvOn} label="Events" title="This week's US economic releases (diamonds) and headlines about this market (dots) along the time axis. Click one to anchor a VWAP there." />
+        <Check v={showTable} set={setShowTable} label="Table" title="Show the last 30 bars and the study values as an accessible data table" />
+        <Check v={bigOn} set={setBigOn} label="Big trades" title="Trades at one price and side within 250 ms count as one order; those at or above the threshold are drawn as circles scaled by size. From the trades loaded in this session (about 20 minutes)." />
         {bigOn && (
           <label title="Smallest size shown, or several tiers; 'auto' takes the largest 0.5 % of the trades">
             <input value={bigTiers} onChange={(e) => setBigTiers(e.target.value)} style={{ width: 96 }} />
           </label>
         )}
-        <Check v={showVol} set={setShowVol} label="vol" />
-        <Check v={tradeOn} set={setTradeOn} label="trade" title="Simulated trading on the chart: buttons, right-click for orders at a price, drag order lines to move them" />
+        <Check v={showVol} set={setShowVol} label="Vol" />
+        <Check v={tradeOn} set={setTradeOn} label="Trade" title="Simulated trading on the chart: buttons, right-click for orders at a price, drag order lines to move them" />
         <span className="sep" />
         {(['hline', 'trend', 'rect', 'channel', 'fib', 'fibext', 'gann', 'note', 'avwap'] as const).map((t) => (
           <button
@@ -1622,7 +1623,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
           </button>
         ))}
         <select aria-label="More drawing tools" title="More drawing tools: click each point (two-point tools can also be dragged). Shift: 45° steps. Alt: no snapping. Escape: cancel." className={TOOL_BY_KIND.has(tool) ? 'on' : ''} value={TOOL_BY_KIND.has(tool) ? tool : ''} onChange={(e) => (cancelTool(), e.target.value && setTool(e.target.value), e.target.blur())}>
-          <option value="">more tools…</option>
+          <option value="">More tools…</option>
           {[...new Set(TOOLS.map((t) => t.group))].map((g) => (
             <optgroup key={g} label={g}>
               {TOOLS.filter((t) => t.group === g).map((t) => (
@@ -1633,7 +1634,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
             </optgroup>
           ))}
         </select>
-        <Check v={magnetOn} set={setMagnetOn} label="snap" title="Points snap to a bar's open, high, low or close (hold Alt to place freely)" />
+        <Check v={magnetOn} set={setMagnetOn} label="Snap" title="Points snap to a bar's open, high, low or close (hold Alt to place freely)" />
         {tool !== 'none' && TOOL_BY_KIND.has(tool) && <span className="dim">{TOOL_BY_KIND.get(tool)!.n === 0 ? 'hold the mouse button and draw' : `click ${TOOL_BY_KIND.get(tool)!.n} point${TOOL_BY_KIND.get(tool)!.n > 1 ? 's' : ''}`}{TOOL_BY_KIND.get(tool)!.hint ? `: ${TOOL_BY_KIND.get(tool)!.hint}` : ''}</span>}
         {sel !== null && drawings[sel] && (
           <>
@@ -1648,7 +1649,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
                 <option key={w} value={w}>{w} px</option>
               ))}
             </select>
-            <Check v={!!drawings[sel].dash} set={(b) => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, dash: b } : d)))} label="dashed" />
+            <Check v={!!drawings[sel].dash} set={(b) => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, dash: b } : d)))} label="Dashed" />
             <button className={drawings[sel].locked ? 'on' : 'ghost'} onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, locked: !d.locked } : d)))}>
               {drawings[sel].locked ? 'locked' : 'lock'}
             </button>
@@ -1664,17 +1665,17 @@ export default function ChartPanel({ p, update }: PanelProps) {
             ))}
             {(drawings[sel].kind === 'hline' || drawings[sel].kind === 'trend' || drawings[sel].kind === 'ray' || drawings[sel].kind === 'xline' || drawings[sel].kind === 'channel') && !drawings[sel].alertId && !isGuestWindow() && (
               <button className="ghost" onClick={() => alertOnDrawing(sel)} title="Alert when price crosses this line (trend lines are extended to the right)">
-                🔔 alert
+                <Bell /> Alert
               </button>
             )}
             <button className="ghost" onClick={() => removeDrawing(sel)} title="Delete the selected drawing (Delete key)">
-              🗑 delete
+              <Trash /> Delete
             </button>
           </>
         )}
         {drawings.some((d) => !d.sym || d.sym === chosen) && (
           <button className={objOpen ? 'on' : 'ghost'} onClick={() => setObjOpen(!objOpen)} title="List of the drawings on this instrument">
-            objects
+            Objects
           </button>
         )}
         {drawings.some((d) => !d.sym || d.sym === chosen) && (
@@ -1688,20 +1689,20 @@ export default function ChartPanel({ p, update }: PanelProps) {
             }}
             title="Clear all drawings on this instrument (and their alerts)"
           >
-            ✕ draw
+            <XIcon /> Clear
           </button>
         )}
         <span className="sep" />
         <button onClick={() => setAddOpen(!addOpen)} className={addOpen ? 'on' : ''}>
-          + study
+          <Plus /> Study
         </button>
         {studies.map((s) => (
-          <span key={s.id} className="badge calculated" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+          <span key={s.id} className="chip">
             <span role="button" tabIndex={0} aria-expanded={editId === s.id} style={{ cursor: 'pointer' }} title="Change this study's settings" onKeyDown={(e) => e.key === 'Enter' && setEditId(editId === s.id ? null : s.id)} onClick={() => setEditId(editId === s.id ? null : s.id)}>
               {s.sid === 'vfl' ? s.name ?? 'VFL' : STUDY_BY_ID.get(s.sid)?.name ?? s.sid}
             </span>
             <span role="button" tabIndex={0} aria-label="Remove study" style={{ cursor: 'pointer' }} title="Remove" onKeyDown={(e) => e.key === 'Enter' && setStudies(studies.filter((x) => x.id !== s.id))} onClick={() => setStudies(studies.filter((x) => x.id !== s.id))}>
-              ✕
+              <XIcon />
             </span>
           </span>
         ))}
@@ -1709,22 +1710,22 @@ export default function ChartPanel({ p, update }: PanelProps) {
         <button className={view.current.yAuto ? 'on' : 'ghost'} onClick={() => ((view.current.yAuto = true), poke())} title="Auto-scale price">
           A
         </button>
-        <button className={view.current.follow ? 'on' : 'ghost'} onClick={() => ((view.current.follow = true), poke())}>
-          ⟳
+        <button className={view.current.follow ? 'on' : 'ghost'} onClick={() => ((view.current.follow = true), poke())} title="Follow the latest bar" aria-label="Follow the latest bar">
+          <RotateCw />
         </button>
       </Tools>
       {objOpen && (
         <div className="ptools" style={{ maxHeight: 130, overflow: 'auto' }}>
           {drawings.map((d, i) =>
             d.sym && d.sym !== chosen ? null : (
-              <span key={i} className={'badge' + (sel === i ? ' calculated' : '')} style={{ display: 'inline-flex', gap: 5, alignItems: 'center', opacity: d.hidden ? 0.5 : 1 }}>
+              <span key={i} className={'chip' + (sel === i ? ' on' : '')} style={{ opacity: d.hidden ? 0.5 : 1 }}>
                 <span role="button" tabIndex={0} style={{ cursor: 'pointer', color: d.color }} onClick={() => setSel(i)} onKeyDown={(e) => e.key === 'Enter' && setSel(i)}>
                   {(TOOL_BY_KIND.get(d.kind)?.name ?? OLD_TOOLS[d.kind] ?? d.kind) + (d.text ? `: ${d.text.slice(0, 20)}` : '')} {fmtPx(d.p1)}
                 </span>
                 <button className="ghost" onClick={() => setDrawings(drawings.map((x, k) => (k === i ? { ...x, hidden: !x.hidden } : x)))}>{d.hidden ? 'show' : 'hide'}</button>
                 <button className="ghost" onClick={() => setDrawings(drawings.map((x, k) => (k === i ? { ...x, locked: !x.locked } : x)))}>{d.locked ? 'unlock' : 'lock'}</button>
                 <button className="ghost" title="Copy" onClick={() => setDrawings([...drawings, { ...structuredClone(d), alertId: undefined, locked: false }])}>copy</button>
-                <button className="ghost" aria-label="Delete drawing" onClick={() => removeDrawing(i)}>✕</button>
+                <button className="ghost" aria-label="Delete drawing" onClick={() => removeDrawing(i)}><XIcon /></button>
               </span>
             ),
           )}
@@ -1777,13 +1778,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
               <>
                 <span className="dim" style={{ fontSize: 10 }}>Volume profile (est.)</span>
                 <Check v={vpNodes} set={setVpNodes} label="HVN, LVN" title="Strongest high- and low-volume nodes" />
-                <Check v={vpNaked} set={setVpNaked} label="naked POCs" title="Points of control of finished sessions, extended until price trades there again" />
+                <Check v={vpNaked} set={setVpNaked} label="Naked POCs" title="Points of control of finished sessions, extended until price trades there again" />
               </>
             )}
             <span className="dim" style={{ fontSize: 10 }}>Compare with</span>
             <div className="row" style={{ gap: 4 }}>
               <SymbolPicker value={cmp} onChange={setCmp} />
-              {cmp && <button className="ghost" onClick={() => setCmp('')}>✕</button>}
+              {cmp && <button className="ghost" aria-label="Remove comparison" onClick={() => setCmp('')}><XIcon /></button>}
             </div>
           </div>
           <div className="col" style={{ gap: 2 }}>
@@ -1842,7 +1843,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
                 overlay
               </button>
             </div>
-            {vflErr && <span className="err" style={{ fontSize: 10.5 }}>{vflErr}</span>}
+            {vflErr && <span className="err" style={{ fontSize: 11 }}>{vflErr}</span>}
           </div>
         </div>
       )}
@@ -1927,7 +1928,7 @@ function VflEdit({ value, onSave }: { value: string; onSave: (v: string) => void
     <>
       <input aria-label="Formula" value={v} onChange={(e) => setV(e.target.value)} style={{ width: 300, fontFamily: 'var(--mono)' }} />
       <button disabled={!!err || v === value} onClick={() => onSave(v)}>apply</button>
-      {err && <span className="err" style={{ fontSize: 10.5 }}>{err}</span>}
+      {err && <span className="err" style={{ fontSize: 11 }}>{err}</span>}
     </>
   );
 }

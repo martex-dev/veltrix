@@ -334,9 +334,9 @@ export default function TickPanel({ p, update }: PanelProps) {
             last <Num value={count} min={20} max={10000} step={50} w={62} onChange={setCount} /> trades
           </label>
         )}
-        <Check v={dots} set={setDots} label="trades" title="A dot per trade, sized by volume. Bright, the large ones with a white ring: above the ask or below the bid." />
-        <Check v={line} set={setLine} label="line" title="Join the trades" />
-        <Check v={fill} set={setFill} label="spread" title="Shade the spread" />
+        <Check v={dots} set={setDots} label="Trades" title="A dot per trade, sized by volume. Bright, the large ones with a white ring: above the ask or below the bid." />
+        <Check v={line} set={setLine} label="Line" title="Join the trades" />
+        <Check v={fill} set={setFill} label="Spread" title="Shade the spread" />
         <label title="Hide the dots of smaller trades">
           size≥ <Num value={min} min={0} step={0.1} w={54} onChange={setMin} />
         </label>

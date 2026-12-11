@@ -151,7 +151,7 @@ export function OptionChainPanel({ p, update }: PanelProps) {
             {rows.map((r) => (
               <tr key={r.k} style={{ borderTop: Math.abs(r.k - F) < (rows[1]?.k - rows[0]?.k || 1) / 2 ? '1px solid var(--acc)' : undefined }}>
                 {cell(r.c, 'C')}
-                <td style={{ textAlign: 'center', fontWeight: 600, background: 'var(--bg2)', color: r.k === mp?.strike ? 'var(--acc2)' : '#fff' }}>{r.k}</td>
+                <td style={{ textAlign: 'center', fontWeight: 500, background: 'var(--bg2)', color: r.k === mp?.strike ? 'var(--acc2)' : 'var(--tx)' }}>{r.k}</td>
                 {cell(r.p, 'P')}
               </tr>
             ))}
@@ -386,7 +386,7 @@ export function OptionsFlowPanel({ p, update }: PanelProps) {
           prem ≥ $<Num value={minPrem} step={5000} min={0} w={72} onChange={setMinPrem} />
         </label>
         <Seg value={typeF} options={['all', 'C', 'P']} onChange={setTypeF} />
-        <Check v={onlyUnusual} set={setOnlyUnusual} label="unusual only" title="score ≥ 2: size ≥ p95, premium ≥ $100k/$1M, size/OI ≥ 25%, block" />
+        <Check v={onlyUnusual} set={setOnlyUnusual} label="Unusual only" title="score ≥ 2: size ≥ p95, premium ≥ $100k/$1M, size/OI ≥ 25%, block" />
         <span className="grow" />
         <span className="mono dim" title="Premium traded in the last hour">
           1h: C {fmtUsd(callPrem, 1)} / P {fmtUsd(putPrem, 1)} · taker buy {fmtUsd(buyPrem, 1)} / sell {fmtUsd(sellPrem, 1)}

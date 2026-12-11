@@ -1,4 +1,5 @@
 import { isAggregate } from '../../data/instruments';
+import { Play, Pause } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useSession, useSetting, useVersion } from '../hooks';
@@ -64,7 +65,7 @@ export default function TapePanel({ p, update }: PanelProps) {
         <SymbolPicker value={symbol} onChange={(id) => setPanelSymbol(p, id)} />
         <Badge kind={recon ? 'reconstructed' : s.kind === 'replay' ? 'replay' : 'live'} title={recon ? 'Prints merged by identical timestamp & aggressor (one taker order)' : 'Raw exchange prints'} />
         <Seg value={view} options={['tape', 'summary']} onChange={setView} labels={{ tape: 'Tape', summary: 'Summary' }} />
-        <Check v={recon} set={setRecon} label="reconstruct" title="Merge fills of one taker order (same ms & side) — Jigsaw Reconstructed Tape" />
+        <Check v={recon} set={setRecon} label="Reconstruct" title="Merge fills of one taker order (same ms & side) — Jigsaw Reconstructed Tape" />
         <Seg value={side} options={['all', 'buy', 'sell']} onChange={setSide} />
         <label title="Size filter">
           size <Num value={minSz} step={0.01} min={0} w={52} onChange={setMinSz} />–<Num value={maxSz} step={0.01} min={0} w={52} onChange={setMaxSz} />
@@ -75,8 +76,8 @@ export default function TapePanel({ p, update }: PanelProps) {
         <Check v={notional} set={setNotional} label="$" title="Show notional" />
         {!multi && (
           <>
-            <Check v={atCol} set={setAtCol} label="quote" title={`Where each order filled against the best bid and ask before it. Bright rows: above the ask or below the bid. Quotes: ${s.quotes.source === 'ticker' ? 'every change, pushed by the exchange' : 'top of the order book after each update'}`} />
-            <Check v={outside} set={setOutside} label="outside only" title="Only orders that filled above the ask or below the bid" />
+            <Check v={atCol} set={setAtCol} label="Quote" title={`Where each order filled against the best bid and ask before it. Bright rows: above the ask or below the bid. Quotes: ${s.quotes.source === 'ticker' ? 'every change, pushed by the exchange' : 'top of the order book after each update'}`} />
+            <Check v={outside} set={setOutside} label="Outside only" title="Only orders that filled above the ask or below the bid" />
           </>
         )}
         <span className="grow" />
@@ -86,8 +87,8 @@ export default function TapePanel({ p, update }: PanelProps) {
         <span className={'mono ' + (pace.balance >= 0 ? 'buy-t' : 'sell-t')} title="Market balance (buy−sell)/(buy+sell) volume last 10s">
           {(pace.balance * 100).toFixed(0)}%
         </span>
-        <button className={paused ? 'on' : ''} onClick={() => ((frozen.current = src.slice()), setPaused(!paused))}>
-          {paused ? '▶' : '❚❚'}
+        <button className={paused ? 'on' : ''} aria-label={paused ? 'Resume the tape' : 'Pause the tape'} title={paused ? 'Resume' : 'Pause'} onClick={() => ((frozen.current = src.slice()), setPaused(!paused))}>
+          {paused ? <Play /> : <Pause />}
         </button>
       </Tools>
       {view === 'summary' ? (

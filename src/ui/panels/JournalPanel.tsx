@@ -1,4 +1,5 @@
 /** JRNL — trade journal, dashboard, playbook, calendar and what-if rules (Jigsaw Journalytix functional equivalent). */
+import { Download, X, Pencil } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PanelProps } from './registry';
 import { useCanvas, useRaf, useSetting, useVersion } from '../hooks';
@@ -73,7 +74,7 @@ export default function JournalPanel({ p, update }: PanelProps) {
         </button>
         <input ref={file} type="file" accept=".csv,text/csv,text/plain" style={{ display: 'none' }} aria-label="Fills file" onChange={(e) => void onFile(e.target.files?.[0])} />
         <button className="ghost" disabled={!trades.length} onClick={exportCsv}>
-          ⤓ CSV
+          <Download /> CSV
         </button>
       </Tools>
       {active.length > 0 && (
@@ -82,7 +83,7 @@ export default function JournalPanel({ p, update }: PanelProps) {
           {active.flatMap(([d, ks]) =>
             ks.map((k) => (
               <button key={d + k} className="on" onClick={() => toggle(d, k)} title="Remove this filter">
-                {DIM_LABEL[d]}: {k} ✕
+                {DIM_LABEL[d]}: {k} <X />
               </button>
             )),
           )}
@@ -192,7 +193,7 @@ function Dashboard({ trades, filters, toggle, dims, setDims }: { trades: JTrade[
               <tbody>
                 {g.map((x) => (
                   <tr key={x.key} style={{ cursor: 'pointer', background: filters[d]?.includes(x.key) ? 'var(--bg3, rgba(255,255,255,.06))' : undefined }} onClick={() => toggle(d, x.key)}>
-                    <td style={{ textAlign: 'left', color: '#fff' }}>{x.key}</td>
+                    <td style={{ textAlign: 'left', color: 'var(--tx)' }}>{x.key}</td>
                     <td>{x.n}</td>
                     <td>{fmtPct(x.winPct, 0, false)}</td>
                     <td className={cls(x.avg)}>{usd(x.avg)}</td>
@@ -234,7 +235,7 @@ function Trades({ trades, sel, setSel }: { trades: JTrade[]; sel: string | null;
             {list.slice(0, 500).map((t) => (
               <tr key={t.id} style={{ cursor: 'pointer', background: t.id === sel ? 'var(--bg3, rgba(255,255,255,.06))' : undefined }} onClick={() => setSel(t.id === sel ? null : t.id)}>
                 <td>{fmtDateTime(t.exitT)}</td>
-                <td style={{ color: '#fff' }}>{t.symbol.split(':').pop()}</td>
+                <td style={{ color: 'var(--tx)' }}>{t.symbol.split(':').pop()}</td>
                 <td className={cls(t.side)}>{t.side > 0 ? 'long' : 'short'}</td>
                 <td>{fmtPx(t.avgEntry)}</td>
                 <td>{fmtPx(t.avgExit)}</td>
@@ -283,7 +284,7 @@ function Entry({ x, onClose }: { x: JTrade; onClose: () => void }) {
           {x.symbol.split(':').pop()} {x.side > 0 ? 'long' : 'short'} <span className={cls(x.pnl)}>{usd(x.pnl)}</span>
         </b>
         <button className="ghost" aria-label="Close entry" onClick={onClose}>
-          ✕
+          <X />
         </button>
       </div>
       <span className="dim">
@@ -298,7 +299,7 @@ function Entry({ x, onClose }: { x: JTrade; onClose: () => void }) {
       <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={9} aria-label="Note" placeholder="Why this trade? What was the market doing, how did you feel, what would you do again? Words with # become tags." />
       <div className="row wrap" style={{ gap: 3 }}>
         {known.map((t) => (
-          <button key={t} className="ghost" style={{ fontSize: 10.5 }} onClick={() => setNote((n) => (n ? n.replace(/\s*$/, ' ') : '') + '#' + t)}>
+          <button key={t} className="ghost" style={{ fontSize: 11 }} onClick={() => setNote((n) => (n ? n.replace(/\s*$/, ' ') : '') + '#' + t)}>
             #{t}
           </button>
         ))}
@@ -358,7 +359,7 @@ function Calendar({ trades, onDay }: { trades: JTrade[]; onDay: (k: string) => v
               style={{ minHeight: 46, padding: 4, borderRadius: 4, cursor: 'pointer', border: `1px solid ${k === day ? 'var(--acc)' : 'var(--line)'}`, background: g ? (g.pnl >= 0 ? `rgba(60,185,142,${0.08 + 0.4 * (g.pnl / max)})` : `rgba(224,102,122,${0.08 + 0.4 * (-g.pnl / max)})`) : undefined }}
             >
               <div className="dim" style={{ fontSize: 10 }}>
-                {+k.slice(8)} {journal.days[k] ? '✎' : ''}
+                {+k.slice(8)} {journal.days[k] ? <Pencil style={{ width: 10, height: 10, verticalAlign: -1 }} /> : ''}
               </div>
               {g && (
                 <div className="mono" style={{ fontSize: 11 }}>
@@ -416,7 +417,7 @@ function Playbook({ trades }: { trades: JTrade[] }) {
               </span>
               <span className="grow" />
               <button className="ghost" aria-label={`Delete ${s.name}`} onClick={() => confirm(`Delete the setup “${s.name}”? Trades keep its name.`) && journal.setSetups(setups.filter((x) => x !== s))}>
-                ✕
+                <X />
               </button>
             </div>
             <textarea rows={3} defaultValue={s.rules} aria-label={`Rules of ${s.name}`} placeholder="Conditions, entry, stop, target, when not to take it" onBlur={(e) => e.target.value !== s.rules && journal.setSetups(journal.setups.map((x) => (x.name === s.name ? { ...x, rules: e.target.value } : x)))} />
@@ -445,7 +446,7 @@ function WhatIf({ trades, rules, setRules }: { trades: JTrade[]; rules: Rules; s
     <tr>
       <td style={{ textAlign: 'left' }}>{lab}</td>
       <td>{f(a)}</td>
-      <td style={{ color: '#fff' }}>{f(b)}</td>
+      <td style={{ color: 'var(--tx)' }}>{f(b)}</td>
     </tr>
   );
   return (
@@ -483,7 +484,7 @@ function WhatIf({ trades, rules, setRules }: { trades: JTrade[]; rules: Rules; s
           {row('Max drawdown', (s) => fmtUsd(s.maxDd))}
         </tbody>
       </table>
-      <div className="pad dim" style={{ fontSize: 10.5 }}>
+      <div className="pad dim" style={{ fontSize: 11 }}>
         {dropped.length} trades would not have been taken. A rule takes effect when a trade closes; trades already open run on. Rules tuned on one history usually look better than they are.
       </div>
     </div>

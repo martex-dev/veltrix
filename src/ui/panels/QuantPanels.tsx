@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Download, Play, X } from 'lucide-react';
 import type { PanelProps } from './registry';
 import { useAsync, useCanvas, useRaf, useSetting } from '../hooks';
 import { C, MONO, SANS, SERIES_COLORS, clear, xyChart } from '../canvas/draw';
@@ -101,7 +102,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
         <Badge kind="historical" />
         <span className="grow" />
         <button disabled={!data} onClick={() => data && download(`${klineSymbol(symbol).id.replace(':', '_')}_${interval}.csv`, candlesCsv(data))}>
-          ⬇ CSV
+          <Download /> CSV
         </button>
       </Tools>
       {err && <div className="pad err">{err}</div>}
@@ -128,7 +129,7 @@ export function QuantResearchPanel({ p, update }: PanelProps) {
           ].map(([k, v]) => (
             <div className="card" key={k} style={{ padding: '5px 8px' }}>
               <div className="gauge-label">{k}</div>
-              <div className="mono" style={{ color: '#fff' }}>
+              <div className="mono" style={{ color: 'var(--tx)' }}>
                 {v}
               </div>
             </div>
@@ -270,7 +271,7 @@ export function CorrelationPanel({ p, update }: PanelProps) {
                 ))}
               </tbody>
             </table>
-            <div className="dim pad" style={{ fontSize: 10.5 }}>
+            <div className="dim pad" style={{ fontSize: 11 }}>
               {data?.ts.length} aligned bars (inner join on timestamps).
             </div>
           </div>
@@ -477,7 +478,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
         ))}
         <span className="sep" />
         <button className="on" disabled={!candles || !!fErr} onClick={run}>
-          ▶ Run
+          <Play /> Run
         </button>
         <select value={obj} onChange={(e) => setObj(e.target.value as Objective)} title="Optimisation objective">
           {['sharpe', 'sortino', 'calmar', 'totalReturn', 'profitFactor'].map((o) => (
@@ -642,7 +643,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
                       </button>
                     )}
                     <button className="ghost" title="Delete this run" onClick={() => storeRuns((all) => all.filter((x) => x.id !== r.id))}>
-                      ✕
+                      <X />
                     </button>
                   </td>
                 </tr>
@@ -654,7 +655,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
       ) : (
         <div className="canvas-host">
           <canvas ref={canvas.ref} />
-          {!res && tab === 'result' && <div className="overlay-msg">Choose a strategy and press ▶ Run. Signals are evaluated at bar close and filled at the next bar's open.</div>}
+          {!res && tab === 'result' && <div className="overlay-msg">Choose a strategy and press Run. Signals are evaluated at bar close and filled at the next bar's open.</div>}
         </div>
       )}
       {res && tab === 'result' && (
