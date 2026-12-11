@@ -94,10 +94,11 @@ export function preset(name: string): Workspace {
       // read from left to right: where (context) → who is aggressive → execution
       root = split(
         'row',
-        [0.22, 0.6, 0.18],
+        // session 23: the context chart and the tape get room for their columns, the heatmap under the footprint a little more height
+        [0.24, 0.56, 0.2],
         split('col', [0.5, 0.5], tabs(mk('chart', 1, { interval: '15m' })), tabs(mk('profile', 1), mk('ofstats', 1))),
-        split('col', [0.58, 0.42], tabs(mk('footprint', 1)), tabs(mk('heatmap', 1), mk('tick', 1))),
-        split('col', [0.5, 0.5], tabs(mk('tape', 1), mk('dom', 1)), tabs(mk('paper', 1), mk('alerts', 0))),
+        split('col', [0.54, 0.46], tabs(mk('footprint', 1)), tabs(mk('heatmap', 1), mk('tick', 1))),
+        split('col', [0.55, 0.45], tabs(mk('tape', 1), mk('dom', 1)), tabs(mk('paper', 1), mk('alerts', 0))),
       );
       break;
     case 'Options':
@@ -196,7 +197,17 @@ function load(): Partial<WSState> | null {
 }
 
 /** revision of the preset workspaces that the saved state has seen */
-export const WS_REV = 2;
+export const WS_REV = 3;
+
+/** the Flow Desk dividers before session 23; a Flow Desk whose dividers were never moved gets the new ones */
+const OLD_FLOW_SIZES = '0.22,0.6,0.18|0.5,0.5|0.58,0.42|0.5,0.5';
+const sizesOf = (n: LayoutNode): string[] => (n.kind === 'split' ? [n.sizes.join(','), ...n.children.flatMap(sizesOf)] : []);
+const withSizes = (n: LayoutNode, from: LayoutNode): LayoutNode =>
+  n.kind === 'split' && from.kind === 'split' && n.children.length === from.children.length ? { ...n, sizes: [...from.sizes], children: n.children.map((c, i) => withSizes(c, from.children[i])) } : n;
+export function freshFlowDesk(w: Workspace): Workspace {
+  if (w.name !== 'Flow Desk' || sizesOf(w.root).join('|') !== OLD_FLOW_SIZES) return w;
+  return { ...w, root: withSizes(w.root, preset('Flow Desk').root) };
+}
 
 const OLD_HEATMAP: Record<string, unknown> = { palette: 'veltrix', span: 300_000, smooth: 0, cutoff: 0.97, cutLow: 0 };
 /** saved heatmap settings that only repeat the former defaults give way to the new ones */
@@ -207,9 +218,10 @@ function freshHeatmap(w: Workspace): Workspace {
 
 /** people who already have workspaces get the Flow Desk once, in front of their own, whose layouts stay as they are */
 export function upgradeState(s: Partial<WSState> | null, rev: unknown): Partial<WSState> | null {
-  if (!s?.workspaces || (typeof rev === 'number' && rev >= 2)) return s;
-  const own = s.workspaces.map(freshHeatmap);
-  if (own.some((w) => w.name === 'Flow Desk')) return { ...s, workspaces: own };
+  if (!s?.workspaces || (typeof rev === 'number' && rev >= WS_REV)) return s;
+  const seen = typeof rev === 'number' ? rev : 0;
+  const own = s.workspaces.map((w) => freshFlowDesk(seen < 2 ? freshHeatmap(w) : w));
+  if (seen >= 2 || own.some((w) => w.name === 'Flow Desk')) return { ...s, workspaces: own };
   const w = preset('Flow Desk');
   return { ...s, workspaces: [w, ...own], active: w.id };
 }
