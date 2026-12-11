@@ -1,7 +1,7 @@
 {
   "name": "veltrix",
   "productName": "Veltrix",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "VELTRIX — professional crypto order-flow, derivatives and quantitative research workstation",
   "type": "module",

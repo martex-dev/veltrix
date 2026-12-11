@@ -4,6 +4,17 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 1.2.0 (2026-12-11): Calmer charts, heatmap and footprint
+
+- Heatmap: ordinary resting liquidity now sinks into the background in dark slate, so only the largest sizes light up in amber and cream
+- Footprint: the liquidity behind the bars is fainter at the number zoom and no longer draws seams; stacked-imbalance zones are soft bands with a solid left edge instead of boxes
+- Anomaly colours (stacked imbalances, absorption, icebergs, outsized trades) are still brighter than ordinary buying and selling, but no longer neon; stray neon pinks, magentas and cyans are gone
+- Buy green and sell red are a balanced pair, and the green no longer looks like the teal accent
+- Chart legend: muted labels, values in text colour, only the change and delta in green or red, each line on a plate so it reads over candles
+- Study lines start with amber; teal comes last, so a study never looks like a selection
+- Bold numbers on charts are drawn in the mono font's real medium weight instead of a smeared imitation bold
+- Flow Desk: the context chart and the tape are wider and the heatmap taller. A Flow Desk whose dividers you never moved gets the new proportions; one you arranged stays as it is
+
 ## 1.1.0 (2026-12-11): A quieter interface
 
 - New interface type, IBM Plex Sans; numbers stay in JetBrains Mono
