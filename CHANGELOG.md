@@ -4,6 +4,16 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 1.1.0 (2026-12-11): A quieter interface
+
+- New interface type, IBM Plex Sans; numbers stay in JetBrains Mono
+- Teal is kept for focus, selection and the main action; colour belongs to the charts, heatmap and tape
+- Data sources show as a coloured dot and a word (live, recon, calc, est, sim) instead of boxed labels
+- Line icons replace the emoji and symbol characters on buttons
+- Roomier toolbars, tabs and panel frames, hairline borders, one spacing and type scale
+- Labels in sentence case; neutral checkboxes and toggles
+- The command line, the command palette and the welcome note say less
+
 ## 1.0.1 (2026-12-08): Small corrections
 
 - The search button shows the Windows shortcut, Ctrl K

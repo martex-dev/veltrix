@@ -117,6 +117,9 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 - ✅ Windows installer with desktop icon and automatic updates, published on GitHub.
 - ✅ Layouts, simulated account and recordings survive a restart of the desktop app (it used a new address each time).
 
+## Done in session 22
+- ✅ Interface redesign (D68): quiet chrome, data-source dots, line icons, new interface type, roomier toolbars and frames. Released as 1.1.0 through the automatic update.
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.

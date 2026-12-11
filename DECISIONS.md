@@ -202,6 +202,9 @@ Browsers keep stored data per address, port included. The app used any free port
 ## D67 — Updates install on closing, never by themselves (session 21)
 A newer release is downloaded in the background. A trading screen must not disappear, so it is installed when the app is closed, or at once if the user clicks the notice in the status bar. The installer is per user, so no administrator prompt appears.
 
+## D68 — The interface is quiet, the data carries the colour (session 22)
+Traders look at the screen for hours, and the anomalies have to stand out. So the frames, toolbars and text use the graphite ramp and hairlines. Teal marks only focus, selection and the main action. Saturated colour is left to the heatmap, footprint, tape and the data-source dots. Pressed toggles are a surface step, not a coloured outline. Icons come from one line set (lucide). Type is IBM Plex Sans for the interface and JetBrains Mono for figures, on one scale (10, 11, 12, 13, 15 px), with spacing on a 4 px grid.
+
 ## D21 — Optimisation in a Web Worker
 Strategies are functions, so the worker rebuilds them from the strategy id or VFL formulas; results are trimmed to parameters, score and summary metrics before crossing the boundary. Falls back to the main thread if workers are unavailable.
 
