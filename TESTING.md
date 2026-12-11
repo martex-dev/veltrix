@@ -70,6 +70,9 @@
 ## End-to-end suite (`npm run e2e`, session 6)
 Starts Electron (or `--packaged`: `release/…/Veltrix.exe`) with `--remote-debugging-port` and a throw-away profile, then over CDP: boots · live trades + synced book · every default workspace renders without a crashed panel · every other preset (Multibook, Replay, Blank) can be created and renders · a pop-out shares the main window's session (refs +1, then back) · a simulated market order fills and flattens · news proxy 200 / unknown feed 404 · no uncaught exceptions. 2026-11-29: **8/8 on both the dev Electron and the packaged build.** It found one real gap: the ＋ menu did not offer the Multibook and Replay presets (fixed).
 
+## Session 23 (2026-12-11)
+677 unit tests in 55 files (new: `tests/session23.test.ts`, the Flow Desk upgrade and the data palette). End-to-end **15/15 on the installer's build**. `node scripts/persist.mjs`: all five checks pass when run with `VELTRIX_PORT=47391`; without it, three fail only because the installed Veltrix was open and held the usual port, as the script's header warns. The installed copy had updated itself to 1.1.0. Checked by eye at 2x: the heatmap, the footprint at the number zoom, the chart legend and the Flow Desk.
+
 ## Session 22 (2026-12-11)
 671 unit tests in 54 files. The interface redesign changed no behaviour; the end-to-end suite now finds the new-workspace and script buttons by their accessible names instead of their symbols. Checked by eye in the browser pane: Flow Desk, Order Flow, Options and Execution, the command palette and the footprint settings.
 

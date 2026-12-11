@@ -120,6 +120,9 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 ## Done in session 22
 - ✅ Interface redesign (D68): quiet chrome, data-source dots, line icons, new interface type, roomier toolbars and frames. Released as 1.1.0 through the automatic update.
 
+## Done in session 23
+- ✅ Data palette (D69): calmer heatmap ramp, toned anomaly colours, balanced buy/sell pair, chart legend plates, footprint zones as bands, Flow Desk proportions. Released as 1.2.0.
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.

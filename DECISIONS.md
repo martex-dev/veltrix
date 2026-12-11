@@ -202,6 +202,16 @@ Browsers keep stored data per address, port included. The app used any free port
 ## D67 — Updates install on closing, never by themselves (session 21)
 A newer release is downloaded in the background. A trading screen must not disappear, so it is installed when the app is closed, or at once if the user clicks the notice in the status bar. The installer is per user, so no administrator prompt appears.
 
+## D69 — The data palette: quiet by default, bright only where it matters (session 23)
+D68 calmed the chrome; this calms the data, with the user's permission to change colours, layouts, charts, the heatmap and the footprint.
+- **Heatmap ramp (ember, the default).** The lower third of the scale stays within a few steps of the background and the middle is a muted slate; amber and cream are kept for the top eighth. Before, ordinary resting size drew the whole book as blue stripes and the walls had to compete with it. Other palettes are unchanged.
+- **Two brightness levels for buying and selling.** Ordinary buy and sell are a balanced green and red of similar lightness; the green moved away from the teal accent. The anomaly ("hot") versions stay brighter and more saturated, but under neon (saturation below 0.65), so an anomaly still stands out without glowing. Anomalies keep their second cue (outline, weight or size) from session 19.
+- **No stray hues.** Neon magenta, pink, cyan and orange literals across the canvases were mapped to the palette's toned equivalents; pure white and black became the ramp's text and background.
+- **Real weights.** JetBrains Mono is loaded in 400 and 500 only, so a canvas `bold` was a synthetic smear. Emphasis is now 500.
+- **Chart legend.** Labels in the muted text colour, values in the text colour, only the change and delta in green or red; every legend line sits on a plate so it reads over candles. Study colours start with amber and end with teal, so a study line never looks like a selection.
+- **Footprint.** The liquidity behind the bars fades further at the number zoom and is snapped to whole pixels (overlapping half-transparent strips drew seams). Stacked-imbalance zones are a soft band with hairline edges and a solid left edge where they started, not a box: boxes stacked over many bars read as a grid.
+- **Flow Desk proportions.** Row 0.24 / 0.56 / 0.20, footprint over heatmap 0.54 / 0.46, tape over paper 0.55 / 0.45. Saved workspaces are the user's: the upgrade (workspace revision 3) only moves the dividers of a Flow Desk whose dividers still have the old preset values exactly.
+
 ## D68 — The interface is quiet, the data carries the colour (session 22)
 Traders look at the screen for hours, and the anomalies have to stand out. So the frames, toolbars and text use the graphite ramp and hairlines. Teal marks only focus, selection and the main action. Saturated colour is left to the heatmap, footprint, tape and the data-source dots. Pressed toggles are a surface step, not a coloured outline. Icons come from one line set (lucide). Type is IBM Plex Sans for the interface and JetBrains Mono for figures, on one scale (10, 11, 12, 13, 15 px), with spacing on a 4 px grid.
 
