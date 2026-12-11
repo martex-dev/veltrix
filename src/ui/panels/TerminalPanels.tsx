@@ -82,7 +82,7 @@ export function MarketMonitorPanel({ p, update }: PanelProps) {
           {list.map((r) => {
             const a = Math.min(1, Math.abs(r.chg) / 0.08);
             return (
-              <div key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer', borderRadius: 4, padding: '8px 6px', background: r.chg >= 0 ? `rgba(60,185,142,${0.1 + a * 0.55})` : `rgba(224,102,122,${0.1 + a * 0.55})`, minHeight: 30 + Math.log10(r.volUsd) * 4 }}>
+              <div key={r.id} onClick={() => setLink(1, r.id)} style={{ cursor: 'pointer', borderRadius: 4, padding: '8px 6px', background: r.chg >= 0 ? `rgba(69,181,131,${0.1 + a * 0.55})` : `rgba(224,98,108,${0.1 + a * 0.55})`, minHeight: 30 + Math.log10(r.volUsd) * 4 }}>
                 <div style={{ fontWeight: 600, color: 'var(--tx)' }}>{r.base}</div>
                 <div className="mono">{fmtPct(r.chg)}</div>
                 <div className="mono dim" style={{ fontSize: 10 }}>

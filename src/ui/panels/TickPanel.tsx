@@ -200,7 +200,7 @@ export default function TickPanel({ p, update }: PanelProps) {
         ctx.arc(d.x, Y(d.price), out ? Math.max(1.6, r) : r, 0, 7);
         ctx.fill();
         if (out && r >= 4) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          ctx.strokeStyle = 'rgba(221,225,232,0.8)';
           ctx.stroke();
         }
       }
@@ -238,9 +238,9 @@ export default function TickPanel({ p, update }: PanelProps) {
         yb = Y(Q.bid);
       const mid = (ya + yb) / 2,
         gap = Math.max(8, (yb - ya) / 2);
-      axisLabel(ctx, plotW + 1, mid - gap, fmtPrice(Q.ask, tick), C.sell, '#000', AXIS_W - 2);
-      axisLabel(ctx, plotW + 1, mid + gap, fmtPrice(Q.bid, tick), C.buy, '#000', AXIS_W - 2);
-    } else if (L) axisLabel(ctx, plotW + 1, Y(L.price), fmtPrice(L.price, tick), C.tx2, '#000', AXIS_W - 2);
+      axisLabel(ctx, plotW + 1, mid - gap, fmtPrice(Q.ask, tick), C.sell, '#121417', AXIS_W - 2);
+      axisLabel(ctx, plotW + 1, mid + gap, fmtPrice(Q.bid, tick), C.buy, '#121417', AXIS_W - 2);
+    } else if (L) axisLabel(ctx, plotW + 1, Y(L.price), fmtPrice(L.price, tick), C.tx2, '#121417', AXIS_W - 2);
 
     // what is in view
     ctx.font = `10.5px ${SANS}`;

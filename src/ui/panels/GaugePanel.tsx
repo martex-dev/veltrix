@@ -87,7 +87,7 @@ export default function GaugePanel({ p, update }: PanelProps) {
     ctx.font = `11px ${SANS}`;
     ctx.fillText(`${def.name}${isBookStat(g.stat) ? (g.stat === 'dom' ? ' within 0.1 %' : '') : ` · ${g.secs} s`}`, cx, y + 14);
     const grad = ctx.createLinearGradient(cx - R, 0, cx + R, 0);
-    const cl = def.signed ? ['#e0667a', '#5a6473', '#3cb98e'] : ['#3cb98e', '#d9ab58', '#e0667a'];
+    const cl = def.signed ? ['#e0626c', '#5a6473', '#45b583'] : ['#45b583', '#d9ab58', '#e0626c'];
     cl.forEach((c, k) => grad.addColorStop(k / 2, c));
     ctx.lineWidth = Math.max(5, R * 0.14);
     ctx.strokeStyle = grad;
@@ -102,15 +102,15 @@ export default function GaugePanel({ p, update }: PanelProps) {
       ctx.beginPath();
       ctx.arc(cx, cy, R * 0.9, Math.min(from, to), Math.max(from, to));
       ctx.stroke();
-      ctx.strokeStyle = '#fff';
+      ctx.strokeStyle = '#dde1e8';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.lineTo(cx + Math.cos(to) * R * 0.78, cy + Math.sin(to) * R * 0.78);
       ctx.stroke();
     }
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${Math.max(11, Math.min(18, R * 0.24))}px ${MONO}`;
+    ctx.fillStyle = '#dde1e8';
+    ctx.font = `500 ${Math.max(11, Math.min(18, R * 0.24))}px ${MONO}`;
     const txt = !isFinite(v) ? '—' : g.stat === 'ticks' ? String(v) : def.unit === 'price' ? fmtPrice(v, s!.inst.tickSize) : fmtSize(v);
     ctx.fillText((def.signed && v > 0 ? '+' : '') + txt, cx, cy + 16);
     // the last minute

@@ -9,7 +9,7 @@ const IN = 'rgba(122,167,217,0.22)',
   POC = 'rgba(217,171,88,0.75)',
   VA = 'rgba(122,167,217,0.55)',
   HVN = 'rgba(157,143,224,0.65)',
-  LVN = 'rgba(255,111,168,0.5)';
+  LVN = 'rgba(213,138,174,0.5)';
 
 function bars(ctx: Ctx, q: SessionProfile, Y: (p: number) => number, at: (len: number) => number, w: number) {
   for (const [r, row] of q.vp.rows) {

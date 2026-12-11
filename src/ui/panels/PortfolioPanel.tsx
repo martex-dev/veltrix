@@ -240,7 +240,7 @@ export default function PortfolioPanel({ p, update }: PanelProps) {
                 <tr key={i}>
                   <td>{res.correlation.ids[i]}</td>
                   {row.map((v, j) => (
-                    <td key={j} style={{ background: i === j ? undefined : `rgba(${v >= 0 ? '90,169,255' : '255,111,168'},${Math.min(0.6, Math.abs(v) * 0.6)})` }}>
+                    <td key={j} style={{ background: i === j ? undefined : `rgba(${v >= 0 ? '90,169,255' : '213,138,174'},${Math.min(0.6, Math.abs(v) * 0.6)})` }}>
                       {isFinite(v) ? v.toFixed(2) : '—'}
                     </td>
                   ))}

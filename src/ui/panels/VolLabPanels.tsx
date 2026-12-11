@@ -230,11 +230,11 @@ export function VolConePanel({ p, update }: PanelProps) {
       const maxD = cone[cone.length - 1].days;
       const it = term.filter((t) => t.T * 365 <= maxD * 1.1 && t.T * 365 >= 5);
       const s = (k: 'min' | 'q10' | 'q25' | 'med' | 'q75' | 'q90' | 'max' | 'now', color: string, dash?: number[], width?: number) => ({ xs: X, ys: cone.map((c) => c[k] * 100), color, dash, width });
-      xyChart(ctx, { x: 0, y: 0, w, h }, [s('min', '#4a5568', [2, 3]), s('q10', '#718096'), s('q25', '#9d8fe0'), s('med', '#e0e0e0', [], 1.8), s('q75', '#9d8fe0'), s('q90', '#718096'), s('max', '#4a5568', [2, 3]), s('now', C.acc, [], 2.4), { xs: it.map((t) => Math.sqrt(t.T * 365)), ys: it.map((t) => t.atmIv * 100), color: C.acc2, width: 2.4 }], {
+      xyChart(ctx, { x: 0, y: 0, w, h }, [s('min', '#4a5568', [2, 3]), s('q10', '#718096'), s('q25', '#9d8fe0'), s('med', '#dde1e8', [], 1.8), s('q75', '#9d8fe0'), s('q90', '#718096'), s('max', '#4a5568', [2, 3]), s('now', C.acc, [], 2.4), { xs: it.map((t) => Math.sqrt(t.T * 365)), ys: it.map((t) => t.atmIv * 100), color: C.acc2, width: 2.4 }], {
         xFmt: (v) => `${Math.round(v * v)}d`,
         yFmt: (v) => v.toFixed(0) + '%',
       });
-      legend(ctx, w, [['realised now', C.acc], ['implied now (at the money)', C.acc2], ['median of the past', '#e0e0e0'], ['middle half', '#9d8fe0'], ['10–90%', '#718096'], ['lowest / highest', '#6b7688']]);
+      legend(ctx, w, [['realised now', C.acc], ['implied now (at the money)', C.acc2], ['median of the past', '#dde1e8'], ['middle half', '#9d8fe0'], ['10–90%', '#718096'], ['lowest / highest', '#6b7688']]);
     } else if (view === 'vrp') {
       const r = vrp.rows;
       xyChart(
@@ -257,7 +257,7 @@ export function VolConePanel({ p, update }: PanelProps) {
         xFmt: (v) => (v >= 10_000 ? (v / 1000).toFixed(0) + 'k' : v.toFixed(0)),
         yFmt: () => '',
         zeroLine: true,
-        xMarks: [{ x: F, color: '#ffffff', label: 'forward' }, ...(level > 0 ? [{ x: level, color: C.acc2, label: `${pc(probAbove(d, level))} above` }] : []), { x: distQuantile(d, 0.1), color: '#8a97aa', label: '10%' }, { x: distQuantile(d, 0.9), color: '#8a97aa', label: '90%' }],
+        xMarks: [{ x: F, color: '#dde1e8', label: 'forward' }, ...(level > 0 ? [{ x: level, color: C.acc2, label: `${pc(probAbove(d, level))} above` }] : []), { x: distQuantile(d, 0.1), color: '#8a97aa', label: '10%' }, { x: distQuantile(d, 0.9), color: '#8a97aa', label: '90%' }],
       });
     }
   }

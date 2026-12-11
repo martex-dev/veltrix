@@ -191,10 +191,10 @@ export function CorrelationPanel({ p, update }: PanelProps) {
         for (let j = 0; j < n; j++) {
           const v = calc.M[i][j];
           const a = Math.abs(v);
-          ctx.fillStyle = v >= 0 ? `rgba(98,184,171,${a * 0.85})` : `rgba(224,102,122,${a * 0.85})`;
+          ctx.fillStyle = v >= 0 ? `rgba(98,184,171,${a * 0.85})` : `rgba(224,98,108,${a * 0.85})`;
           ctx.fillRect(left + j * cs, top + i * cs, cs - 1, cs - 1);
           if (cs > 26) {
-            ctx.fillStyle = a > 0.6 ? '#000' : '#fff';
+            ctx.fillStyle = a > 0.6 ? '#121417' : '#dde1e8';
             ctx.fillText(v.toFixed(2), left + j * cs + cs / 2, top + i * cs + cs / 2);
           }
         }
@@ -424,7 +424,7 @@ export function BacktestPanel({ p, update }: PanelProps) {
         ctx.fillStyle = `hsl(${fr * 150},65%,${22 + fr * 30}%)`;
         ctx.fillRect(left + i * cw, top + j * rh, cw - 1, rh - 1);
         if (cw > 34 && rh > 13) {
-          ctx.fillStyle = '#fff';
+          ctx.fillStyle = '#dde1e8';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(isFinite(r.score) ? r.score.toFixed(2) : '—', left + i * cw + cw / 2, top + j * rh + rh / 2);

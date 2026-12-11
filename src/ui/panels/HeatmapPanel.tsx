@@ -29,13 +29,13 @@ const mix = (sell: number[], buy: number[], a: number, b: number) =>
       c = sell.map((v, k) => Math.round(v * (1 - f) + buy[k] * f)).join(',');
     return [`rgba(${c},${a})`, `rgba(${c},${b})`] as const;
   });
-const MIX = mix([224, 102, 122], [60, 185, 142], 0.3, 0.75);
-const MIX_HOT = mix([255, 63, 99], [43, 245, 166], 0.28, 1);
+const MIX = mix([224,98,108], [69,181,131], 0.3, 0.75);
+const MIX_HOT = mix([244,90,110], [94,224,168], 0.28, 1);
 const AXIS_W = 66;
 const COB_W = 84;
 const VOL_H = 46;
 const TIME_H = 18;
-const AVW_COLORS = ['#d9ab58', '#a78bfa', '#4fc3f7', '#ff8fb1', '#9ccc65', '#ffd166'];
+const AVW_COLORS = ['#d9ab58', '#9d8fe0', '#7aa7d9', '#d58aae', '#a8c46a', '#dcbc6c'];
 /** a price level or note placed on the heatmap */
 interface Level {
   id: string;
@@ -278,9 +278,9 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
 
     // grid
     const pt = ticks(PI(plotH) * tick, PI(0) * tick, plotH / 60);
-    for (const v of pt.ticks) hline(ctx, Y(v / tick), 0, plotW, 'rgba(255,255,255,0.035)');
+    for (const v of pt.ticks) hline(ctx, Y(v / tick), 0, plotW, 'rgba(221,225,232,0.035)');
     const tt = timeTicks(t0, t1, plotW / 110);
-    for (const t of tt.ticks) vline(ctx, X(t), 0, plotH, 'rgba(255,255,255,0.035)');
+    for (const t of tt.ticks) vline(ctx, X(t), 0, plotH, 'rgba(221,225,232,0.035)');
 
     // BBO lines from sampled columns
     ctx.lineWidth = 1.1;
@@ -371,8 +371,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         ctx.fill();
         if (r > 3) ctx.stroke();
         if (r > 14) {
-          ctx.fillStyle = '#fff';
-          ctx.font = `bold 9.5px ${MONO}`;
+          ctx.fillStyle = '#dde1e8';
+          ctx.font = `500 9.5px ${MONO}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(fmtSize(b.v, 1), b.x, y);
@@ -393,12 +393,12 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.beginPath();
       ctx.rect(0, 0, plotW, plotH);
       ctx.clip();
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textAlign = 'center';
       if (absOn && isFinite(thrA))
         for (const m of absorptionMarks(st0, t0, t1, abWin, thrA)) {
           // passive side colours (Bookmap): sell aggressors absorbed → passive BUYERS (green); buy aggressors absorbed → passive sellers (magenta)
-          const col = m.side < 0 ? C.buy : '#ff4fd8';
+          const col = m.side < 0 ? C.buy : '#c48ad0';
           const x = X(m.t),
             y = Y(m.price / tick),
             off = m.side < 0 ? 14 : -14;
@@ -451,13 +451,13 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.beginPath();
       ctx.rect(0, 0, plotW, plotH);
       ctx.clip();
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       for (const m of lmCache.current.data) {
         const x = X(m.t),
           y = Y(m.row * bt + bt / 2);
-        const col = m.change > 0 ? '#3fe0ff' : '#ffb03a';
+        const col = m.change > 0 ? '#62cbe0' : '#d9a050';
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.moveTo(x, y - 5);
@@ -473,7 +473,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     // ── Bookmap Max Liquidity Levels: the N largest resting levels now ──
     if (maxLiqN > 0 && s.book.ready) {
       const top = maxLiquidityLevels([...s.book.bids, ...s.book.asks], maxLiqN);
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       for (const [pi, q] of top) {
@@ -482,7 +482,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         const isBid = pi <= s.book.bestBid;
         ctx.fillStyle = isBid ? C.buyA(0.85) : C.sellA(0.85);
         ctx.fillRect(plotW - 46, y - 5, 44, 10);
-        ctx.fillStyle = '#000';
+        ctx.fillStyle = '#121417';
         ctx.fillText(fmtSize(q, 1), plotW - 4, y);
       }
     }
@@ -492,7 +492,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         hiPi = PI(0);
       const iL = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t0))),
         iR = Math.max(0, Math.min(hm.length - 1, hm.lowerBound(t1) - 1));
-      ctx.font = `bold 10px ${MONO}`;
+      ctx.font = `500 10px ${MONO}`;
       ctx.textBaseline = 'middle';
       for (const [i, left] of [
         [iL, true],
@@ -531,14 +531,14 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       ctx.beginPath();
       ctx.rect(0, 0, plotW, plotH);
       ctx.clip();
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textBaseline = 'middle';
       for (const tp of s.tapes) {
         if (tp.t1 < t0 || tp.t0 > t1 || tp.volume < thr) continue;
         const x = X(tp.t1),
           y = Y(tp.vwap / tick);
         const buy = tp.side > 0;
-        const col = buy ? '#a78bfa' : '#ff9f43';
+        const col = buy ? '#9d8fe0' : '#d9925c';
         const iy = y + (buy ? -26 : 26);
         ctx.strokeStyle = col;
         ctx.setLineDash([2, 2]);
@@ -592,8 +592,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         ctx.fill();
         ctx.stroke();
         if (r >= 10) {
-          ctx.fillStyle = '#fff';
-          ctx.font = `bold 9px ${MONO}`;
+          ctx.fillStyle = '#dde1e8';
+          ctx.font = `500 9px ${MONO}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(fmtSize(b.size, 1), x, y);
@@ -705,7 +705,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         tr.add(hm.col(i), (m.bestBid + m.bestAsk) / 2 / bt);
       }
       const vis = tr.top(60).map((q) => ({ ...q, y: Y((q.row + 0.5) * bt) })).filter((q) => q.y > 8 && q.y < plotH - 8);
-      ctx.font = `600 10px ${MONO}`;
+      ctx.font = `500 10px ${MONO}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'right';
       const xr = Math.min(plotW, X(now));
@@ -834,7 +834,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'right';
         for (const l of spread(big.sort((x, y) => y.q - x.q).slice(0, 12), 13)) {
-          ctx.font = `${l.wall ? 'bold ' : ''}9.5px ${MONO}`;
+          ctx.font = `${l.wall ? '500 ' : ''}9.5px ${MONO}`;
           ctx.fillStyle = l.wall ? C.tx : C.num;
           ctx.fillText(fmtSizeShort(l.q), cobX + COB_W - 4, l.y);
         }
@@ -850,7 +850,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     for (const v of pt.ticks) ctx.fillText(fmtPrice(v, pt.step < tick ? tick : Math.min(tick * 10, pt.step) || tick), ax + 5, Y(v / tick));
-    if (isFinite(lastPx)) axisLabel(ctx, ax + 1, Y(lastPx / tick), fmtPrice(lastPx, tick), C.acc, '#000', AXIS_W - 2);
+    if (isFinite(lastPx)) axisLabel(ctx, ax + 1, Y(lastPx / tick), fmtPrice(lastPx, tick), C.acc, '#121417', AXIS_W - 2);
     if (s.book.ready) {
       axisLabel(ctx, ax + 1, Y(s.book.bestBid) + 15, fmtPrice(s.book.toPrice(s.book.bestBid), tick), C.buyA(0.3), C.buy, AXIS_W - 2);
       axisLabel(ctx, ax + 1, Y(s.book.bestAsk) - 15, fmtPrice(s.book.toPrice(s.book.bestAsk), tick), C.sellA(0.3), C.sell, AXIS_W - 2);
@@ -868,11 +868,11 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     // ── crosshair & tooltip ──
     const m = mouse.current;
     if (m && m.x < plotW && m.y < plotH) {
-      vline(ctx, m.x, 0, plotH + VOL_H, 'rgba(255,255,255,0.35)', [3, 3]);
-      hline(ctx, m.y, 0, ax, 'rgba(255,255,255,0.35)', [3, 3]);
+      vline(ctx, m.x, 0, plotH + VOL_H, 'rgba(221,225,232,0.35)', [3, 3]);
+      hline(ctx, m.y, 0, ax, 'rgba(221,225,232,0.35)', [3, 3]);
       const pi = Math.round(PI(m.y));
       const t = t0 + (m.x / plotW) * span;
-      axisLabel(ctx, ax + 1, m.y, fmtPrice(pi * tick, tick), '#3a424e', '#fff', AXIS_W - 2);
+      axisLabel(ctx, ax + 1, m.y, fmtPrice(pi * tick, tick), '#343b46', '#dde1e8', AXIS_W - 2);
       // liquidity at cursor from the nearest column
       const ci2 = Math.min(hm.length - 1, Math.max(0, hm.lowerBound(t) - 1));
       let liq = 0,
@@ -906,7 +906,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       const y = xc.price > 0 ? Y(xc.price / tick) : NaN;
       if (y >= 0 && y <= plotH) {
         hline(ctx, y, 0, ax, 'rgba(217,171,88,0.55)', [3, 3]);
-        axisLabel(ctx, ax + 1, y, fmtPrice(xc.price, tick), '#6b5731', '#fff', AXIS_W - 2);
+        axisLabel(ctx, ax + 1, y, fmtPrice(xc.price, tick), '#5c4c2e', '#dde1e8', AXIS_W - 2);
       }
     }
   }
@@ -982,8 +982,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       if (pc.key !== key || now - pc.at > 2000) pocCache.current = { at: now, key, v: pocOf(s.store, t0, t1, tick * Math.max(1, Math.round(4 / geo.current!.ppt))) };
       const v = pocCache.current.v;
       if (isFinite(v)) {
-        hline(ctx, Y(v / tick), 0, plotW, 'rgba(255,255,255,0.75)', [6, 4]);
-        ctx.fillStyle = '#fff';
+        hline(ctx, Y(v / tick), 0, plotW, 'rgba(221,225,232,0.75)', [6, 4]);
+        ctx.fillStyle = '#dde1e8';
         ctx.textAlign = 'left';
         ctx.fillText(`POC (view) ${fmtPrice(v, tick)}`, 6, Y(v / tick) - 2);
       }
@@ -993,8 +993,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
       if (m.sym !== symbol) continue;
       const y = Y(m.price / tick);
       if (y < -10 || y > plotH + 10) continue;
-      hline(ctx, y, 0, plotW, '#e8b4ff', [1, 0]);
-      ctx.fillStyle = '#e8b4ff';
+      hline(ctx, y, 0, plotW, '#bfa6e6', [1, 0]);
+      ctx.fillStyle = '#bfa6e6';
       ctx.textAlign = 'left';
       ctx.fillText(`${m.alertId ? 'alert · ' : ''}${m.text || fmtPrice(m.price, tick)}`, 6, y - 2);
     }
@@ -1016,7 +1016,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
             hi = Math.max(...b.p);
           y = (p) => plotH * 0.9 - ((p - lo) / (hi - lo || 1)) * plotH * 0.8;
         }
-        ctx.strokeStyle = '#ff5cf0';
+        ctx.strokeStyle = '#c48ad0';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         b.t.forEach((t, i) => (i ? ctx.lineTo(X(t), y(b.p[i])) : ctx.moveTo(X(t), y(b.p[i]))));
@@ -1025,7 +1025,7 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
         const cc = corr.current;
         const key = `${s.id}|${so.id}|${t1 - t0}`;
         if (cc.key !== key || now - cc.at > 2000) corr.current = { at: now, key, ...changeCorrelation(midSeries(s.heat, tick, t0, t1, 1000), midSeries(so.heat, so.inst.tickSize, t0, t1, 1000), 1000) };
-        ctx.fillStyle = '#ff5cf0';
+        ctx.fillStyle = '#c48ad0';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillText(`${over} ${fmtPrice(b.p[b.p.length - 1], so.inst.tickSize)} · correlation of 1 s changes in view ${isFinite(corr.current.r) ? corr.current.r.toFixed(2) : '—'} (n ${corr.current.n})`, 6, 30);
@@ -1033,8 +1033,8 @@ export default function HeatmapPanel({ p, update }: PanelProps) {
     }
     const bx = box.current;
     if (bx) {
-      ctx.strokeStyle = '#fff';
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = '#dde1e8';
+      ctx.fillStyle = 'rgba(221,225,232,0.08)';
       ctx.fillRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
       ctx.strokeRect(bx.x0, bx.y0, bx.x1 - bx.x0, bx.y1 - bx.y0);
     }

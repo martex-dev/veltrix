@@ -126,7 +126,7 @@ export function renderTool(ctx: CanvasRenderingContext2D, d: ToolDrawing, e: Too
     // kept on the chart, below the price line at the top
     y = Math.max(20, Math.min(e.mainH - lines.length * 13 - 6, y));
     x = Math.max(w / 2, Math.min(e.plotW - w / 2, x));
-    ctx.fillStyle = 'rgba(14,18,25,0.92)';
+    ctx.fillStyle = 'rgba(18,20,23,0.92)';
     ctx.fillRect(x - w / 2, y, w, lines.length * 13 + 5);
     ctx.fillStyle = c;
     ctx.textAlign = 'center';
@@ -149,7 +149,7 @@ export function renderTool(ctx: CanvasRenderingContext2D, d: ToolDrawing, e: Too
       ctx.lineTo(A.x + 8, A.y - 5);
       ctx.lineTo(A.x + 8, A.y + 5);
       ctx.fill();
-      text(s, A.x + 13, A.y + 4, '#000');
+      text(s, A.x + 13, A.y + 4, '#121417');
       segs.push([A.x, A.y, A.x + 8 + w, A.y]);
       break;
     }
@@ -336,7 +336,7 @@ export function renderTool(ctx: CanvasRenderingContext2D, d: ToolDrawing, e: Too
       ctx.textAlign = 'center';
       P.forEach((q, k) => {
         const above = k ? q.p >= P[k - 1].p : P[1] ? q.p > P[1].p : true;
-        ctx.font = `bold 11px ${SANS}`;
+        ctx.font = `500 11px ${SANS}`;
         if (names[k]) text(names[k], q.x, q.y + (above ? -7 : 16));
         if (k >= 2 && d.kind !== 'hs') {
           ctx.font = `9px ${MONO}`;

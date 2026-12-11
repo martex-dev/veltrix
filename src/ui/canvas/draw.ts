@@ -12,37 +12,38 @@ export const C = {
   grid2: '#22262e',
   axis: '#8a93a2',
   axisBg: '#121417',
-  tx: '#d6dbe3',
+  tx: '#dde1e8',
   tx2: '#aab2bf',
   tx3: '#8a93a2',
   /** ordinary footprint numbers */
   num: '#8a93a2',
   acc: '#62b8ab',
   acc2: '#d9ab58',
-  buy: '#3cb98e',
-  sell: '#e0667a',
-  buyA: (a: number) => `rgba(60,185,142,${a})`,
-  sellA: (a: number) => `rgba(224,102,122,${a})`,
+  buy: '#45b583',
+  sell: '#e0626c',
+  buyA: (a: number) => `rgba(69,181,131,${a})`,
+  sellA: (a: number) => `rgba(224,98,108,${a})`,
   accA: (a: number) => `rgba(98,184,171,${a})`,
   info: '#7aa7d9',
   vio: '#9d8fe0',
   line: '#22262e',
   hot: {
-    buy: '#2bf5a6',
-    sell: '#ff3f63',
+    buy: '#5ee0a8',
+    sell: '#f45a6e',
     /** absorption */
-    cyan: '#2fe3ff',
+    cyan: '#62cbe0',
     /** icebergs, point of control */
-    yellow: '#ffd23f',
-    buyA: (a: number) => `rgba(43,245,166,${a})`,
-    sellA: (a: number) => `rgba(255,63,99,${a})`,
+    yellow: '#e8bf58',
+    buyA: (a: number) => `rgba(94,224,168,${a})`,
+    sellA: (a: number) => `rgba(244,90,110,${a})`,
   },
 };
 
 export const MONO = '"JetBrains Mono", Consolas, monospace';
 export const SANS = '"IBM Plex Sans", "Segoe UI", sans-serif';
 
-export const SERIES_COLORS = ['#62b8ab', '#d9ab58', '#9d8fe0', '#7aa7d9', '#d98aae', '#a8c46a', '#d9925c', '#cfd4dc'];
+/** study and comparison lines: amber leads, the teal accent comes last so a study never reads as a selection */
+export const SERIES_COLORS = ['#d9ab58', '#8fb0d6', '#a99be3', '#d58aae', '#a8c46a', '#d9925c', '#c9ced6', '#62b8ab'];
 
 /** "nice" tick step for a numeric range */
 export function niceStep(range: number, target: number) {
@@ -104,7 +105,7 @@ export function vline(ctx: CanvasRenderingContext2D, x: number, y0: number, y1: 
 }
 
 /** price label box on the right axis */
-export function axisLabel(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, fg = '#000', w = 0) {
+export function axisLabel(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, fg = '#121417', w = 0) {
   ctx.font = `10.5px ${MONO}`;
   const tw = w || ctx.measureText(text).width + 10;
   ctx.fillStyle = bg;

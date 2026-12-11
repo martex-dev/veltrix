@@ -3,7 +3,7 @@
  *
  *  macro      candle bodies, volume profile, imbalance marks and big-trade bubbles
  *  structure  horizontal histograms inside each bar (bid left, ask right), no text
- *  micro      bid × ask numbers, with imbalances and the POC in bold
+ *  micro      bid × ask numbers, with imbalances and the POC in medium weight
  *
  * Neighbouring levels cross-fade, so zooming never makes the picture jump.
  */

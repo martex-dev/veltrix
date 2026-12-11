@@ -28,7 +28,7 @@ function save(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 const heat = (v: number, full: number) =>
-  isFinite(v) ? (v >= 0 ? `rgba(60,185,142,${0.06 + 0.5 * Math.min(1, v / full)})` : `rgba(224,102,122,${0.06 + 0.5 * Math.min(1, -v / full)})`) : undefined;
+  isFinite(v) ? (v >= 0 ? `rgba(69,181,131,${0.06 + 0.5 * Math.min(1, v / full)})` : `rgba(224,98,108,${0.06 + 0.5 * Math.min(1, -v / full)})`) : undefined;
 const sideCls = (v: number) => (v > 0 ? 'buy-t' : v < 0 ? 'sell-t' : 'dim');
 const baseOf = (id: string) =>
   id

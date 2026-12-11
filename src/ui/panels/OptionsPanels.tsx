@@ -238,7 +238,7 @@ export function VolPanel({ p, update }: PanelProps) {
           ctx.fillStyle = `hsl(${220 - f * 220},70%,${30 + f * 25}%)`;
           ctx.fillRect(left + c * cw, top + r * rh, cw - 1, rh - 1);
           if (cw > 34 && rh > 12) {
-            ctx.fillStyle = '#fff';
+            ctx.fillStyle = '#dde1e8';
             ctx.textAlign = 'center';
             ctx.fillText((v * 100).toFixed(0), left + c * cw + cw / 2, top + r * rh + rh / 2);
           }

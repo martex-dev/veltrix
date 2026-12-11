@@ -423,7 +423,7 @@ function SweepTable({ sweep }: { sweep: { cells: SweepCell[]; keys: string[] } }
                 const v = c?.ret ?? NaN;
                 const a = v >= 0 ? (hi ? v / hi : 0) : lo ? v / lo : 0;
                 return (
-                  <td key={x} style={{ background: v >= 0 ? `rgba(60,185,142,${0.08 + a * 0.5})` : `rgba(224,102,122,${0.08 + a * 0.5})`, textAlign: 'center' }}>
+                  <td key={x} style={{ background: v >= 0 ? `rgba(69,181,131,${0.08 + a * 0.5})` : `rgba(224,98,108,${0.08 + a * 0.5})`, textAlign: 'center' }}>
                     {isFinite(v) ? fmtPct(v, 3) : '—'} <span className="dim">({c?.trades ?? 0})</span>
                   </td>
                 );

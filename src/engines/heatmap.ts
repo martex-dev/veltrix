@@ -303,15 +303,17 @@ export type PaletteName = 'veltrix' | 'thermal' | 'greyscale' | 'ocean' | 'ember
 export function buildPalette(name: PaletteName): Uint32Array {
   const stops: Record<PaletteName, [number, number, number, number][]> = {
     // pos, r, g, b
-    // ordinary liquidity in quiet slate, only the largest sizes in warm, bright colours
+    // ordinary liquidity in quiet slate that sinks into the background, only the largest sizes in
+    // lamp-warm amber and cream (session 23: the lower third no longer reads as blue noise)
     ember: [
       [0, 18, 20, 23],
-      [0.2, 22, 32, 48],
-      [0.45, 36, 66, 104],
-      [0.64, 70, 122, 158],
-      [0.78, 176, 150, 98],
-      [0.9, 244, 178, 60],
-      [1, 255, 242, 200],
+      [0.3, 22, 27, 34],
+      [0.5, 30, 45, 63],
+      [0.66, 52, 84, 112],
+      [0.78, 118, 122, 112],
+      [0.88, 214, 162, 74],
+      [0.96, 242, 206, 132],
+      [1, 250, 240, 214],
     ],
     veltrix: [
       [0, 18, 20, 23],

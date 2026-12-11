@@ -18,7 +18,7 @@
   --line: rgba(214, 219, 227, 0.07);
   --line2: rgba(214, 219, 227, 0.12);
   --line3: rgba(214, 219, 227, 0.2);
-  --hi: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --hi: inset 0 1px 0 rgba(221,225,232, 0.04);
   --tx: #dde1e8;
   --tx1: #dde1e8;
   --tx2: #aab2bf;
@@ -28,12 +28,12 @@
   --acc-d: #35706a;
   --acc2: #d9ab58;
   --info: #7aa7d9;
-  --buy: #3cb98e;
+  --buy: #45b583;
   --buy-d: #2a6b56;
-  --sell: #e0667a;
+  --sell: #e0626c;
   --sell-d: #7d3a46;
   --warn: #d9ab58;
-  --err: #e0667a;
+  --err: #e0626c;
   --vio: #9d8fe0;
   --sim: #d58aae;
   --r-sm: 4px;
@@ -126,7 +126,7 @@ button.on {
   background: var(--bg4);
   border-color: var(--line3);
   color: var(--tx);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(221,225,232, 0.07);
 }
 button.ghost {
   background: transparent;
@@ -148,20 +148,20 @@ button.primary:hover {
   background: #74c4b8;
 }
 button.buy {
-  background: rgba(60, 185, 142, 0.12);
-  border-color: rgba(60, 185, 142, 0.38);
+  background: rgba(69,181,131, 0.12);
+  border-color: rgba(69,181,131, 0.38);
   color: var(--buy);
 }
 button.buy:hover {
-  background: rgba(60, 185, 142, 0.2);
+  background: rgba(69,181,131, 0.2);
 }
 button.sell {
-  background: rgba(224, 102, 122, 0.1);
-  border-color: rgba(224, 102, 122, 0.36);
+  background: rgba(224,98,108, 0.1);
+  border-color: rgba(224,98,108, 0.36);
   color: var(--sell);
 }
 button.sell:hover {
-  background: rgba(224, 102, 122, 0.18);
+  background: rgba(224,98,108, 0.18);
 }
 button:disabled {
   opacity: 0.45;
@@ -556,7 +556,7 @@ strong {
 .tab.active {
   background: var(--bg3);
   color: var(--tx);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(221,225,232, 0.05);
 }
 .tab .mn {
   font-family: var(--mono);

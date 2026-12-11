@@ -189,7 +189,7 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
       b.push(ii >= 0 ? iv[ii] : 0);
     }
     lines(ctx, w, h, t, [
-      { v: a, col: '#ff9f43', label: `Stops (${stops.length})` },
+      { v: a, col: '#d9925c', label: `Stops (${stops.length})` },
       { v: b, col: '#4fd1ff', label: `Icebergs (${ice.length})` },
     ], true);
   }

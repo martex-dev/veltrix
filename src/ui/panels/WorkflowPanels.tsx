@@ -649,7 +649,7 @@ export function ReplayPanel({ p }: PanelProps) {
       // point link group 4 at the replay so the workspace can watch it
       useWS.getState().setLink(4, c.session.id);
       setBusy('');
-      useToasts.getState().push(`Replay loaded: ${c.meta.label}. Panels on link group 4 (pink) now show ${c.session.id}.`, '#ff6fa8');
+      useToasts.getState().push(`Replay loaded: ${c.meta.label}. Panels on link group 4 (pink) now show ${c.session.id}.`, '#d58aae');
     } catch (e: any) {
       setBusy('error: ' + e.message);
     }

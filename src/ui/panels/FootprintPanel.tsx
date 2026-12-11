@@ -318,7 +318,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     if (showHeat) {
       const hb: { t0: number; t1: number; x: number; w: number; live: boolean }[] = [];
       for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) hb.push({ t0: bars[i].t0, t1: spanEnd(i), x: xOf(i), w: V.barW, live: i === bars.length - 1 });
-      flowHeat.current.draw(ctx, G, s.heat, hb, 0.8 - 0.55 * L.text, now);
+      flowHeat.current.draw(ctx, G, s.heat, hb, 0.8 - 0.62 * L.text, now);
     }
     if (fc) {
       const xs: { x: number; t: number }[] = [];
@@ -437,7 +437,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
               ctx.setLineDash([]);
             }
             if (r === poc) {
-              ctx.strokeStyle = 'rgba(255,210,63,0.7)';
+              ctx.strokeStyle = 'rgba(232,191,88,0.7)';
               ctx.strokeRect(tx + 0.5, y + 0.5, tw - 1, rowH - 1);
             }
           }
@@ -456,18 +456,18 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           if (!showText) continue;
           ctx.globalAlpha = L.text;
           const onPoc = r === poc;
-          ctx.font = `${onPoc ? 'bold ' : ''}${fs}px ${MONO}`;
+          ctx.font = `${onPoc ? '500 ' : ''}${fs}px ${MONO}`;
           ctx.textBaseline = 'middle';
           const cy = y + rowH / 2;
           const num = onPoc ? C.tx : C.num;
           const bidCol = bi === undefined ? num : bi ? C.hot.sell : C.sell,
             askCol = ai === undefined ? num : ai ? C.hot.buy : C.buy;
           const pair = (a: string, z: string) => {
-            ctx.font = `${onPoc || bi !== undefined ? 'bold ' : ''}${fs}px ${MONO}`;
+            ctx.font = `${onPoc || bi !== undefined ? '500 ' : ''}${fs}px ${MONO}`;
             ctx.textAlign = 'right';
             ctx.fillStyle = bidCol;
             ctx.fillText(a, tx + half - 5, cy);
-            ctx.font = `${onPoc || ai !== undefined ? 'bold ' : ''}${fs}px ${MONO}`;
+            ctx.font = `${onPoc || ai !== undefined ? '500 ' : ''}${fs}px ${MONO}`;
             ctx.textAlign = 'left';
             ctx.fillStyle = askCol;
             ctx.fillText(z, tx + half + 5, cy);
@@ -475,7 +475,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           if (mode === 'bidask' || mode === 'split') {
             pair(fq(l.bid) || '0', fq(l.ask) || '0');
             ctx.font = `${fs}px ${MONO}`;
-            ctx.fillStyle = '#4a5361';
+            ctx.fillStyle = '#4a515c';
             ctx.textAlign = 'center';
             ctx.fillText('×', tx + half, cy);
           } else if (mode === 'delta') {
@@ -526,9 +526,9 @@ export default function FootprintPanel({ p, update }: PanelProps) {
             y1 = Y(z.from) + rowH;
           const hit = zoneTrigger(bars, i, z.side, z.from, z.to + g - 1, true);
           const xe = hit < 0 ? plotW : xOf(hit) + V.barW / 2;
-          ctx.fillStyle = z.side === 'buy' ? C.buyA(hit < 0 ? 0.13 : 0.04) : C.sellA(hit < 0 ? 0.13 : 0.04);
+          ctx.fillStyle = z.side === 'buy' ? C.buyA(hit < 0 ? 0.09 : 0.03) : C.sellA(hit < 0 ? 0.09 : 0.03);
           ctx.fillRect(tx + tw, y0, Math.max(0, xe - tx - tw), y1 - y0);
-          ctx.strokeStyle = z.side === 'buy' ? C.buy : C.sell;
+          ctx.strokeStyle = z.side === 'buy' ? C.buyA(0.7) : C.sellA(0.7);
           ctx.strokeRect(tx - 1.5, y0 + 0.5, tw + 3, y1 - y0 - 1);
         }
       // nominal renko brick
@@ -543,7 +543,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         const ratio = b.vol ? b.delta / b.vol : 0;
         const marks = [dPct > 0 && Math.abs(ratio) * 100 >= dPct ? `Δ${(ratio * 100).toFixed(0)}%` : '', twoSided(b, twoThr) ? '⇅Δ' : ''].filter(Boolean);
         if (marks.length) {
-          ctx.font = `bold 9px ${MONO}`;
+          ctx.font = `500 9px ${MONO}`;
           ctx.textAlign = 'center';
           ctx.fillStyle = ratio >= 0 ? C.buy : C.sell;
           ctx.fillText(marks.join(' '), tx + tw / 2, Y(Math.floor(b.h / g) * g) - 16);
@@ -552,7 +552,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       // unfinished auctions
       if (uaLines && L.candle < 0.5 && (ua.high || ua.low)) {
         ctx.fillStyle = C.acc2;
-        ctx.font = `bold 9px ${MONO}`;
+        ctx.font = `500 9px ${MONO}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (ua.high) ctx.fillText('UA', tx + tw / 2, Y(Math.floor(b.h / g) * g) - 5);
@@ -574,10 +574,10 @@ export default function FootprintPanel({ p, update }: PanelProps) {
           const next = bars[i + 1];
           const failed = sg.kind !== 'delta-divergence' && !!next && (sg.side === 'buy' ? next.h > b.h : next.l < b.l);
           ctx.globalAlpha = failed ? 0.35 : 1;
-          ctx.font = `bold 9px ${MONO}`;
+          ctx.font = `500 9px ${MONO}`;
           ctx.textAlign = 'right';
           ctx.fillStyle = sg.kind === 'absorption' ? C.hot.cyan : sg.kind === 'exhaustion' ? C.acc2 : C.vio;
-          ctx.fillText(sg.kind === 'absorption' ? 'ABS' : sg.kind === 'exhaustion' ? 'EXH' : 'ΔDIV', x + V.barW - 3, sg.kind === 'delta-divergence' ? 9 : y);
+          ctx.fillText(sg.kind === 'absorption' ? 'abs' : sg.kind === 'exhaustion' ? 'exh' : 'Δdiv', x + V.barW - 3, sg.kind === 'delta-divergence' ? 9 : y);
         }
         ctx.globalAlpha = 1;
       }
@@ -613,19 +613,21 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const trig = gone ? 1 : -1;
       const ge = gone ? at.get(gone) : undefined;
       const xe = ge === undefined ? plotW : xOf(ge) + V.barW;
-      ctx.fillStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.09 : 0.03) : C.sellA(trig < 0 ? 0.09 : 0.03);
+      // a soft band with hairline edges and a solid left edge where it started (no full box: boxes stacked over many bars read as a grid)
+      const zA = z.side === 'buy' ? C.buyA : C.sellA;
+      ctx.fillStyle = zA(trig < 0 ? 0.07 : 0.025);
       ctx.fillRect(zx, y0, xe - zx, y1 - y0);
-      ctx.strokeStyle = z.side === 'buy' ? C.buyA(trig < 0 ? 0.6 : 0.3) : C.sellA(trig < 0 ? 0.6 : 0.3);
-      ctx.setLineDash(trig < 0 ? [] : [3, 3]);
-      ctx.strokeRect(zx + 0.5, y0 + 0.5, xe - zx, y1 - y0 - 1);
-      ctx.setLineDash([]);
+      hline(ctx, y0, zx, xe, zA(trig < 0 ? 0.38 : 0.18), trig < 0 ? [] : [3, 3]);
+      hline(ctx, y1 - 1, zx, xe, zA(trig < 0 ? 0.38 : 0.18), trig < 0 ? [] : [3, 3]);
+      ctx.fillStyle = zA(trig < 0 ? 0.8 : 0.35);
+      ctx.fillRect(zx, y0, 2, y1 - y0);
     }
     // ── price against CVD: higher high with a lower CVD high, lower low with a higher CVD low ──
     const done = last.closed ? bars.length : bars.length - 1;
     const dk = `${cvdDivN}|${bars[0].t0}|${last.t0}|${bars.length}`;
     if (cvdDiv && divCache.current.key !== dk) divCache.current = { key: dk, v: cvdDivergences(bars.slice(0, done), { n: cvdDivN, maxGap: 80 }) };
     const divs = cvdDiv ? divCache.current.v.filter((d) => d.i >= firstIdx && d.j <= lastIdx) : [];
-    ctx.font = `bold 9px ${MONO}`;
+    ctx.font = `500 9px ${MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const d of divs) {
@@ -712,7 +714,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       ctx.lineWidth = 1;
     }
     if (showStops || showRej) {
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textAlign = 'center';
       for (let i = firstIdx; i <= lastIdx && i < bars.length; i++) {
         const b = bars[i];
@@ -756,7 +758,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       }
     }
     if (showDiv) {
-      ctx.font = `bold 9px ${MONO}`;
+      ctx.font = `500 9px ${MONO}`;
       ctx.textAlign = 'center';
       for (const d of divergences(bars, Math.max(1, zzRows) * g, 'any')) {
         if (d.i < firstIdx || d.i > lastIdx) continue;
@@ -813,7 +815,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     // pullback column (Sierra Chart): bid x ask since the developing bar's latest new high / low
     if (pbW && last.pb) {
       const x0 = plotW - pbW;
-      ctx.fillStyle = 'rgba(255,255,255,0.025)';
+      ctx.fillStyle = 'rgba(221,225,232,0.025)';
       ctx.fillRect(x0, 0, pbW, plotH);
       vline(ctx, x0 + 0.5, 0, plotH, C.grid2);
       let pbMax = 0;
@@ -955,7 +957,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       ctx.fillStyle = own ? 'rgba(214,219,227,0.07)' : 'rgba(217,171,88,0.09)';
       ctx.fillRect(0, y, w, Math.max(1, rowH));
       hline(ctx, y + rowH / 2, 0, plotW, own ? 'rgba(214,219,227,0.35)' : 'rgba(217,171,88,0.55)', [3, 3]);
-      axisLabel(ctx, D.priceX + 1, y + rowH / 2, label, own ? '#3a424e' : '#6b5731', '#fff', D.priceW - 2);
+      axisLabel(ctx, D.priceX + 1, y + rowH / 2, label, own ? '#343b46' : '#5c4c2e', '#dde1e8', D.priceW - 2);
     };
     geo.current = { plotW, plotH, rowTop, rowH, g, tick, D };
     if (m && m.x < w && m.y < plotH) {

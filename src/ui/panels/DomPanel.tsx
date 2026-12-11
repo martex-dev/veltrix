@@ -251,7 +251,7 @@ export default function DomPanel({ p, update }: PanelProps) {
       const isBid = r <= bestBidR,
         isAsk = r >= bestAskR;
       if (r === bestBidR || r === bestAskR) {
-        ctx.fillStyle = r === bestBidR ? 'rgba(60,185,142,0.07)' : 'rgba(224,102,122,0.07)';
+        ctx.fillStyle = r === bestBidR ? 'rgba(69,181,131,0.07)' : 'rgba(224,98,108,0.07)';
         ctx.fillRect(0, y, w, rowH);
       }
       ctx.strokeStyle = '#16191e';
@@ -356,7 +356,7 @@ export default function DomPanel({ p, update }: PanelProps) {
             }
             if (q > 0) {
               const isLast = r === lastR;
-              ctx.fillStyle = isLast ? (sdx > 0 ? C.buyA(0.45) : C.sellA(0.45)) : 'rgba(255,255,255,0.03)';
+              ctx.fillStyle = isLast ? (sdx > 0 ? C.buyA(0.45) : C.sellA(0.45)) : 'rgba(221,225,232,0.03)';
               ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
               txt(fq(q), sdx > 0 ? '#7deac4' : '#ff8da0');
             }
@@ -425,7 +425,7 @@ export default function DomPanel({ p, update }: PanelProps) {
               const q = at.reduce((a, o) => a + (o.qty - o.filled) * (o.side === 'buy' ? 1 : -1), 0);
               ctx.fillStyle = q > 0 ? C.buyA(0.35) : C.sellA(0.35);
               ctx.fillRect(cx + 1, y + 1, cw - 2, rowH - 2);
-              txt(`${at.some((o) => o.type.startsWith('stop') || o.status === 'pending-trigger') ? 'S' : ''}${fq(Math.abs(q))}`, '#fff');
+              txt(`${at.some((o) => o.type.startsWith('stop') || o.status === 'pending-trigger') ? 'S' : ''}${fq(Math.abs(q))}`, '#dde1e8');
             }
             if (pos && pos.qty !== 0 && rowOf(Math.round(pos.avgPx / tick)) === r) {
               ctx.strokeStyle = C.acc;
@@ -440,7 +440,7 @@ export default function DomPanel({ p, update }: PanelProps) {
     const m = mouse.current;
     if (m && m.y > headH && m.y < headH + nRows * rowH) {
       const i = Math.floor((m.y - headH) / rowH);
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      ctx.strokeStyle = 'rgba(221,225,232,0.35)';
       ctx.strokeRect(0.5, headH + i * rowH + 0.5, w - 1, rowH - 1);
       if (p.link) useWS.getState().setCrosshair(p.link, { t: 0, price: (topRow - i * group + (group - 1) / 2) * tick, src: p.id });
     } else {
@@ -470,11 +470,11 @@ export default function DomPanel({ p, update }: PanelProps) {
       ctx.fillRect(x1, y, w - x1, balH - 4);
       ctx.fillStyle = '#d6dbe3';
       ctx.fillRect(w / 2, y, 1, balH - 4);
-      ctx.font = `600 10px ${MONO}`;
+      ctx.font = `500 10px ${MONO}`;
       ctx.textBaseline = 'middle';
       const ty = y + (balH - 4) / 2 + 0.5,
         tell = w > 190;
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#dde1e8';
       ctx.textAlign = 'left';
       ctx.fillText(`${tell ? 'Bid ' : ''}${fq(q.bid)}  ${Math.round(q.share * 100)}%`, 6, ty);
       ctx.textAlign = 'right';
@@ -520,7 +520,7 @@ export default function DomPanel({ p, update }: PanelProps) {
         ctx.fillStyle = C.tx3;
         ctx.textAlign = 'left';
         ctx.fillText(lab, 6, yy + 5);
-        ctx.fillStyle = 'rgba(224,102,122,0.55)';
+        ctx.fillStyle = 'rgba(224,98,108,0.55)';
         ctx.fillRect(62, yy, bw, 9);
         ctx.fillStyle = 'rgba(122,167,217,0.75)';
         ctx.fillRect(62, yy, tot > 0 ? (bull / tot) * bw : bw / 2, 9);

@@ -192,12 +192,12 @@ function Dashboard({ trades, filters, toggle, dims, setDims }: { trades: JTrade[
               </thead>
               <tbody>
                 {g.map((x) => (
-                  <tr key={x.key} style={{ cursor: 'pointer', background: filters[d]?.includes(x.key) ? 'var(--bg3, rgba(255,255,255,.06))' : undefined }} onClick={() => toggle(d, x.key)}>
+                  <tr key={x.key} style={{ cursor: 'pointer', background: filters[d]?.includes(x.key) ? 'var(--bg3, rgba(221,225,232,.06))' : undefined }} onClick={() => toggle(d, x.key)}>
                     <td style={{ textAlign: 'left', color: 'var(--tx)' }}>{x.key}</td>
                     <td>{x.n}</td>
                     <td>{fmtPct(x.winPct, 0, false)}</td>
                     <td className={cls(x.avg)}>{usd(x.avg)}</td>
-                    <td className={cls(x.pnl)} style={{ backgroundImage: `linear-gradient(to left, ${x.pnl >= 0 ? 'rgba(60,185,142,.22)' : 'rgba(224,102,122,.22)'} ${(100 * Math.abs(x.pnl)) / max}%, transparent 0)` }}>
+                    <td className={cls(x.pnl)} style={{ backgroundImage: `linear-gradient(to left, ${x.pnl >= 0 ? 'rgba(69,181,131,.22)' : 'rgba(224,98,108,.22)'} ${(100 * Math.abs(x.pnl)) / max}%, transparent 0)` }}>
                       {usd(x.pnl)}
                     </td>
                   </tr>
@@ -233,7 +233,7 @@ function Trades({ trades, sel, setSel }: { trades: JTrade[]; sel: string | null;
           </thead>
           <tbody>
             {list.slice(0, 500).map((t) => (
-              <tr key={t.id} style={{ cursor: 'pointer', background: t.id === sel ? 'var(--bg3, rgba(255,255,255,.06))' : undefined }} onClick={() => setSel(t.id === sel ? null : t.id)}>
+              <tr key={t.id} style={{ cursor: 'pointer', background: t.id === sel ? 'var(--bg3, rgba(221,225,232,.06))' : undefined }} onClick={() => setSel(t.id === sel ? null : t.id)}>
                 <td>{fmtDateTime(t.exitT)}</td>
                 <td style={{ color: 'var(--tx)' }}>{t.symbol.split(':').pop()}</td>
                 <td className={cls(t.side)}>{t.side > 0 ? 'long' : 'short'}</td>
@@ -356,7 +356,7 @@ function Calendar({ trades, onDay }: { trades: JTrade[]; onDay: (k: string) => v
               onClick={() => setDay(k)}
               onDoubleClick={() => g && onDay(k)}
               title={g ? 'Double-click: show this day’s trades' : undefined}
-              style={{ minHeight: 46, padding: 4, borderRadius: 4, cursor: 'pointer', border: `1px solid ${k === day ? 'var(--acc)' : 'var(--line)'}`, background: g ? (g.pnl >= 0 ? `rgba(60,185,142,${0.08 + 0.4 * (g.pnl / max)})` : `rgba(224,102,122,${0.08 + 0.4 * (-g.pnl / max)})`) : undefined }}
+              style={{ minHeight: 46, padding: 4, borderRadius: 4, cursor: 'pointer', border: `1px solid ${k === day ? 'var(--acc)' : 'var(--line)'}`, background: g ? (g.pnl >= 0 ? `rgba(69,181,131,${0.08 + 0.4 * (g.pnl / max)})` : `rgba(224,98,108,${0.08 + 0.4 * (-g.pnl / max)})`) : undefined }}
             >
               <div className="dim" style={{ fontSize: 10 }}>
                 {+k.slice(8)} {journal.days[k] ? <Pencil style={{ width: 10, height: 10, verticalAlign: -1 }} /> : ''}

@@ -178,7 +178,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       }
       for (const [lab, r, col] of [['POC', t.poc, C.acc2], ['VAH', t.vah, C.info], ['VAL', t.val, C.info]] as const) {
         hline(ctx, Y(r) + rh / 2, 0, plotW, col, [4, 3]);
-        axisLabel(ctx, plotW + 1, Y(r) + rh / 2, `${lab} ${fmtPrice(r * tick, tick)}`, col, '#000', axW - 2);
+        axisLabel(ctx, plotW + 1, Y(r) + rh / 2, `${lab} ${fmtPrice(r * tick, tick)}`, col, '#121417', axW - 2);
       }
       if (tpoExtras) {
         // Sierra TPO: poor high / poor low (no single-print excess at the extreme) and IB extension levels
@@ -276,13 +276,13 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     }
     const pv = pvSens > 0 ? peaksValleys(vp, pvSens) : { peaks: vp.hvn, valleys: vp.lvn };
     for (const r of pv.peaks) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(157,143,224,0.5)', [2, 2]);
-    for (const r of pv.valleys) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(255,111,168,0.4)', [1, 3]);
+    for (const r of pv.valleys) hline(ctx, Y(r) + rh / 2, 0, plotW, 'rgba(213,138,174,0.4)', [1, 3]);
     for (const [lab, r, col] of [['POC', vp.poc, C.acc2], ['VAH', vp.vah, C.info], ['VAL', vp.val, C.info]] as const) {
       hline(ctx, Y(r) + rh / 2, 0, plotW, col, [4, 3]);
-      axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), col, '#000', axW - 2);
+      axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), col, '#121417', axW - 2);
     }
     const lastPx = s.store.price[s.store.idx(s.store.length - 1)];
-    axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#000', axW - 2);
+    axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#121417', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
     ctx.fillText(`vol ${fmtSize(vp.total)} · ${step}t rows · ${pvSens > 0 ? `peaks ${pv.peaks.length} / valleys ${pv.valleys.length} (±${pvSens} rows)` : `HVN ${pv.peaks.length} (violet) · LVN ${pv.valleys.length} (pink)`}${cs ? ` · estimated from ${cLen} candles${ks.substituted ? ` of ${ks.id}` : ''}` : ''}`, 6, h - 8);
@@ -404,7 +404,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       ctx.fillText(kind === 'tpo' ? 'naked volume POC' : 'naked POC', plotW - 4, YP(q.poc) - 6);
     });
     const px = src[src.length - 1].c;
-    axisLabel(ctx, plotW + 1, YP(px), fmtPrice(px, tick), C.acc, '#000', axW - 2);
+    axisLabel(ctx, plotW + 1, YP(px), fmtPrice(px, tick), C.acc, '#121417', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
     ctx.fillText(`${SCOPE_LABEL[sesScope]} × ${list.length} · ${kind === 'tpo' ? `TPO ${tpoSes}m` : 'volume estimated'} from ${cLen} candles${ks.substituted ? ` of ${ks.id}` : ''}`, 6, h - 8);
@@ -471,8 +471,8 @@ export default function ProfilePanel({ p, update }: PanelProps) {
       x += cw;
     }
     const lastPx = s.store.price[s.store.idx(s.store.length - 1)];
-    axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#000', axW - 2);
-    for (const r of [hiR, loR]) axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), C.tx3, '#000', axW - 2);
+    axisLabel(ctx, plotW + 1, Y(Math.floor(lastPx / tick / step) * step) + rh / 2, fmtPrice(lastPx, tick), C.acc, '#121417', axW - 2);
+    for (const r of [hiR, loR]) axisLabel(ctx, plotW + 1, Y(r) + rh / 2, fmtPrice(r * tick, tick), C.tx3, '#121417', axW - 2);
     ctx.fillStyle = C.tx3;
     ctx.textAlign = 'left';
     ctx.fillText(splitBy === 'volume' ? `one profile per ${fmtSize(splitVol)} ${s.inst.base} traded (Sierra "specified volume") · last one still filling` : `${splitMin}m split profiles · each scaled to its own max · click a period then shift-click another to merge · click a merged (⊕) profile to split it`, 6, h - 7);

@@ -54,7 +54,7 @@ export function drawContext(ctx: Ctx, G: FlowGeo, fc: FlowContext, xs: { x: numb
       ctx.fillStyle = inVa ? 'rgba(138,147,162,0.17)' : 'rgba(138,147,162,0.08)';
       ctx.fillRect(0, y, bw, Math.max(1, rh - (rh > 3 ? 1 : 0)));
       if (r === P.poc) {
-        ctx.strokeStyle = 'rgba(255,210,63,0.5)';
+        ctx.strokeStyle = 'rgba(232,191,88,0.5)';
         ctx.strokeRect(0.5, y + 0.5, bw, Math.max(2, rh - 1));
       }
     }
@@ -182,13 +182,15 @@ export class FlowHeat {
       const cw = b.w / s.n;
       s.cols.forEach((m, k) => {
         if (!m) return;
-        const x = b.x + k * cw;
+        // whole pixels: overlapping half-transparent strips drew bright seams between them
+        const x = Math.round(b.x + k * cw),
+          xw = Math.round(b.x + (k + 1) * cw) - x;
         for (const [r, q] of m) {
           const y = G.Y(r);
           if (y + G.rowH < 0 || y > G.plotH || q <= lo) continue;
           const f = Math.min(1, Math.log(q / lo) / lr);
           ctx.fillStyle = HEAT_FILL[Math.round(f * (HEAT_STEPS - 1))];
-          ctx.fillRect(x, y, cw + 0.6, Math.max(1, G.rowH));
+          ctx.fillRect(x, y, xw, Math.max(1, G.rowH));
         }
       });
     }
@@ -377,7 +379,7 @@ export function drawDom(ctx: Ctx, G: FlowGeo, D: DomGeo, rows: DomRows, recent: 
   const shown = text ? labels : spread(labels.filter((l) => l.q > 0).sort((a, b) => b.q - a.q).slice(0, 14), 11);
   for (const l of shown) {
     if (l.y < 6 || l.y > plotH - 4) continue;
-    ctx.font = `${l.bold ? 'bold ' : ''}${text ? fs : 9.5}px ${MONO}`;
+    ctx.font = `${l.bold ? '500 ' : ''}${text ? fs : 9.5}px ${MONO}`;
     ctx.textAlign = l.align;
     ctx.fillStyle = l.col;
     ctx.fillText(l.t, l.x, l.y);

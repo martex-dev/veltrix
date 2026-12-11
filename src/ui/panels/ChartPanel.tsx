@@ -692,7 +692,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ctx.lineWidth = 1;
       };
       const tag = (t: string, i: number, p: number, dir: number, col: string) => {
-        ctx.font = `bold 11px ${SANS}`;
+        ctx.font = `500 11px ${SANS}`;
         ctx.textAlign = 'center';
         ctx.fillStyle = col;
         ctx.fillText(t, X(i), Y(p) + (dir > 0 ? -7 : 15));
@@ -748,7 +748,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
       const base = m.get(bars[f]?.t);
       if (!base) return;
       const k = bars[f].c / base;
-      ctx.strokeStyle = '#e0e0e0';
+      ctx.strokeStyle = '#dde1e8';
       ctx.lineWidth = 1.3;
       ctx.beginPath();
       let pen = false;
@@ -774,14 +774,14 @@ export default function ChartPanel({ p, update }: PanelProps) {
         lvCache.current = { key, levels, zones: lv.includes('conf') ? confluence(levels, (bars[n - 1].c * confPct) / 100, confMin) : [] };
       }
       const { levels, zones } = lvCache.current;
-      const COL: Record<string, string> = { day: '#4fc3f7', week: '#d9ab58', month: '#ff8fb1', ib: '#9ccc65', swing: '#a78bfa' };
+      const COL: Record<string, string> = { day: '#7aa7d9', week: '#d9ab58', month: '#d58aae', ib: '#a8c46a', swing: '#9d8fe0' };
       ctx.font = `9px ${SANS}`;
       ctx.textBaseline = 'middle';
       for (const z of zones) {
         const a = Y(z.hi),
           b = Y(z.lo);
         if (b < 0 || a > mainH) continue;
-        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.22, 0.04 * z.levels.length)})`;
+        ctx.fillStyle = `rgba(221,225,232,${Math.min(0.22, 0.04 * z.levels.length)})`;
         ctx.fillRect(0, a - 2, plotW, Math.max(4, b - a + 4));
       }
       for (const l of levels) {
@@ -829,7 +829,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     toolSegs.current.clear();
     if (sel !== null && placed[sel] && shown(placed[sel])) {
       const d = placed[sel];
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#dde1e8';
       for (const [t, pp] of [[d.t1, d.p1], ...(d.pts ? d.pts.slice(d.kind === 'brush' ? d.pts.length : 1).map((q) => [q.t, q.p]) : d.t2 !== undefined && d.p2 !== undefined ? [[d.t2, d.p2]] : [])] as [number, number][]) ctx.fillRect(X(idxOfT(t)) - 3, Y(pp) - 3, 6, 6);
       if (d.alertId) {
         ctx.font = `11px ${SANS}`;
@@ -875,7 +875,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         // anchored VWAP from the bar containing t1 (typical-price weighting), bands at ±1σ, ±2σ and ±3σ
         const ai = Math.max(0, Math.min(n - 1, Math.round(idxOfT(d.t1)))); // the bar under the click
         const r = vwapSeries(bars.map((b) => b.t), bars.map((b) => b.h), bars.map((b) => b.l), bars.map((b) => b.c), bars.map((b) => b.v), { anchor: bars[ai].t });
-        for (const [k, col, w] of [[0, '#ff6fa8', 1.6], [1, 'rgba(255,111,168,0.55)', 1], [-1, 'rgba(255,111,168,0.55)', 1], [2, 'rgba(255,111,168,0.3)', 1], [-2, 'rgba(255,111,168,0.3)', 1], [3, 'rgba(255,111,168,0.2)', 1], [-3, 'rgba(255,111,168,0.2)', 1]] as const) {
+        for (const [k, col, w] of [[0, '#d58aae', 1.6], [1, 'rgba(213,138,174,0.55)', 1], [-1, 'rgba(213,138,174,0.55)', 1], [2, 'rgba(213,138,174,0.3)', 1], [-2, 'rgba(213,138,174,0.3)', 1], [3, 'rgba(213,138,174,0.2)', 1], [-3, 'rgba(213,138,174,0.2)', 1]] as const) {
           ctx.strokeStyle = col;
           ctx.lineWidth = w;
           ctx.setLineDash(k === 0 ? [] : [3, 3]);
@@ -894,7 +894,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
         if (ai >= firstIdx) {
-          ctx.fillStyle = '#ff6fa8';
+          ctx.fillStyle = '#d58aae';
           ctx.font = `9.5px ${MONO}`;
           ctx.textAlign = 'left';
           ctx.fillText('AVWAP', X(ai) + 3, Y(r.vwap[ai]) - 4);
@@ -1139,7 +1139,7 @@ export default function ChartPanel({ p, update }: PanelProps) {
     ctx.textBaseline = 'middle';
     for (const t of yt.ticks) ctx.fillText(fmtPrice(t, Math.min(yt.step, 1) < 1 ? Math.min(yt.step / 10, 0.01) : 1), plotW + 5, Y(t));
     const lb = bars[n - 1];
-    axisLabel(ctx, plotW + 1, Y(lb.c), fmtPrice(lb.c, tick < 1 ? tick : 1), lb.c >= lb.o ? C.buy : C.sell, '#000', AXIS_W - 2);
+    axisLabel(ctx, plotW + 1, Y(lb.c), fmtPrice(lb.c, tick < 1 ? tick : 1), lb.c >= lb.o ? C.buy : C.sell, '#121417', AXIS_W - 2);
     ctx.fillStyle = C.axisBg;
     ctx.fillRect(0, h - timeH, w, timeH);
     ctx.fillStyle = C.tx3;
@@ -1150,10 +1150,10 @@ export default function ChartPanel({ p, update }: PanelProps) {
     let li = lastIdx;
     if (m && m.x < plotW) {
       li = Math.max(firstIdx, Math.min(lastIdx, Math.round(n - 1 - V.offset - (plotW - m.x) / V.barW + 0.5)));
-      vline(ctx, X(li), 0, h - timeH, 'rgba(255,255,255,0.3)', [3, 3]);
+      vline(ctx, X(li), 0, h - timeH, 'rgba(221,225,232,0.3)', [3, 3]);
       if (m.y < mainH) {
-        hline(ctx, m.y, 0, plotW, 'rgba(255,255,255,0.3)', [3, 3]);
-        axisLabel(ctx, plotW + 1, m.y, fmtV(PY(m.y)), '#3a424e', '#fff', AXIS_W - 2);
+        hline(ctx, m.y, 0, plotW, 'rgba(221,225,232,0.3)', [3, 3]);
+        axisLabel(ctx, plotW + 1, m.y, fmtV(PY(m.y)), '#343b46', '#dde1e8', AXIS_W - 2);
       }
       if (linkG) setCross(linkG, { t: bars[li].t, price: m.y < mainH ? PY(m.y) : 0, src: p.id });
     } else {
@@ -1164,30 +1164,47 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const cy = xc.price > 0 ? Y(xc.price) : NaN;
         if (cy > 0 && cy < mainH) {
           hline(ctx, cy, 0, plotW, 'rgba(217,171,88,0.55)', [3, 3]);
-          axisLabel(ctx, plotW + 1, cy, fmtV(xc.price), '#6b5731', '#fff', AXIS_W - 2);
+          axisLabel(ctx, plotW + 1, cy, fmtV(xc.price), '#5c4c2e', '#dde1e8', AXIS_W - 2);
         }
       }
     }
     const b = bars[li];
-    ctx.font = `10.5px ${MONO}`;
+    ctx.font = `11px ${MONO}`;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
+    ctx.textBaseline = 'middle';
     const chg = (b.c / b.o - 1) * 100;
     const delta = b.vb !== undefined ? 2 * b.vb - b.v : NaN;
-    const leg = `${fmtDateTime(b.t)}  O ${fmtV(b.o)}  H ${fmtV(b.h)}  L ${fmtV(b.l)}  C ${fmtV(b.c)}  ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%  V ${fmtSize(b.v)}  Δ ${isFinite(delta) ? fmtSize(delta) : '—'}`;
-    ctx.fillStyle = 'rgba(12,16,22,0.8)';
-    ctx.fillRect(4, 4, ctx.measureText(leg).width + 8, 15);
-    ctx.fillStyle = chg >= 0 ? C.buy : C.sell;
-    ctx.fillText(leg, 8, 6);
-    let ly = 22;
+    // legend rows sit on a quiet plate so they read over candles; labels muted, values in text colour, only the change and delta carry buy/sell colour
+    const legRow = (y: number, parts: [string, string][]) => {
+      const wsum = parts.reduce((t, [x]) => t + ctx.measureText(x).width, 0);
+      ctx.fillStyle = 'rgba(18,20,23,0.86)';
+      ctx.fillRect(4, y - 8, wsum + 12, 16);
+      let x = 10;
+      for (const [t, col] of parts) {
+        ctx.fillStyle = col;
+        ctx.fillText(t, x, y);
+        x += ctx.measureText(t).width;
+      }
+    };
+    const dir = chg >= 0 ? C.buy : C.sell;
+    legRow(13, [
+      [fmtDateTime(b.t) + '   ', C.tx3],
+      ['O ', C.tx3], [fmtV(b.o) + '  ', C.tx],
+      ['H ', C.tx3], [fmtV(b.h) + '  ', C.tx],
+      ['L ', C.tx3], [fmtV(b.l) + '  ', C.tx],
+      ['C ', C.tx3], [fmtV(b.c) + '  ', C.tx],
+      [`${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%  `, dir],
+      ['V ', C.tx3], [fmtSize(b.v) + '  ', C.tx],
+      ['Δ ', C.tx3], [isFinite(delta) ? fmtSize(delta) : '—', isFinite(delta) ? (delta >= 0 ? C.buy : C.sell) : C.tx3],
+    ]);
+    let ly = 31;
     if (cmp) {
       const m = cmpData.current.m;
       const f = bars.slice(firstIdx, lastIdx + 1).find((z) => m.has(z.t));
       const v = m.get(b.t);
       const pc = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(2)}%`;
-      ctx.fillStyle = '#e0e0e0';
-      ctx.fillText(f && v !== undefined ? `vs ${cmp.split(':').pop()}  ${fmtV(v)}  ${pc(v / m.get(f.t)! - 1)}   (this ${pc(b.c / f.c - 1)}, from the left edge)` : `vs ${cmp.split(':').pop()}  no data`, 8, ly);
-      ly += 13;
+      legRow(ly, [[f && v !== undefined ? `vs ${cmp.split(':').pop()}  ${fmtV(v)}  ${pc(v / m.get(f.t)! - 1)}   (this ${pc(b.c / f.c - 1)}, from the left edge)` : `vs ${cmp.split(':').pop()}  no data`, C.tx2]]);
+      ly += 17;
     }
     ci2 = 0;
     for (const o of out)
@@ -1196,9 +1213,8 @@ export default function ChartPanel({ p, update }: PanelProps) {
         const col = SERIES_COLORS[ci2 % SERIES_COLORS.length];
         const main = Object.entries(o.series).filter(([k]) => !isBand(o.inst.sid, k));
         ci2 += main.length;
-        ctx.fillStyle = col;
-        ctx.fillText(`${o.name}  ${main.map(([, s]) => fmtV(s[li])).join(' / ')}`, 8, ly);
-        ly += 13;
+        legRow(ly, [['— ', col], [o.name + '  ', C.tx2], [main.map(([, s]) => fmtV(s[li])).join(' / '), C.tx]]);
+        ly += 17;
       }
   }
 
@@ -1653,13 +1669,13 @@ export default function ChartPanel({ p, update }: PanelProps) {
             <button className={drawings[sel].locked ? 'on' : 'ghost'} onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, locked: !d.locked } : d)))}>
               {drawings[sel].locked ? 'locked' : 'lock'}
             </button>
-            {['#d9ab58', '#7aa7d9', '#3cb98e', '#e0667a', '#c792ea', '#e6edf3'].map((col) => (
+            {['#d9ab58', '#7aa7d9', '#45b583', '#e0626c', '#9d8fe0', '#dde1e8'].map((col) => (
               <button
                 key={col}
                 className="ghost"
                 aria-label={`Colour ${col}`}
                 title="Drawing colour"
-                style={{ width: 16, height: 16, padding: 0, background: col, border: drawings[sel].color === col ? '2px solid #fff' : '1px solid #0006' }}
+                style={{ width: 16, height: 16, padding: 0, background: col, border: drawings[sel].color === col ? '2px solid #dde1e8' : '1px solid #0006' }}
                 onClick={() => setDrawings(drawings.map((d, k) => (k === sel ? { ...d, color: col } : d)))}
               />
             ))}

@@ -216,7 +216,7 @@ export function VolForecastPanel({ p, update }: PanelProps) {
               );
               const past = data.slice(Math.max(0, data.length - Math.max(60, m.ahead * 2)));
               const q = (i: number, color: string, dash?: number[]) => ({ xs: [past[past.length - 1].t, ...ft], ys: [last, ...m.fan.q[i].map((x) => last * (1 + x))], color, dash });
-              xyChart(ctx, { x: 0, y: h * 0.5, w, h: h * 0.5 }, [{ xs: past.map((c) => c.t), ys: past.map((c) => c.c), color: '#e0e0e0' }, q(0, '#8a97aa'), q(1, '#9d8fe0'), q(2, C.acc2, [4, 4]), q(3, '#9d8fe0'), q(4, '#8a97aa')], { xFmt, title: 'price, and where 50% (violet) and 90% (grey) of 2,000 simulated paths stay; no direction assumed' });
+              xyChart(ctx, { x: 0, y: h * 0.5, w, h: h * 0.5 }, [{ xs: past.map((c) => c.t), ys: past.map((c) => c.c), color: '#dde1e8' }, q(0, '#8a97aa'), q(1, '#9d8fe0'), q(2, C.acc2, [4, 4]), q(3, '#9d8fe0'), q(4, '#8a97aa')], { xFmt, title: 'price, and where 50% (violet) and 90% (grey) of 2,000 simulated paths stay; no direction assumed' });
             }}
           />
           {m.score && (
@@ -335,7 +335,7 @@ export function AllocPanel({ p, update }: PanelProps) {
               } else if (view === 'frontier') {
                 const A = (x: number) => x * 365 * 100,
                   V = (x: number) => x * Math.sqrt(365) * 100;
-                const pts = [...m.single.map((s, i) => ({ x: V(s.vol), y: A(s.ret), t: data.names[i], c: '#e0e0e0' })), ...m.rows.map((x, i) => ({ x: V(x.vol), y: A(x.ret), t: METHODS[x.k], c: SERIES_COLORS[i] }))];
+                const pts = [...m.single.map((s, i) => ({ x: V(s.vol), y: A(s.ret), t: data.names[i], c: '#dde1e8' })), ...m.rows.map((x, i) => ({ x: V(x.vol), y: A(x.ret), t: METHODS[x.k], c: SERIES_COLORS[i] }))];
                 // points drawn as short thick lines
                 const sx = (Math.max(...pts.map((q) => q.x)) - Math.min(...pts.map((q) => q.x)) || 1) * 0.006;
                 xyChart(ctx, { x: 0, y: 0, w, h }, [{ xs: m.fr.map((f) => V(f.vol)), ys: m.fr.map((f) => A(f.ret)), color: '#8a97aa', width: 2 }, ...pts.map((q) => ({ xs: [q.x - sx, q.x + sx], ys: [q.y, q.y], color: q.c, width: 7 }))], { xFmt: (v) => v.toFixed(0) + '%', yFmt: (v) => v.toFixed(0) + '%', title: `past return (up) against volatility (right), a year, over the last ${win} days; line: best mixes` });
@@ -499,7 +499,7 @@ export function EventStudyPanel({ p, update }: PanelProps) {
                 { x: 0, y: 0, w, h },
                 [
                   ...s.paths.slice(-60).map((q) => ({ xs, ys: q, color: 'rgba(140,150,165,0.14)' })),
-                  { xs, ys: z((r) => r.base), color: '#e0e0e0', dash: [4, 4] },
+                  { xs, ys: z((r) => r.base), color: '#dde1e8', dash: [4, 4] },
                   { xs, ys: z((r) => r.mean - 2 * r.se), color: '#9d8fe0' },
                   { xs, ys: z((r) => r.mean + 2 * r.se), color: '#9d8fe0' },
                   { xs, ys: z((r) => r.mean), color: C.acc, width: 2.4 },

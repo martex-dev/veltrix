@@ -115,7 +115,7 @@ export default function TapePanel({ p, update }: PanelProps) {
               const at = atCol && !multi ? where(r) : 'unknown';
               const out = at === 'above' || at === 'below';
               const col = at === 'above' ? C.hot.buy : at === 'below' ? C.hot.sell : at === 'mid' ? 'var(--tx2)' : r.side === 'buy' ? 'var(--buy)' : 'var(--sell)';
-              const bg = at === 'above' ? C.hot.buyA(big ? 0.3 : 0.16) : at === 'below' ? C.hot.sellA(big ? 0.34 : 0.18) : big ? (r.side === 'buy' ? 'rgba(60,185,142,0.16)' : 'rgba(224,102,122,0.16)') : undefined;
+              const bg = at === 'above' ? C.hot.buyA(big ? 0.3 : 0.16) : at === 'below' ? C.hot.sellA(big ? 0.34 : 0.18) : big ? (r.side === 'buy' ? 'rgba(69,181,131,0.16)' : 'rgba(224,98,108,0.16)') : undefined;
               return (
                 <tr key={i} style={{ background: bg, fontWeight: big || out ? 600 : 400, boxShadow: out ? `inset 3px 0 ${col}` : undefined }}>
                   <td className="dim">{fmtTime(r.ts, true)}</td>

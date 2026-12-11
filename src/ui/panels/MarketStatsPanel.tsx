@@ -175,7 +175,7 @@ function drawCvd(ctx: CanvasRenderingContext2D, w: number, h: number, s: Ses, t0
   if (ps.length) {
     const lo = Math.min(...ps),
       hi = Math.max(...ps);
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.strokeStyle = 'rgba(221,225,232,0.28)';
     ctx.beginPath();
     let pen = false;
     d.price.forEach((v, i) => {
@@ -196,7 +196,7 @@ function drawCvd(ctx: CanvasRenderingContext2D, w: number, h: number, s: Ses, t0
   lo -= pad;
   hi += pad;
   const Y = (v: number) => ((hi - v) / (hi - lo)) * H;
-  hline(ctx, Y(0), 0, W, 'rgba(255,255,255,0.2)');
+  hline(ctx, Y(0), 0, W, 'rgba(221,225,232,0.2)');
   ctx.font = `10px ${MONO}`;
   ctx.textBaseline = 'middle';
   let lastY = -99;
@@ -245,7 +245,7 @@ function drawSpeed(ctx: CanvasRenderingContext2D, w: number, h: number, s: Ses, 
     ctx.fillStyle = d >= 0 ? C.buyA(0.35 + 0.6 * d) : C.sellA(0.35 - 0.6 * d);
     ctx.fillRect(X(x.t), y, bw, H - y);
     if (tot[i] > top) {
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#dde1e8';
       ctx.fillRect(X(x.t), y, bw, 2);
     }
   });
