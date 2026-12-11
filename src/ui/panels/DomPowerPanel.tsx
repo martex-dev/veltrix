@@ -49,7 +49,7 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
     drawn.current = !!s && s.heat.length >= 2;
     if (!s || s.heat.length < 2) {
       ctx.fillStyle = C.tx3;
-      ctx.font = `12px Inter`;
+      ctx.font = `12px "IBM Plex Sans"`;
       ctx.fillText('Recording order-book history…', 16, 26);
       return;
     }
@@ -168,7 +168,7 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
     const ev = [...stops.map((e) => ({ ...e, k: 'S' })), ...ice.map((e) => ({ ...e, k: 'I' }))].sort((a, b) => a.t - b.t);
     if (!ev.length) {
       ctx.fillStyle = C.tx3;
-      ctx.font = `12px Inter`;
+      ctx.font = `12px "IBM Plex Sans"`;
       ctx.fillText('No stop-run or iceberg events detected yet (heuristics on market-by-price data).', 16, 26);
       return;
     }
@@ -210,8 +210,8 @@ export default function DomPowerPanel({ p, update }: PanelProps) {
             <label title="Half-life in ticks ('market depth' in Bookmap): weight halves every N ticks from the best price">
               half-life <Num value={half} min={1} max={1e6} step={10} w={60} onChange={(v) => (setHalf(v), poke())} />t
             </label>
-            <Check v={money} set={(v) => (setMoney(v), poke())} label="money" title="Compute in money units (size × price)" />
-            <Check v={avg} set={(v) => (setAvg(v), poke())} label="avg/level" title="Average per non-empty price level (divide by the sum of weights)" />
+            <Check v={money} set={(v) => (setMoney(v), poke())} label="Money" title="Compute in money units (size × price)" />
+            <Check v={avg} set={(v) => (setAvg(v), poke())} label="Avg/level" title="Average per non-empty price level (divide by the sum of weights)" />
           </>
         )}
         {mode === 'si' && (

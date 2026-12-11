@@ -40,7 +40,7 @@ export const C = {
 };
 
 export const MONO = '"JetBrains Mono", Consolas, monospace';
-export const SANS = 'Inter, "Segoe UI", sans-serif';
+export const SANS = '"IBM Plex Sans", "Segoe UI", sans-serif';
 
 export const SERIES_COLORS = ['#62b8ab', '#d9ab58', '#9d8fe0', '#7aa7d9', '#d98aae', '#a8c46a', '#d9925c', '#cfd4dc'];
 

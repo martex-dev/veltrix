@@ -106,7 +106,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     }
     if (!s || !s.store.length) {
       ctx.fillStyle = C.tx3;
-      ctx.font = `12px Inter`;
+      ctx.font = `12px "IBM Plex Sans"`;
       ctx.fillText(s?.backfill.state === 'running' ? `Loading trade history… ${s.backfill.count.toLocaleString()}` : 'Waiting for trades…', 16, 26);
       return;
     }
@@ -478,7 +478,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
     ctx.fillText(splitBy === 'volume' ? `one profile per ${fmtSize(splitVol)} ${s.inst.base} traded (Sierra "specified volume") · last one still filling` : `${splitMin}m split profiles · each scaled to its own max · click a period then shift-click another to merge · click a merged (⊕) profile to split it`, 6, h - 7);
     if (splitBy === 'time' && segs[0].from < first) {
       ctx.fillStyle = C.acc2;
-      ctx.fillText(`⚠ first period starts before loaded trades (${new Date(first).toLocaleTimeString()})`, 6, h - 18);
+      ctx.fillText(`Note: first period starts before loaded trades (${new Date(first).toLocaleTimeString()})`, 6, h - 18);
     }
   }
 
@@ -509,7 +509,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
         <Badge kind="calculated" />
         <Seg value={kind} options={['volume', 'bid', 'ask', 'delta', 'tpo']} onChange={(v) => (setKind(v), poke())} labels={{ volume: 'Volume', bid: 'Bid', ask: 'Ask', delta: 'Delta', tpo: 'TPO' }} />
         {kind !== 'tpo' && kind !== 'delta' && period !== 'split' && period !== 'sessions' && <Check v={sdBands} set={setSdBands} label="σ" title="Volume-weighted mean price with ±1σ / ±2σ bands (Sierra VbP)" />}
-        {kind === 'tpo' && period !== 'split' && <Check v={tpoExtras} set={setTpoExtras} label="poor/IB ext" title="Poor high/low (≥ 2 TPOs at the extreme) and initial-balance extensions at 50/100/150/200%" />}
+        {kind === 'tpo' && period !== 'split' && <Check v={tpoExtras} set={setTpoExtras} label="Poor/IB ext" title="Poor high/low (≥ 2 TPOs at the extreme) and initial-balance extensions at 50/100/150/200%" />}
         <select aria-label="What the profile covers" value={period} onChange={(e) => (setPeriod(e.target.value as typeof period), poke())}>
           <option value="hours">Last hours</option>
           <option value="session">UTC day</option>
@@ -579,7 +579,7 @@ export default function ProfilePanel({ p, update }: PanelProps) {
             <Seg value={tpoStyle} options={['auto', 'letters', 'blocks']} labels={{ auto: 'Auto', letters: 'Letters', blocks: 'Blocks' }} onChange={(v) => (setTpoStyle(v), poke())} />
           </>
         )}
-        <Check v={showTable} set={setShowTable} label="table" title="Show the profile as an accessible data table" />
+        <Check v={showTable} set={setShowTable} label="Table" title="Show the profile as an accessible data table" />
         <span className="dim" title="Profiles are computed from trades loaded in this session (live + backfill)">
           {s ? `${s.store.length.toLocaleString()} trades` : ''}
         </span>

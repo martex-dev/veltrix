@@ -210,7 +210,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
     const e = eng.current;
     if (!s || !e || !e.bars.length) {
       ctx.fillStyle = C.tx3;
-      ctx.font = `12px Inter`;
+      ctx.font = `12px "IBM Plex Sans"`;
       ctx.fillText(s?.backfill.state === 'running' ? `Backfilling trades… ${s.backfill.count.toLocaleString()}` : 'Waiting for trades…', 20, 30);
       return;
     }
@@ -338,7 +338,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const x = xOf(0);
       if (x > 120 && x < plotW) {
         vline(ctx, x, 0, plotH, C.grid2, [2, 3]);
-        ctx.font = '10px Inter';
+        ctx.font = '10px "IBM Plex Sans"';
         ctx.fillStyle = C.tx3;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'top';
@@ -969,7 +969,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
       const r = Math.ceil((rowTop - ((mag?.y ?? m.y) / rowH) * g) / g) * g;
       rowLine(r, hudPrice(r, tick), true);
       if (mag) {
-        ctx.font = '600 10px Inter';
+        ctx.font = '600 10px "IBM Plex Sans"';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = C.hot.yellow;
@@ -1161,7 +1161,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
         </select>
         {p.link > 0 && (
           <button className={syncTf ? 'on' : 'ghost'} aria-pressed={syncTf} title="Bar size in step with the other panels of this link group that have this button on, in every window" onClick={() => setSyncTf(!syncTf)}>
-            sync
+            Sync
           </button>
         )}
         <select value={mode} onChange={(e) => setMode(e.target.value as Mode)} title="Numbers inside the bars">
@@ -1263,7 +1263,7 @@ export default function FootprintPanel({ p, update }: PanelProps) {
               </>
             )}
             <Check v={uaLines} set={setUaLines} label="Unfinished auctions" title="Both bid and ask volume at a bar's high or low: marked, and extended until price trades beyond" />
-            {uaLines && <Check v={uaExact} set={setUaExact} label="at the exact tick" title="Off: anywhere in the highest or lowest row" />}
+            {uaLines && <Check v={uaExact} set={setUaExact} label="At the exact tick" title="Off: anywhere in the highest or lowest row" />}
             <Check v={cvdDiv} set={setCvdDiv} label="CVD divergences" title="Price makes a higher swing high with a lower CVD high, or a lower swing low with a higher CVD low" />
             {cvdDiv && (
               <>
