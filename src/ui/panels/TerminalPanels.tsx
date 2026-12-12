@@ -7,6 +7,7 @@ import { C, MONO, clear, xyChart } from '../canvas/draw';
 import { ticker24h, premiumIndex, fundingIntervals, type Liquidation, fundingHistory, openInterestHist, longShortRatio, takerRatio, basisHist, allLiquidations, parseId } from '../../data/binance';
 import { getInstrument, klineSymbol } from '../../data/instruments';
 import { perpComparison } from '../../data/crossex';
+import { allVenueLiquidations, type VenueLiq } from '../../data/liquidations';
 import { fetchNews, FEEDS, type NewsItem } from '../../data/news';
 import { fmtDate, fmtNum, fmtPct, fmtPrice, fmtPx, fmtTime, fmtUsd, fmtSize } from '../../core/format';
 import { Badge, Check, Num, Seg, SymbolPicker, Tools } from '../components/common';
@@ -340,7 +341,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
       )}
       {view === 'xex' && (
         <div className="grow scroll pad">
-          {xex.data?.errors.map((e) => (
+          {xex.data?.errors.filter((e) => !/not listed|no inverse/.test(e)).map((e) => (
             <div key={e} className="note">
               {e}
             </div>
@@ -357,6 +358,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
                 <th>Funding ann.</th>
                 <th>OI</th>
                 <th>OI $</th>
+                <th title="Share of the open interest of all venues listed">OI share</th>
                 <th>Vol 24h</th>
               </tr>
             </thead>
@@ -372,6 +374,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
                   <td>{fmtPct(annualisedFunding(r.funding, r.intervalH), 1)}</td>
                   <td>{fmtSize(r.oi)}</td>
                   <td>{fmtUsd(r.oiUsd, 1)}</td>
+                  <td className="dim">{fmtPct(r.oiUsd / xex.data!.rows.reduce((a, x) => a + (x.oiUsd || 0), 0), 1, false)}</td>
                   <td>{fmtUsd(r.vol24hUsd, 1)}</td>
                 </tr>
               ))}
@@ -379,6 +382,7 @@ export function DerivativesPanel({ p, update }: PanelProps) {
           </table>
           {xex.data && (
             <div className="dim" style={{ marginTop: 6 }}>
+              {(() => { const miss = xex.data.errors.filter((e) => /not listed|no inverse/.test(e)).map((e) => e.split(':')[0]); return miss.length ? `Not listed on ${miss.join(', ')}. ` : ''; })()}
               Aggregate OI {fmtUsd(xex.data.rows.reduce((s, r) => s + r.oiUsd, 0), 2)} · OI-weighted funding {(() => { const f = oiWeightedFunding8h(xex.data.rows); return Number.isFinite(f) ? (f * 100).toFixed(4) + '%' : '—'; })()} per 8h
             </div>
           )}
@@ -389,16 +393,17 @@ export function DerivativesPanel({ p, update }: PanelProps) {
   );
 }
 
-const liqStore: { list: Liquidation[]; v: number; started: boolean } = { list: [], v: 0, started: false };
+const liqStore: { list: (Liquidation & { venue?: string })[]; v: number; started: boolean } = { list: [], v: 0, started: false };
+const LIQ_VENUES = ['Binance', 'OKX', 'Bitfinex'] as const;
 function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpSym: string } & PanelProps) {
   const [only, setOnly] = useSetting(p.settings, update, 'liqOnly', false);
-  // Bybit publishes every liquidation of an instrument; Binance a sample of all instruments
+  // Bybit publishes every liquidation of one instrument; Binance (a sample), OKX and Bitfinex all of theirs
   const bybit = only && symbol.startsWith('BYBIT:');
   const { s } = useSession(bybit ? symbol : null);
   useEffect(() => {
     if (!liqStore.started) {
       liqStore.started = true;
-      allLiquidations((l) => {
+      allVenueLiquidations((l: VenueLiq) => {
         liqStore.list.push(l);
         if (liqStore.list.length > 3000) liqStore.list.splice(0, 1000);
         liqStore.v++;
@@ -407,7 +412,8 @@ function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpS
   }, []);
   useVersion(() => liqStore.v + (s?.liqs.length ?? 0), 500);
   const [min, setMin] = useState(10_000);
-  const src: Liquidation[] = bybit ? (s?.liqs ?? []).map((l) => ({ ...l, symbol: s!.inst.symbol })) : only ? liqStore.list.filter((l) => l.symbol === perpSym) : liqStore.list;
+  const src: (Liquidation & { venue?: string })[] = bybit ? (s?.liqs ?? []).map((l) => ({ ...l, symbol: s!.inst.symbol, venue: 'Bybit' })) : only ? liqStore.list.filter((l) => l.symbol === perpSym) : liqStore.list;
+  const byVenue = (bybit ? ['Bybit'] : LIQ_VENUES).map((v) => ({ v, ...liquidationTotals(src.filter((l) => l.venue === v), Date.now() - 3600_000) }));
   const rows = src.filter((l) => l.price * l.size >= min).slice(-300).reverse();
   const { longs, shorts } = liquidationTotals(src, Date.now() - 3600_000);
   return (
@@ -423,13 +429,21 @@ function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpS
         </span>
       </div>
       <div className="note" style={{ margin: 4 }}>
-        {bybit ? 'Bybit liquidations of this instrument since it was opened.' : 'Binance pushes at most one liquidation per symbol per second — totals are a LOWER BOUND.'}
+        {bybit ? 'Bybit liquidations of this instrument since it was opened.' : 'Binance, OKX and Bitfinex, every contract. Binance pushes at most one liquidation per symbol per second, so totals are a LOWER BOUND. Bybit: tick only and pick a BYBIT: instrument.'}
+        <span className="mono" style={{ marginLeft: 8 }}>
+          {byVenue.map((x) => (
+            <span key={x.v} style={{ marginRight: 12 }}>
+              {x.v.toLowerCase()} <span className="sell-t">{fmtUsd(x.longs, 1)}</span>/<span className="buy-t">{fmtUsd(x.shorts, 1)}</span>
+            </span>
+          ))}
+        </span>
       </div>
       <div className="grow scroll">
         <table className="t">
           <thead>
             <tr>
               <th>Time</th>
+              <th>Venue</th>
               <th>Symbol</th>
               <th>Liquidated</th>
               <th>Price</th>
@@ -441,6 +455,7 @@ function LiquidationFeed({ symbol, perpSym, p, update }: { symbol: string; perpS
             {rows.map((l, i) => (
               <tr key={i}>
                 <td className="dim">{fmtTime(l.ts)}</td>
+                <td className="dim">{l.venue?.toLowerCase() ?? ''}</td>
                 <td style={{ color: 'var(--tx)' }}>{l.symbol}</td>
                 <td className={l.side === 'sell' ? 'sell-t' : 'buy-t'}>{l.side === 'sell' ? 'LONG' : 'SHORT'}</td>
                 <td>{l.price}</td>

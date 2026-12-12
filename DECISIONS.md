@@ -202,6 +202,17 @@ Browsers keep stored data per address, port included. The app used any free port
 ## D67 — Updates install on closing, never by themselves (session 21)
 A newer release is downloaded in the background. A trading screen must not disappear, so it is installed when the app is closed, or at once if the user clicks the notice in the status bar. The installer is per user, so no administrator prompt appears.
 
+## D70 — Combine free data across venues instead of trusting one (session 24)
+The user asked for more free data, combined smartly. One exchange is one view of the market; the same asset on eleven venues says where price is formed, who pays a premium, and whether spot or perpetuals are pushing.
+- **Six more venues, chosen for what they add.** Kraken, Bitstamp and Bitfinex are the large USD spot books (the reference for index prices); Upbit is the Korean market and its premium; Hyperliquid is the largest on-chain perpetual book; Bitget the fourth USDT perpetual by open interest. Each runs through the same feed interface, so every order-flow panel works on them.
+- **Books are checked, not trusted.** Kraken's CRC32 checksum is verified on every update and a mismatch resubscribes and marks a gap; Bitget's sequence chain does the same. Bitstamp and Upbit send whole top-N books, which are diffed locally so vanished levels are removed.
+- **Hyperliquid in two layers.** Its fast book (about twice a second) has five levels; the full 20-level book only comes every 10-15 s. The two are merged: the inner levels from the fast push, the outer from the slower one. The limitation is listed.
+- **The composite is spot only.** Perpetual volume is several times spot volume, so a volume-weighted median over all venues was a perpetual price and made every spot venue look a few basis points rich. Exchanges build perpetual index prices from spot books; Venue Lens does the same, so a perpetual's premium reads as its basis. Upbit is left out of the composite so the Korea premium shows as a premium.
+- **USD is USD.** USDT legs are converted at the live Coinbase USDT-USD mid, KRW at the ECB daily fix (frankfurter.dev), carried over weekends, and the Korea premium is also shown against Upbit's own KRW-USDT, which removes the FX question.
+- **Lead/lag is a statistic, said as one.** Cross-correlation of 200 ms mid returns with the average of the other venues, over ±2 s. Without 20 price changes in the window it says so; when every venue moves within the same 200 ms it says that instead of naming a leader.
+- **A relay for the few sources without CORS**, with an allow-list of hosts and paths (see DATA_SOURCES). No keys, no sign-ins, GET only.
+- **Macro from an unofficial endpoint, labelled.** There is no free, keyed-free, CORS-friendly source of index and futures closes. Yahoo's chart endpoint works through the relay; CTX says it is unofficial and lists its errors instead of guessing when it fails.
+
 ## D69 — The data palette: quiet by default, bright only where it matters (session 23)
 D68 calmed the chrome; this calms the data, with the user's permission to change colours, layouts, charts, the heatmap and the footprint.
 - **Heatmap ramp (ember, the default).** The lower third of the scale stays within a few steps of the background and the middle is a muted slate; amber and cream are kept for the top eighth. Before, ordinary resting size drew the whole book as blue stripes and the walls had to compete with it. Other palettes are unchanged.

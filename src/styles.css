@@ -1202,3 +1202,14 @@ dialog.ask .row {
 .ladder-trade input[type='checkbox'] { height: 14px; padding: 0; }
 .popout-conn { display: flex; align-items: center; gap: 6px; }
 .popout-conn .linkdot { width: 12px; height: 12px; flex: 0 0 12px; padding: 0; border: none; box-shadow: none; }
+
+/* venue colour dot in tables that compare venues (XVEN) */
+.vdot { display: inline-block; width: 6px; height: 6px; border-radius: 3px; margin-right: 8px; vertical-align: 1px; }
+
+/* CTX market context: figures in a grid, label above, comparison below */
+.ctx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.ctx-stat { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); min-width: 0; }
+.ctx-label { font-size: 11px; color: var(--tx3); }
+.ctx-value { font: 500 15px var(--mono); color: var(--tx); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ctx-sub { font-size: 11px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }

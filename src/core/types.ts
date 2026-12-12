@@ -81,7 +81,7 @@ export interface Provenance {
   instrument: string;
   dataType: string;
   kind: DataKind;
-  tsPrecision: 'ns' | 'us' | 'ms' | 's' | 'min';
+  tsPrecision: 'ns' | 'us' | 'ms' | 's' | 'min' | 'day';
   updateFrequency: string;
   coverage: string;
   limitations: string[];

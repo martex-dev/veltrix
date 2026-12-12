@@ -1,0 +1,8 @@
+{
+  "bitfinex": "https://api-pub.bitfinex.com/v2/",
+  "bitstamp": "https://www.bitstamp.net/api/v2/",
+  "yahoo": "https://query1.finance.yahoo.com/v8/finance/chart/",
+  "treasury": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/",
+  "okxstat": "https://www.okx.com/api/v5/rubik/stat/",
+  "blockchain": "https://api.blockchain.info/charts/"
+}

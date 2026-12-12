@@ -3,6 +3,8 @@ import { getJSON } from './ws';
 import { provenance } from './provenance';
 import { deribitFutures } from './deribit';
 import { annualBasis } from '../engines/seasonality';
+import { hyperliquidContexts } from './crossex';
+import { fiatRates } from './fx';
 
 export interface VenueVolume {
   exchange: string;
@@ -17,7 +19,7 @@ const KRAKEN: Record<string, string> = { BTC: 'XBT', DOGE: 'XDG' };
 /** 24 h volume of one asset on each exchange (EMI). An exchange that does not list it is left out. */
 export async function exchangeVolumes(base: string): Promise<{ rows: VenueVolume[]; missing: string[] }> {
   const key = `EMI:${base}`;
-  provenance.register({ key, source: 'REST 24h tickers', exchange: 'multi', instrument: base, dataType: '24 h volume by exchange', kind: 'delayed', tsPrecision: 'ms', updateFrequency: 'polled 30 s', coverage: 'rolling 24 h', limitations: ['as reported by each exchange; not audited for wash trading', 'USDT counted as USD'] });
+  provenance.register({ key, source: 'REST 24h tickers', exchange: 'multi', instrument: base, dataType: '24 h volume by exchange', kind: 'delayed', tsPrecision: 'ms', updateFrequency: 'polled 30 s', coverage: 'rolling 24 h', limitations: ['as reported by each exchange; not audited for wash trading', 'USDT counted as USD', 'Upbit converted from KRW at the ECB daily USD-KRW fix'] });
   const s = `${base}USDT`;
   const q: [string, string, 'spot' | 'perp', () => Promise<[number, number]>][] = [
     ['Binance', s, 'perp', async () => { const j = await getJSON(`https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${s}`); return [+j.lastPrice, +j.quoteVolume]; }],
@@ -29,6 +31,12 @@ export async function exchangeVolumes(base: string): Promise<{ rows: VenueVolume
     ['Coinbase', `${base}-USD`, 'spot', async () => { const j = await getJSON(`https://api.exchange.coinbase.com/products/${base}-USD/stats`); return [+j.last, +j.volume * +j.last]; }],
     ['Kraken', `${base}/USD`, 'spot', async () => { const j = await getJSON(`https://api.kraken.com/0/public/Ticker?pair=${KRAKEN[base] ?? base}USD`); const r: any = Object.values(j.result)[0]; return [+r.c[0], +r.v[1] * +r.p[1]]; }],
     ['Deribit', `${base}-PERPETUAL`, 'perp', async () => { const r = (await deribitFutures(base)).find((x: any) => x.expiry === Infinity); return [r.mark, r.volumeUsd]; }],
+    ['Bitget', s, 'perp', async () => { const r = (await getJSON(`https://api.bitget.com/api/v2/mix/market/ticker?symbol=${s}&productType=USDT-FUTURES`)).data[0]; return [+r.lastPr, +r.usdtVolume]; }],
+    ['Gate', `${base}_USDT`, 'perp', async () => { const r = (await getJSON(`https://api.gateio.ws/api/v4/futures/usdt/tickers?contract=${base}_USDT`))[0]; return [+r.last, +r.volume_24h_quote]; }],
+    ['Hyperliquid', base, 'perp', async () => { const [m, c] = await hyperliquidContexts(); const i = m.universe.findIndex((u: any) => u.name === base); if (i < 0) throw new Error('not listed'); return [+c[i].markPx, +c[i].dayNtlVlm]; }],
+    ['Bitstamp', `${base}/USD`, 'spot', async () => { const j = await getJSON(`/proxy/data/bitstamp/ticker/${base.toLowerCase()}usd/`); return [+j.last, +j.volume * +j.last]; }],
+    ['Bitfinex', `${base}/USD`, 'spot', async () => { const t = await getJSON<number[]>(`/proxy/data/bitfinex/ticker/t${base}USD`); return [t[6], t[7] * t[6]]; }],
+    ['Upbit', `KRW-${base}`, 'spot', async () => { const [[r], fx] = await Promise.all([getJSON(`https://api.upbit.com/v1/ticker?markets=KRW-${base}`), fiatRates()]); return [r.trade_price / fx.rates.KRW, r.acc_trade_price_24h / fx.rates.KRW]; }],
   ];
   const res = await Promise.allSettled(q.map((x) => x[3]()));
   const rows: VenueVolume[] = [],

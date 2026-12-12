@@ -6,7 +6,7 @@ import { C, clear, xyChart } from '../canvas/draw';
 import { getTickers, rows } from './TerminalPanels';
 import { INTERVALS, klinesHistory, knownInstruments, loadInstruments } from '../../data/binance';
 import { klineSymbol } from '../../data/instruments';
-import { perpComparison } from '../../data/crossex';
+import { perpComparison, PERP_VENUES } from '../../data/crossex';
 import { ecoCalendar, exchangeVolumes, futuresCurve } from '../../data/markets';
 import { ecoAlertCfg, setEcoAlertCfg, type EcoAlertCfg } from '../../alerts/eco';
 import { optionChain } from '../../data/deribit';
@@ -282,7 +282,7 @@ export function SeasonalityPanel({ p, update }: PanelProps) {
 
 // ───────── BTMM ─────────
 const FUND_BASES = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE'];
-const FUND_EX = ['Binance', 'Bybit', 'OKX'];
+const FUND_EX = PERP_VENUES.map(([name]) => name);
 export function RatesPanel({ p, update }: PanelProps) {
   const [cur, setCur] = useSetting<'BTC' | 'ETH'>(p.settings, update, 'cur', 'BTC');
   const curve = useAsync(async () => ({ cur, c: await futuresCurve(cur) }), [cur], 30_000);

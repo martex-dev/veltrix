@@ -108,7 +108,7 @@ export function preset(name: string): Workspace {
       root = split('row', [0.6, 0.4], tabs(mk('bt'), mk('quant'), mk('study')), split('col', [0.5, 0.5], tabs(mk('chart', 1, { interval: '1d' })), tabs(mk('corr', 0))));
       break;
     case 'Terminal':
-      root = split('row', [0.34, 0.66], split('col', [0.55, 0.45], tabs(mk('wei', 0)), tabs(mk('news', 0))), split('col', [0.55, 0.45], tabs(mk('chart', 1, { interval: '1h' })), split('row', [0.5, 0.5], tabs(mk('deriv', 1)), tabs(mk('scrn', 0)))));
+      root = split('row', [0.34, 0.66], split('col', [0.55, 0.45], tabs(mk('wei', 0), mk('ctx', 0)), tabs(mk('news', 0))), split('col', [0.55, 0.45], tabs(mk('chart', 1, { interval: '1h' })), split('row', [0.5, 0.5], tabs(mk('deriv', 1), mk('xven', 1)), tabs(mk('scrn', 0)))));
       break;
     case 'Multibook':
       // cross-venue aggregate on BTC (group 0 panels pinned to AGG:BTC) next to the individual venues

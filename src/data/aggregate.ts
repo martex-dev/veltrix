@@ -166,11 +166,13 @@ export class AggregateFeed implements MarketFeed {
     const ids = (this.spot ? spotAggComponents : aggComponents)(this.inst.symbol);
     const got = await Promise.allSettled(ids.map((id) => this.acquire(id)));
     if (this.stopped) {
-      got.forEach((g, i) => g.status === 'fulfilled' && this.release(ids[i]));
+      got.forEach((g, i) => g.status === 'fulfilled' && g.value && this.release(ids[i]));
       return;
     }
-    got.forEach((g) => g.status === 'fulfilled' && this.comps.push(g.value));
-    const missing = ids.filter((_, i) => got[i].status !== 'fulfilled');
+    // a venue that does not list the asset (or answers with nothing) is left out, the others still make the book
+    const ok = (g: PromiseSettledResult<MarketSession>) => g.status === 'fulfilled' && !!g.value;
+    got.forEach((g) => ok(g) && this.comps.push((g as PromiseFulfilledResult<MarketSession>).value));
+    const missing = ids.filter((_, i) => !ok(got[i]));
     if (missing.length) provenance.register({ ...provenance.get(this.keys.depth)!, limitations: [...provenance.get(this.keys.depth)!.limitations, `unavailable venues: ${missing.join(', ')}`] });
     for (const s of this.comps) {
       this.venueB.set(s.id, new Map());

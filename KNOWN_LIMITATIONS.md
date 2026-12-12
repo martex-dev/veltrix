@@ -14,6 +14,11 @@ Honest list. Each item names the cause and whether it is a data limitation (cann
 | Dealer positioning unpublished | GEX/DEX/vanna/charm are assumption-dependent estimates. | Permanent |
 | Free economic calendar has no results | `ECO` shows this week's schedule with forecast and previous values, not the published figure; it needs the local proxy. | Permanent for free data |
 | RSS headlines only | News shows titles/summaries + links; requires the local proxy. | — |
+| Hyperliquid book: 5 levels fast, 20 levels every 10-15 s; no trade history API | Levels 6-20 can be up to 15 s old; footprint and tape start when the panel opens. | Permanent for free data |
+| Bitstamp 100 levels, Upbit 15 levels per push | Depth beyond that is not visible on those venues. | Permanent |
+| Relay sources (Bitfinex REST, Bitstamp history, Yahoo, US Treasury) | Need the desktop app or dev server; a plain browser shows them unavailable. Yahoo's chart endpoint is unofficial and may stop. | By design |
+| KRW converted at the ECB daily fix | The Korea premium against the fix moves with the won during the day; the premium against Upbit KRW-USDT is shown beside it. | Permanent for free data |
+| Lead/lag needs movement | With fewer than 20 price changes in the window, or when all venues move within 200 ms, no leader is named. | By design |
 | Exchange timestamps are ms | No microsecond ordering between trade and depth streams. | Permanent |
 
 ## Engineering gaps

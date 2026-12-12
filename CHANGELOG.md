@@ -4,6 +4,15 @@ What changed in each version of Veltrix, newest first. Installers start with ver
 
 The work was published in December 2026 with its history split into small steps. Dates are those on which the work was saved.
 
+## 1.3.0 (2026-12-12): More free data, combined
+
+- Six more live venues with full order books and trades: Kraken (checksum-verified), Bitstamp, Bitfinex, Upbit, Hyperliquid and Bitget. Every order-flow panel works on them
+- Venue Lens (XVEN): one asset on eleven venues in USD — premium against a spot composite, spread, depth within 0.5 %, taker flow and delta, spot against perpetual delta, perpetual basis, Coinbase and Korea premiums, and which venue moves first. Premium history tab
+- Market Context (CTX): Fear & Greed, crypto market cap and dominance, stablecoin supply, Bitcoin fees and hashrate, S&P 500, Nasdaq 100, dollar index, gold, 10-year yield, VIX and IBIT with their correlation to BTC, and the US Treasury curve
+- Funding, open interest and basis on nine venues; liquidations from Binance, OKX and Bitfinex in one feed; exchange volumes from twelve venues
+- Spot Multibook now sums five USD books; Bitget joins the perpetual Multibook
+- A local relay in the app reads the few public sources that browsers may not read directly (allow-listed hosts only)
+
 ## 1.2.0 (2026-12-11): Calmer charts, heatmap and footprint
 
 - Heatmap: ordinary resting liquidity now sinks into the background in dark slate, so only the largest sizes light up in amber and cream

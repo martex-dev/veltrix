@@ -24,6 +24,7 @@ import { VwapCalc } from '../engines/profile';
 import { QuoteHistory } from '../engines/quotes';
 import './binance';
 import './venues';
+import './venues2';
 import { setAggregateDeps } from './aggregate';
 import { getInstrument } from './instruments';
 import { createFeed, type MarketFeed, type MboSnapshot } from './feeds';

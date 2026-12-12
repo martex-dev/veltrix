@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DataKind } from '../../core/types';
 import { KIND_LABEL } from '../../data/provenance';
-import { loadVenue, VENUE_LABEL, VENUE_SHORT, venueOf, type Venue } from '../../data/instruments';
+import { loadVenue, VENUE_LABEL, VENUE_SHORT, VENUES, venueOf, type Venue } from '../../data/instruments';
 import type { Instrument } from '../../core/types';
 import { create } from 'zustand';
 import { X, Ellipsis } from 'lucide-react';
@@ -171,7 +171,7 @@ export function SetGroup({ title, children }: { title: string; children: React.R
 }
 
 let instPromise: Promise<Instrument[]> | null = null;
-const VENUES: Venue[] = ['AGG', 'AGGS', 'BINANCEF', 'BINANCE', 'BYBIT', 'OKX', 'COINBASE'];
+
 /** all instruments across venues (failures of one venue do not block the others) */
 export function allInstruments() {
   if (!instPromise)

@@ -1,6 +1,6 @@
 # Competitive Feature Matrix
 
-_Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
+_Generated 2026-12-12 from `src/registry/features.ts`._ ● = capability documented for that platform (see the per-platform research dossiers). Status is Veltrix's implementation state.
 
 | Feature | Bookmap | Sierra Chart | Jigsaw | MotiveWave | DeepCharts | Bloomberg | Veltrix status | Description / requirements | Data | Dependencies & limitations |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|---|---|---|
@@ -270,16 +270,24 @@ _Generated 2026-12-08 from `src/registry/features.ts`._ ● = capability documen
 | Trades above the ask or below the bid |  | ● | ● |  |  |  | Verified | Coloured by where they traded against the quote; filter for outside only. | trades + best quotes |  |
 | Candles over the heatmap | ● | ● |  |  |  |  | Verified |  | trades + L2 |  |
 | Windows installer with desktop icon and automatic updates | ● | ● | ● | ● |  |  | Verified | Updates are downloaded in the background and installed when the app closes. | — | Windows only; not code-signed. |
+| Six more live venues: Kraken, Bitstamp, Bitfinex, Upbit spot; Hyperliquid, Bitget perpetuals | ● |  |  |  |  |  | Verified | Full order books and trades on every order-flow panel. Kraken books are checked against the exchange CRC32 checksum, Bitget against its sequence chain; Bitfinex and Hyperliquid carry order counts per level. | L2 + trades | Bitstamp 100, Upbit 15, Hyperliquid 20 levels (levels 6-20 refreshed every 10-15 s); Hyperliquid has no trade backfill. |
+| Spot Multibook over five USD books, Multibook with Bitget | ● |  |  |  |  |  | Verified | Binance (USDT converted to USD), Coinbase, Kraken, Bitstamp, Bitfinex summed into one spot book; Bitget joins the USDT perpetual Multibook. | calculated |  |
+| Venue Lens: one asset on eleven venues in USD (XVEN) | ● |  |  |  |  | ● | Verified | Premium of each venue against the spot composite, spread, depth within 0.5 %, taker flow and delta, spot against perpetual delta, perpetual basis, Coinbase and Korea premiums, and which venue moves first (lead/lag by cross-correlation). | calculated from live books and trades | Counts from when the panel opens; Upbit converted at the ECB daily USD-KRW fix. |
+| Coinbase and Korea premium history |  |  |  |  |  | ● | Verified | Hourly Coinbase premium (USDT converted), Korea premium against the ECB fix and against Upbit KRW-USDT, and the USDT premium in Korea. | Coinbase, Binance, Upbit candles + ECB |  |
+| Funding, open interest and basis on nine venues |  |  |  |  |  | ● | Verified | Binance, Bybit, OKX, Bitget, Gate, Hyperliquid, dYdX, Deribit, Bitfinex: annualised funding, OI share, OI-weighted funding. | REST |  |
+| Liquidations from Binance, OKX and Bitfinex in one feed | ● |  |  |  |  |  | Verified | Every contract on the three venues, with longs and shorts liquidated per venue. | WebSocket | Binance samples one per symbol per second (a lower bound); Bybit per instrument only. |
+| Market Context (CTX): sentiment, stablecoins, Bitcoin network, macro |  |  |  |  |  | ● | Verified | Fear & Greed, market cap and dominance, stablecoin supply against a week and a month ago, fees and hashrate, S&P 500, Nasdaq 100, dollar index, gold, 10-year yield, VIX and IBIT with 30- and 90-day correlation to BTC, US Treasury curve against a month and a year ago. | alternative.me, CoinGecko, DefiLlama, mempool.space, Yahoo (unofficial), US Treasury | Macro quotes come from an unofficial endpoint and may stop; daily closes only. |
+| Local data relay for public sources without CORS |  |  |  |  |  |  | Tested | Only the listed hosts and paths, GET only, no path traversal; the same code in the dev server and the desktop app. | — |  |
 
 ## Coverage by reference platform (features tracked in the registry)
 
 | Platform | Tracked | Implemented+ | Blocked |
 |---|---|---|---|
-| Bookmap | 79 | 78 | 0 |
+| Bookmap | 83 | 82 | 0 |
 | Sierra Chart | 91 | 90 | 0 |
 | Jigsaw | 46 | 45 | 0 |
 | MotiveWave | 107 | 106 | 0 |
 | DeepCharts | 77 | 75 | 1 |
-| Bloomberg | 54 | 52 | 2 |
+| Bloomberg | 58 | 56 | 2 |
 
 _The registry tracks the capabilities identified so far; see RESEARCH_GAPS.md for areas not yet researched._

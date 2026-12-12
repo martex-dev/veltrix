@@ -2,7 +2,8 @@
  * VELTRIX desktop shell (Electron main process).
  *
  * - Serves the production build (dist/) from a local HTTP server bound to 127.0.0.1, together with
- *   the allow-listed RSS proxy (/proxy/news/<id>) — the same contract as the Vite dev server.
+ *   the allow-listed RSS proxy (/proxy/news/<id>) and market-data relay (/proxy/data/<id>/…, see
+ *   dataProxy.cjs) — the same contract as the Vite dev server.
  *   The port is always the same: layouts, the simulated account and recordings belong to the
  *   page's origin, and the port is part of it.
  * - Pop-out panels (window.open to the same origin) open as native windows,
@@ -21,6 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const updater = require('./updater.cjs');
 const windowState = require('./windowState.cjs');
+const dataProxy = require('./dataProxy.cjs');
 
 const FEEDS = require('../config/news-feeds.json');
 const DIST = path.join(__dirname, '..', 'dist');
@@ -32,6 +34,11 @@ async function serve(req, res) {
   // a web page that points its own name at 127.0.0.1 gets nothing
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return void res.writeHead(403).end();
   const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname.startsWith('/proxy/data/')) {
+    const target = req.method === 'GET' ? dataProxy.proxyTarget(url.pathname, url.search) : null;
+    if (!target) return void res.writeHead(404).end('not an allowed data source');
+    return dataProxy.relay(target, res);
+  }
   if (url.pathname.startsWith('/proxy/news/')) {
     const id = url.pathname.slice('/proxy/news/'.length);
     if (!Object.hasOwn(FEEDS, id)) return void res.writeHead(404).end('unknown feed');

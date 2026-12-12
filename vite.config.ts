@@ -7,10 +7,18 @@ import react from '@vitejs/plugin-react';
  * server-side (dev/preview server; the Electron shell will do the same in main).
  */
 import FEEDS from './config/news-feeds.json';
+import { createRequire } from 'node:module';
+const { proxyTarget, relay } = createRequire(import.meta.url)('./electron/dataProxy.cjs');
 export const NEWS_FEEDS: Record<string, string> = FEEDS;
 
 function newsProxy(): Plugin {
   const handler = async (req: any, res: any, next: any) => {
+    if (req.url?.startsWith('/proxy/data/')) {
+      const u = new URL(req.url, 'http://localhost');
+      const target = req.method === 'GET' ? proxyTarget(u.pathname, u.search) : null;
+      if (!target) { res.statusCode = 404; res.end('not an allowed data source'); return; }
+      return relay(target, res);
+    }
     if (!req.url?.startsWith('/proxy/news/')) return next();
     const id = req.url.slice('/proxy/news/'.length).split('?')[0];
     const target = NEWS_FEEDS[id];

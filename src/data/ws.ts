@@ -16,6 +16,8 @@ export interface WsOptions {
   name?: string;
 }
 
+const utf8 = new TextDecoder();
+
 /** a connection must hold this long before the back-off starts again from the bottom */
 const STABLE_MS = 10_000;
 /** give up on a handshake after this long (browsers wait minutes) */
@@ -59,6 +61,7 @@ export class ReconnectingWS {
       this.schedule();
       return;
     }
+    ws.binaryType = 'arraybuffer'; // venues that push binary frames (Upbit) are decoded as UTF-8 text
     this.ws = ws;
     this.openedAt = 0;
     // every handler ignores a socket that is no longer the current one
@@ -80,7 +83,7 @@ export class ReconnectingWS {
       const now = Date.now();
       this.lastMsg = now;
       this.messages++;
-      const d = typeof ev.data === 'string' ? ev.data : '';
+      const d = typeof ev.data === 'string' ? ev.data : ev.data instanceof ArrayBuffer ? utf8.decode(ev.data) : '';
       this.bytes += d.length;
       let j: any;
       try {
@@ -152,6 +155,17 @@ export class ReconnectingWS {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj));
   }
 
+  /** plain text frame (venues whose keep-alive is the bare word ping) */
+  sendRaw(text: string) {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(text);
+  }
+
+  /** drop the connection and open a new one at once (venues that ask clients to reconnect) */
+  reconnect() {
+    this.close();
+    this.open();
+  }
+
   close() {
     this.reconnectTimer?.();
     this.connectTimer?.();
@@ -182,11 +196,34 @@ export function coolMs(status: number, retryAfter: string | null): number {
  * fetch JSON with timeout, retries with back-off, and 429/418 handling: after a "too many requests"
  * EVERY request to that host waits, instead of each one retrying on its own and extending the block.
  */
-export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; retries?: number; signal?: AbortSignal } = {}): Promise<T> {
+export async function getJSON<T = any>(url: string, opts: FetchOpts = {}): Promise<T> {
+  return fetchWithRetry(url, opts, (r) => r.json() as Promise<T>);
+}
+
+/** the same as getJSON, for CSV and other text bodies */
+export async function getText(url: string, opts: FetchOpts = {}): Promise<string> {
+  return fetchWithRetry(url, opts, (r) => r.text());
+}
+
+export interface FetchOpts {
+  timeoutMs?: number;
+  retries?: number;
+  signal?: AbortSignal;
+  /** sent as a JSON POST body (Hyperliquid's info endpoint takes only POST) */
+  body?: unknown;
+}
+
+/** host of an absolute URL, or of a relative one against the page (the local data relay) */
+function hostOf(url: string) {
+  const base = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+  return new URL(url, base).host;
+}
+
+async function fetchWithRetry<T>(url: string, opts: FetchOpts, read: (r: Response) => Promise<T>): Promise<T> {
   const retries = opts.retries ?? 2;
   let lastErr: any;
   for (let a = 0; a <= retries; a++) {
-    const host = new URL(url).host;
+    const host = hostOf(url);
     const wait = (cooldown.get(host) ?? 0) - Date.now();
     if (wait > MAX_WAIT) throw new Error(`rate limited by ${host} for another ${Math.ceil(wait / 1000)} s`);
     if (wait > 0) await sleep(wait + Math.random() * 1000);
@@ -196,14 +233,14 @@ export async function getJSON<T = any>(url: string, opts: { timeoutMs?: number; 
     const onAbort = () => ctl.abort();
     opts.signal?.addEventListener('abort', onAbort);
     try {
-      const r = await fetch(url, { signal: ctl.signal });
+      const r = await fetch(url, opts.body === undefined ? { signal: ctl.signal } : { signal: ctl.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts.body) });
       if (r.status === 429 || r.status === 418) {
         cooldown.set(host, Date.now() + coolMs(r.status, r.headers.get('retry-after')));
         lastErr = new Error(`rate limited by ${host} (${r.status})`);
         continue;
       }
       if (!r.ok) throw new Error(`${r.status} ${r.statusText} — ${url}`);
-      return (await r.json()) as T;
+      return await read(r);
     } catch (e) {
       lastErr = e;
       if (opts.signal?.aborted) throw e;

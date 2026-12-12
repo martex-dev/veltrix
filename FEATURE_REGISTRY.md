@@ -1,17 +1,17 @@
 # Feature Registry
 
-_Generated 2026-12-08 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
+_Generated 2026-12-12 from `src/registry/features.ts` — do not edit by hand; run `npm run registry`._
 
 Status semantics: **Verified** = exercised in the running app against live exchange data and covered by tests where applicable · **Tested** = engine covered by automated tests and wired into the UI · **Implemented** = works in the UI without a dedicated automated test · **Planned/Researched** = not built · **Blocked** = requires data that is not freely available.
 
 | Status | Count |
 |---|---|
-| Verified | 164 |
-| Tested | 97 |
+| Verified | 171 |
+| Tested | 98 |
 | Implemented | 2 |
 | Researched | 1 |
 | Blocked by external limitation | 2 |
-| **Total** | **266** |
+| **Total** | **274** |
 
 ## Heatmap
 
@@ -143,6 +143,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F239 | Speed gauges | Verified | GAUGE | live | M | gauge.test.ts | Full scale is the 99th percentile of the last minutes. |
 | F240 | Market statistics by trade size | Verified | MSTAT | trades | M | marketStats.test.ts |  |
 | F263 | CVD divergences with alerts | Verified | FP › CVD · GP › patterns · ALRT | trades | M | session20.test.ts | Confirmed a few bars after the swing, never earlier. |
+| F269 | Venue Lens: one asset on eleven venues in USD (XVEN) | Verified | XVEN | calculated from live books and trades | L | session24.test.ts | Counts from when the panel opens; Upbit converted at the ECB daily USD-KRW fix. |
+| F270 | Coinbase and Korea premium history | Verified | XVEN › Premium history | Coinbase, Binance, Upbit candles + ECB | M | session24.test.ts |  |
 
 ## Profiles
 
@@ -221,6 +223,8 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F084 | Liquidations (per symbol & market-wide) | Tested | DERIV › Liquidations | Binance WS | S | session17.test.ts › liquidations | Exchange samples 1/s/symbol — lower bound. |
 | F085 | Cross-exchange funding / OI / basis (Binance, Bybit, OKX) | Tested | DERIV › Cross-exchange · FUND | multi REST | M | derivStats.test.ts › funding normalisation |  |
 | F086 | Mark/index/funding live | Verified | DES · session | Binance WS | S |  |  |
+| F271 | Funding, open interest and basis on nine venues | Verified | DERIV › Cross-exchange · BTMM | REST | M | scripts/xex-live.ts |  |
+| F272 | Liquidations from Binance, OKX and Bitfinex in one feed | Verified | DERIV › Liquidations | WebSocket | M | session24.test.ts | Binance samples one per symbol per second (a lower bound); Bybit per instrument only. |
 
 ## Quant
 
@@ -318,6 +322,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F230 | Save any panel as a picture or table (GRAB) | Verified | panel menu › Save image / Save tables | — | S | markets.test.ts |  |
 | F231 | Spreadsheet with live market formulas | Verified | SHEET · quant/sheet.ts | live + REST | L | sheet.test.ts | One sheet of 200 × 26 cells per panel; 24-hour figures are polled every 15 s, bars every minute. |
 | F238 | Alerts that place simulated orders, speak, and keep hours | Verified | ALRT | live | M | alertsWiring.test.ts |  |
+| F273 | Market Context (CTX): sentiment, stablecoins, Bitcoin network, macro | Verified | CTX | alternative.me, CoinGecko, DefiLlama, mempool.space, Yahoo (unofficial), US Treasury | L | session24.test.ts | Macro quotes come from an unofficial endpoint and may stop; daily closes only. |
 
 ## Workspace
 
@@ -358,4 +363,7 @@ Status semantics: **Verified** = exercised in the running app against live excha
 | F212 | Render cost per panel (Sierra-style performance statistics) | Verified | DIAG › Render cost · scripts/render-cost.mjs | calculated | S | renderCost.test.ts |  |
 | F213 | Keeps working while covered or minimised | Verified | core/clock.ts · electron/main.cjs · scripts/background.mjs | — | M | clock.test.ts |  |
 | F214 | Exchange request limits handled | Tested | data/ws.ts getJSON · data/binance.ts backfillTrades | — | S | rateLimit.test.ts |  |
+| F267 | Six more live venues: Kraken, Bitstamp, Bitfinex, Upbit spot; Hyperliquid, Bitget perpetuals | Verified | data/venues2.ts (KRAKEN:, BITSTAMP:, BITFINEX:, UPBIT:, HYPER:, BITGET:) | L2 + trades | L | session24.test.ts · scripts/venues-live.ts | Bitstamp 100, Upbit 15, Hyperliquid 20 levels (levels 6-20 refreshed every 10-15 s); Hyperliquid has no trade backfill. |
+| F268 | Spot Multibook over five USD books, Multibook with Bitget | Verified | AGGS: · AGG: | calculated | M | session24.test.ts |  |
+| F274 | Local data relay for public sources without CORS | Tested | electron/dataProxy.cjs · config/data-proxy.json | — | S | session24.test.ts |  |
 

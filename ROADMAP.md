@@ -123,6 +123,14 @@ Ordered by dependency and value. Order flow, options and quant stay first-class.
 ## Done in session 23
 - ✅ Data palette (D69): calmer heatmap ramp, toned anomaly colours, balanced buy/sell pair, chart legend plates, footprint zones as bands, Flow Desk proportions. Released as 1.2.0.
 
+## Done in session 24
+- Six more live venues with full books and trades: Kraken, Bitstamp, Bitfinex, Upbit, Hyperliquid, Bitget (D70).
+- Spot Multibook over five USD books; Bitget joins the perpetual Multibook.
+- Venue Lens (XVEN): one asset on eleven venues in USD, premiums, depth, taker flow, spot against perpetual delta, lead/lag; Coinbase and Korea premium history.
+- Funding, OI and basis on nine venues; liquidations from Binance, OKX and Bitfinex in one feed; EMI with twelve venues.
+- Market Context (CTX): Fear & Greed, market cap and dominance, stablecoin supply, Bitcoin network, macro with correlation to BTC, US Treasury curve.
+- Local data relay for public sources without CORS.
+
 ## Next
 No feature from the dossiers that free data allows is knowingly missing. What would add value now:
 1. Use in daily work: corrections to defaults and layouts.

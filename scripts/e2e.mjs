@@ -222,6 +222,23 @@ try {
     return `${got.join(', ')}, unknown 404`;
   });
 
+  await test('data relay reaches the listed public sources and refuses others', async () => {
+    const probe = (u) => main.eval(`fetch(${JSON.stringify(u)}).then(async (r) => r.status + ' ' + (await r.text()).length)`);
+    const got = {
+      bitfinex: await probe('/proxy/data/bitfinex/ticker/tBTCUSD'),
+      bitstamp: await probe('/proxy/data/bitstamp/trading-pairs-info/'),
+      yahoo: await probe('/proxy/data/yahoo/%5EGSPC?range=5d&interval=1d'),
+      treasury: await probe(`/proxy/data/treasury/${new Date().getUTCFullYear()}/all?type=daily_treasury_yield_curve&field_tdr_date_value=${new Date().getUTCFullYear()}&page&_format=csv`),
+    };
+    const unknown = await probe('/proxy/data/evil/x');
+    const traversal = await probe('/proxy/data/yahoo/..%2F..%2Fx');
+    const ok = Object.values(got).filter((s) => s.startsWith('200 ')).length;
+    const line = `${Object.entries(got).map(([k, v]) => `${k} ${v.split(' ')[0]}`).join(', ')}, unknown ${unknown.split(' ')[0]}, traversal ${traversal.split(' ')[0]}`;
+    // one upstream may be down for a while; the relay works if most answer and the refusals hold
+    if (ok < 3 || !unknown.startsWith('404') || traversal.startsWith('200')) throw new Error(line);
+    return line;
+  });
+
   const press = async (key, vk, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) await main.send('Input.dispatchKeyEvent', { type, key, code: key.length === 1 ? 'Key' + key.toUpperCase() : key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers });
   };
